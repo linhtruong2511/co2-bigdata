@@ -1,0 +1,12 @@
+dask[distributed]
+zarr
+pyarrow
+duckdb
+geopandas
+matplotlib
+pytest
+xarray
+h5py
+numpy
+pandas
+python-dotenv

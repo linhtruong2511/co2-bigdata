@@ -1,0 +1,122 @@
+﻿stationId,stationName,stationCode,createdAt,address,latitude,longtitude,status
+2.85053E+28,Phú Thọ: đường Hùng Vương - Tp Việt Trì (KK),PT_VTRI_KHIVTR,2024-04-09T15:45:41,"Khuôn viên của Công ty xăng dầu Phú Thọ tại đường Hùng Vương, thành phố Việt Trì",21.3385,105.367,0
+2.85053E+28,Đà Nẵng: 41 đường Lê Duẩn (KK),LEDU_KHIDNA,2024-04-09T16:04:39,"Khuôn viên của Trường Đại học Đà Nẵng, số 41 – Lê Duẩn",16.074,,0
+2.89157E+28,Hà Nội: Khu vực Lăng Bác (KK),LANG_KHILAN,2024-04-10T08:48:33,,21.0356,105.833,0
+3.13888E+28,Bình Định: Khuôn viên Cây xanh gần cầu chui đường Hoa Lư - TP. Quy Nhơn (KK),BDi_QNBD_KHIKXQ,2024-04-10T16:34:44,"Khuôn viên cây xanh gần cầu chui đường Hoa Lư, phía Nam Cầu Hà Thanh 1, phường Đống Đa, thành phố Quy Nhơn, tỉnh Bình Định",13.7851,109.22,0
+3.13888E+28,"Bình Dương: số 593 Đại lộ Bình Dương, P. Hiệp Thành (KK)",BD_DLBD_KHIKXQ,2024-04-10T16:40:03,"Trường THPT chuyên Hùng Vương, số 593 Đại lộ Bình Dương, phường Hiệp Thành, thành phố Thủ Dầu Một, Bình Dương",10.9923,106.658,0
+3.13889E+28,Đà Nẵng: Khuôn viên trường ĐH sư phạm Đà Nẵng (KK),DNa_NGLB_KHIKXQ,2024-04-10T16:40:59,"Khuôn viên trường đại học sư phạm Đà Nẵng, số 459 Tôn Đức Thắng, Hòa Khánh Nam, Liên Chiểu, Đà Nẵng",16.0622,108.159,0
+3.13889E+28,Hà Nam: Công Viên Nam Cao - P.Quang Trung - TP. Phủ Lý (KK),HNa_CVNC_KHIKXQ,2024-04-10T16:43:49,"Công Viên Nam Cao, Phường Quang Trung, thành phố Phủ Lý, Hà Nam",20.536,105.916,0
+3.13909E+28,Hà Nội: ĐHBK cổng Parabol đường Giải Phóng (KK),HN_BKHN_KHIKXQ,2024-04-10T16:44:51,"Khuôn viên trường Đại học Bách khoa Hà Nội, nóc nhà Bảo vệ cạnh cổng Parabol, đường Giải phóng, quận Hai Bà Trưng, Hà Nội",21.0052,105.842,0
+3.13909E+28,Hà Nội: Công viên Nhân Chính - Khuất Duy Tiến (KK),HN_CVTX_KHIKXQ,2024-04-10T16:45:52,"Công viên Thanh Xuân (trước đây là Vườn hoa Thanh Xuân thuộc Công viên hồ điều hòa Nhân Chính), gần ngã 3 đường Hoàng Ngân - Khu",21.0031,105.795,0
+3.13909E+28,HCM: Khu Liên cơ quan Bộ Tài Nguyên và Môi Trường - số 20 Đ. Lý Chính Thắng (KK),HCM_LYCT_KHIKXQ,2024-04-10T16:46:56,"Khuôn viên  Khu Liên cơ quan Bộ Tài Nguyên và Môi Trường, số 200, đường Lý Chính Thắng,  Phường 9, Quận 3, Thành phố Hồ Chí Minh",10.7823,106.683,0
+3.13909E+28,HCM: Đ. Lê Hữu Kiều - P. Bình Trưng Tây - Quận 2 (Ngã ba Lê Hữu Kiều và Trương Văn Bang) (KK),HCM_THDI_KHIKXQ,2024-04-10T16:48:10,"Đường Lê Hữu Kiều, Phường Bình Trưng Tây, Quận 2, Thành phố Hồ Chí Minh (Ngã ba Lê Hữu Kiều và Trương Văn Bang)",10.7832,106.753,0
+3.13909E+28,Hưng Yên: số 437 Nguyễn Văn Linh - Tp Hưng Yên (KK),HY_NGVL_KHIKXQ,2024-04-10T16:50:02,"Sở Tài nguyên và Môi trường tỉnh Hưng Yên, số 437 Nguyễn Văn Linh, thành phố Hưng Yên, tỉnh Hưng Yên",20.6618,106.059,0
+3.13909E+28,Lâm Đồng: Vườn hoa - đối diện THCS Lam Sơn - Phường 6 - TP Đà Lạt (KK),LD_DALA_KHIKXQ,2024-04-10T16:50:53,"Tại vườn hoa, đối diện trường THCS Lam Sơn, giáp đường Ngô Quyền và Thi Sách, phường 6, thành phố Đà Lạt, tỉnh Lâm Đồng",11.9527,108.43,0
+3.13909E+28,Long An: UBND Tp Tân An - 76 Hùng Vương - P.2 (KK),LA_TAAN_KHIKXQ,2024-04-10T16:51:47,"UBND thành phố Tân An, số 76 Hùng Vương, phường 2, Thành phố Tân An, tỉnh Long An",10.5391,106.405,0
+3.13909E+28,Ninh Thuận: Công viên (bến xe cũ) - Đ. Thống Nhất - P. Thanh Sơn - TP Phan Rang (KK),NT_PHRA_KHIKXQ,2024-04-10T16:54:33,"Công viên (bến xe cũ), đường Thống Nhất, phường Thanh Sơn, thành phố Phan Rang - Tháp Chàm, tỉnh Ninh Thuận",11.5736,108.992,0
+3.13909E+28,Quảng Nam: Tiếp giáp Đ. Hùng Vương - KDC Đ. Hồ Xuân Hương (KK),QNa_TAKY_KHIKXQ,2024-04-10T16:56:09,"Góc tường rào tiếp giáp đường Hùng Vương, khu vực dân cư đường Hồ Xuân Hương gần khu vực nhà xe của Trường THCS Lý Tự Trọng, Phư",15.5621,108.487,4
+3.1391E+28,Quảng Ngãi: UBND P. Nguyễn Nghiêm - TP Quảng Ngãi (KK),QNg_NGNG_KHIKXQ,2024-04-11T09:55:14,"UBND phường Nguyễn Nghiêm, số 310 Nguyễn Nghiêm, Phường Nguyễn Nghiêm, Thành phố Quảng Ngãi, Tỉnh Quảng Ngãi",15.121,108.804,0
+3.1391E+28,Thái Bình: Cầu Thái Bình - Đ. Trần Thái Tông - P. Bồ Xuyên - TP Thái Bình (KK),TB_TRTT_KHIKXQ,2024-04-11T09:57:19,"Cầu Thái Bình, đường Trần Thái Tông, phường Bồ Xuyên, Thành phố Thái Bình",20.4578,106.344,0
+3.1391E+28,Vũng Tàu: Đ. Huyền Trân Công Chúa - Phường 8 - TP Vũng Tàu,BV_BRVT_KHIKXQ,2024-04-11T09:58:27,"Đường Huyền Trân Công Chúa, Phường 8, TP Vũng tàu, Tỉnh BRVT (Mũi tàu đường Huyền Trân Công Chúa và Thống Nhất Mới)",10.4955,107.274,0
+3.13889E+28,Hải Dương: UBND TP. Hải Dương - 106 Đường Trần Hưng Đạo (KK),HD_NGLB_KHIKXQ,2025-04-18T16:27:38,"UBND thành phố Hải Dương, số 106 đường Trần Hưng Đạo, phường Trần Hưng Đạo, thành phố Hải Dương",20.9381,106.336,0
+3.18366E+28,Gia Lai: Trạm Diên Phú (KK),GL_DIPH_KHI001,,,13.9425,107.997,4
+3.15706E+28,Bình Định: huyện Tuy Phước (KK),BDi_KKXQ_KHITPH,,,13.7619,109.22,4
+3.22269E+28,Bắc Giang: Thôn Vĩnh An - xã Song Mai - TP. Bắc Giang (KK),BG_KKXQ_KHIXQ1,,,21.3076,106.191,4
+3.22269E+28,Bắc Giang: Số 1 đ. Hùng Vương - P. Lê Lợi - TP. Bắc Giang (KK),BG_KKXQ_KHIXQ2,,,21.2684,106.205,0
+3.23642E+28,Nam Định: Số 192 - Đ. Cù Chính Lan - P. Vị Xuyên ( Trạm nền ) (KK),ND_SOTN_KHITQT,,,20.4398,106.188,0
+3.23642E+28,Nam Định: Số 2 Trần Thánh Tông - P. Quang Trung (VT1) (KK),ND_SOTN_KHIVT1,,,20.4378,106.176,4
+3.23642E+28,Nam Định: Thôn Vân Cát - P. Nam Vân - TP. Nam Định (VT2) (KK),ND_SOTN_KHIVT2,,,20.3996,106.182,4
+3.23642E+28,Nam Định: Đường Trần Huy Liệu - P. Trường Thi (VT3) (KK),ND_SOTN_KHIVT3,,,20.42,106.162,4
+3.23642E+28,Nam Định: Lô 29 - đ. Trương Hán Siêu - P. Lộc Hòa (VT4) (KK),ND_SOTN_KHIVT4,,,20.4357,106.156,4
+2.89165E+28,Bắc Ninh: Khu liên cơ Thuận Thành - thị trấn Hồ (KK),BN_LCTT_KHI014,,,21.0272,106.034,4
+2.95445E+28,Gia Lai: KCN Trà Đa - Tp Pleiku (KK),GL_TRDA_KHI001,,,14.0177,108.035,4
+3.04879E+28,Gia lai: Chư Sê (KK),GL_CHSE_KHI001,,,13.6987,108.076,4
+2.98285E+28,Hưng Yên: Nhà văn hóa xã Tân Quang - h.Văn Lâm (KK),HY_HY_VALA,,,20.9805,105.974,4
+2.85991E+28,Quảng Ninh: Phường Cẩm Thịnh - Cẩm Phả (KK),CATH_KHIXQU,,,21.0065,107.344,0
+2.99962E+28,Tây Ninh: Thị xã Trảng Bàng (KK),QTKK_TXTRBA,,,11.0303,106.356,0
+2.92037E+28,"Thái Bình: xã Thái Thọ, huyện Thái Thụy (KK)",TB_TTHO_KHITHO,,,20.4616,106.517,4
+3.09219E+28,Trà Vinh: Tp. Trà Vinh (KK),TV_TV_STNM_KHITTV,,,9.92389,106.34,0
+2.90983E+28,"Trà Vinh: xã Dân Thành, TX Duyên Hải (KK)",DATH_KHI001,,,9.59914,106.52,0
+2.90983E+28,"Trà Vinh: xã Đông Hải, huyện Duyên Hải (KK)",COCU_KHI002,,,9.57555,106.488,4
+2.85609E+28,Hà Nội: 556 Nguyễn Văn Cừ (KK),GLHN_KHINVC,,,21.0491,105.883,0
+3.16515E+28,Thái Nguyên: Sân vận động Gang thép - P Trung Thành - TP Thái Nguyên (KK),TNg_TPTN_KHIGT0,2025-10-28T02:33:59,,21.5391,105.872,0
+3.16169E+28,Đà Nẵng: Phạm Hùng (KK),DNa_PHHG_KHIXQH,2025-10-28T02:36:51,,15.9961,108.207,0
+3.09919E+28,"Sóc Trăng: Sở TNMT - 16 Hùng Vương, P.6, Tp. Sóc Trăng (KK)",ST_TNMT_KHISOT,2025-10-28T02:41:27,,9.61358,105.968,4
+3.06686E+28,"Vĩnh Long: UBND tỉnh, đường Hoàng Thái Hiếu (KK)",VL_UBND_KHI003,2025-10-28T02:42:39,,10.2513,105.947,4
+2.86028E+28,Quảng Ninh: UBND TP Uông Bí (KK),UOBI_KHIXQU,2025-10-28T02:43:18,,21.0358,106.764,0
+2.99962E+28,Tây Ninh: Phường 3 - TP. Tây Ninh (KK),TN_QTKK_TPTANI,2025-10-28T03:00:51,,11.3277,106.104,0
+2.99365E+28,Hưng Yên: Trạm khí xung quanh KCN Thăng long II (KK),HY_TPHY_KHI001,2025-10-28T03:08:45,,20.6617,106.059,4
+2.95415E+28,Gia Lai: UBND thị xã An Khê (KK),GL_ANKH_KHI001,2025-10-28T03:10:07,,13.9539,108.656,4
+2.95189E+28,Quảng Ninh: Nhuệ Hổ - Đông Triều (KK),QN_TNMT_KHIDTR,2025-10-28T03:10:53,,21.07,106.556,0
+2.95189E+28,Quảng Ninh: Km11 - Minh Thành (KK),QN_TNMT_KHIQYE,2025-10-28T03:11:26,,21.0062,106.859,4
+2.95189E+28,Quảng Ninh: UBND huyện Hải Hà (KK),QN_TNMT_KHIHHA,2025-10-28T03:12:39,,21.4528,107.76,0
+2.95189E+28,Quảng Ninh: Gần KCN Cái Lân (KK),QN_TNMT_KHICLN,2025-10-28T03:13:19,,20.9725,107.044,0
+2.95188E+28,"Quảng Ninh: Trung tâm văn hóa thể thao Cẩm Phả, đường Trần Phú, phường Cẩm Trung (KK)",QN_TNMT_KHICPH,2025-10-28T03:14:03,,21.0093,107.274,4
+2.9196E+28,Bắc Ninh: UBND xã Cao Đức - Gia Bình (KK),BN_UBCD_KHI017,2025-10-28T03:14:42,,21.0832,106.281,4
+2.9196E+28,Bắc Ninh: TT Quan trắc - phường Suối Hoa - TP Bắc Ninh (KK),BN_TTQT_KHI016,2025-10-28T03:15:43,,21.1873,106.074,4
+2.89168E+28,Bắc Ninh: UBND xã Xuân Lâm - Thuận Thành (KK),BN_UBXL_KHI025,2025-10-28T03:16:44,,21.0243,106.017,4
+3.00186E+28,Lào Cai: KCN Tằng Loỏng - trạm số 2 (KK),LCa_TLO_KHITLO,2025-10-28T03:18:09,,22.2955,104.134,4
+2.89168E+28,"Bắc Ninh: UBND huyện Quế Võ, TT Phố Mới (KK)",BN_UBQV_KHI027,2025-10-28T03:20:39,,21.1518,106.152,0
+2.89166E+28,Bắc Ninh: KCN Yên Phong (gần trạm cấp nước sạch) (KK),BN_CNYP_KHI028,2025-10-28T03:21:10,,21.1968,105.993,4
+2.89167E+28,Bắc Ninh: KCN Tiên Sơn (Trạm cấp nước sạch KCN) - Từ Sơn (KK),BN_TISO_KHI018,2025-10-28T03:21:42,,21.1194,105.99,4
+2.86029E+28,Quảng Ninh: Nhà máy tuyển than Nam Cầu Trắng - Hạ Long (KK),QN_NCTR_KHIXQU,2025-10-28T03:23:56,,20.9454,107.131,4
+2.86026E+28,Quảng Ninh: UBND phường Mạo Khê - Đông Triều (KK),MAKH_KHIXQU,2025-10-28T03:24:41,,21.0585,106.598,4
+2.86018E+28,Quảng Ninh: Văn phòng C.ty than Khe Chàm - Tp Cẩm Phả (KK),KHCH_KHIXQU,2025-10-28T03:25:19,,21.0652,107.326,4
+2.86013E+28,Quảng Ninh: phường Cao Xanh  - Hạ Long (KK),QN_CAXA_KHIXQU,2025-10-28T03:25:51,,20.9797,107.087,4
+3.24966E+28,"Hà Nội: 79 Văn Tiến Dũng, Tây Tựu (LCS)",HN_VEA_KHI002,2025-10-30T03:11:49,,21.0608,105.749,4
+3.24967E+28,Hải Phòng: Trụ sở Ủy ban xã Phạm Sư Mạnh cũ (LCS),HP_VEA_KHI006,2025-10-30T03:17:49,,21.0272,106.509,0
+3.24977E+28,Thái Nguyên: Trung Tâm Hành Chính Công Xã Đồng Hỷ (LCS),TN_VEA_KHI004,2025-10-30T03:18:14,,21.5761,106.503,0
+3.24978E+28,Thái Nguyên: UBND Xã Quang Sơn (LCS),TN_VEA_KHI001,2025-10-30T03:22:19,,21.6959,105.864,4
+3.24977E+28,"Hà Nội: 79 Văn Tiến Dũng, Tây Tựu 2 (LCS)",HN_VEA_KHI030,2025-10-30T03:22:38,,21.0608,105.749,4
+3.24966E+28,Hà Nội: UBND xã Ngọc Liệp (LCS),HN_VEA_KHI007,2025-10-30T03:22:54,,20.9968,105.596,4
+3.24966E+28,Hưng Yên: Cổng bảo vệ  Ủy ban xã Như Quỳnh (LCS),HY_VEA_KHI002,2025-10-30T03:23:14,,20.9769,105.994,0
+3.24966E+28,"Hà Nội:TT Quan trắc môi trường miền Bắc, 556 Nguyễn Văn Cừ (LCS)",HN_VEA_KHI001,2025-10-30T03:23:46,,21.0487,105.882,4
+3.24966E+28,"Hà Nội: Tổng cục Biển và Hải đảo, Bộ Tài nguyên và Môi trường - 83 Nguyễn Chí Thanh(LCS)",HN_VEA_KHI003,2025-10-30T03:24:09,,21.0224,105.81,0
+3.24966E+28,Hà Nội: Công an xã Hoài Đức (LCS),HN_VEA_KHI004,2025-10-30T03:24:36,,21.0683,105.708,0
+3.24966E+28,"Hà Nội: Cột điện cổng phụ Trường tiểu học Phú Lãm, phường Phú Lương (LCS)",HN_VEA_KHI005,2025-10-30T03:25:12,,20.9436,105.754,0
+3.24966E+28,"Hà Nội: Trường tiểu học Minh Khai, P. Thanh Nhàn (LCS)",HN_VEA_KHI008,2025-10-30T03:30:07,,21.0045,105.853,0
+3.24966E+28,Hà Nội: UBND xã Trần Phú (LCS),HN_VEA_KHI009,2025-10-30T03:30:24,,20.8327,105.671,0
+3.24977E+28,Hải Phòng: Cổng bảo vệ trường tiểu học phả lại phường Chí Linh (LCS),HP_VEA_KHI012,2025-10-30T03:30:41,,21.1126,106.333,0
+3.24977E+28,Hà Nội: UBND xã Chương Dương (LCS),HN_VEA_KHI025,2025-10-30T03:30:59,,20.8632,105.917,0
+3.24966E+28,Hà Nội: Ban chỉ huy Quân sự xã Phúc Thọ(LCS),HN_VEA_KHI012,2025-10-30T03:32:05,,21.1044,105.544,4
+3.24977E+28,Hải Phòng: Ban chỉ huy quân sự xã An Quang (LCS),HP_VEA_KHI013,2025-10-30T03:32:21,,20.8084,106.531,0
+3.24977E+28,Hải Phòng: Vọng gác công an phường Bạch Đằng (LCS),HP_VEA_KHI015,2025-10-30T03:32:35,,20.9915,106.706,0
+3.24977E+28,Hải Phòng: cột điện Phường Bạch Đằng (anh Vân - 098 9325417) (LCS),HP_VEA_KHI016,2025-10-30T03:32:56,,20.9618,106.749,0
+3.24966E+28,Hà Nội: UBND phường Quan Hoa (cũ)(LCS),HN_VEA_KHI011,2025-10-30T03:33:12,,21.0346,105.8,0
+3.24966E+28,Hưng Yên: Nhà văn hoá thôn Hồng Cầu (LCS),HY_VEA_KHI003,2025-10-30T03:33:27,,20.9615,106.021,0
+3.24966E+28,"Hà Nội: Cổng Trường tiểu học Thịnh Hào, phường Ô Chợ Dừa(LCS)",HN_VEA_KHI010,2025-10-30T03:33:44,,21.0188,105.829,0
+3.24966E+28,Hà Nội: UBND TT Phùng(LCS),HN_VEA_KHI014,2025-10-30T03:33:59,,21.0833,105.669,4
+3.24966E+28,Hà Nội: UBND xã Chuyên Mỹ(LCS),HN_VEA_KHI015,2025-10-30T03:34:15,,20.6957,105.899,0
+3.24967E+28,"Hà Nội: Trường mầm non B, Ngọc Hồi(LCS)",HN_VEA_KHI017,2025-10-30T03:34:28,,20.9242,105.834,0
+3.24967E+28,Hà Nội: UBND phường Định Công(LCS),HN_VEA_KHI018,2025-10-30T03:34:50,,20.9777,105.822,0
+3.24967E+28,"Hà Nội: Nhà bảo vệ Trường THCS Tây Đằng, xã Quảng Oai(LCS)",HN_VEA_KHI020,2025-10-30T03:35:05,,21.1959,105.428,0
+3.24977E+28,Hà Nội: UBND xã Thanh Thùy (LCS),HN_VEA_KHI021,2025-10-30T03:35:19,,20.8707,105.806,0
+3.24977E+28,Hà Nội: UBND phường Hoàng Liệt(LCS),HN_VEA_KHI023,2025-10-30T03:35:33,,20.9662,105.838,0
+3.24977E+28,Hà Nội: Tường rào -Trước cổng bảo vệ UBND phường Long Biên (LCS),HN_VEA_KHI024,2025-10-30T03:35:48,,21.0233,105.906,0
+3.24977E+28,"Hà Nội: Cổng 3, Bộ Tài nguyên và Môi trường, 10 Tôn Thất Thuyết (LCS)",HN_VEA_KHI027,2025-10-30T03:36:03,,21.028,105.783,0
+3.24977E+28,"Hà Nội: Nhà bảo vệ Cung thể thao tổng hợp Quần Ngựa (phố Văn Cao), Phường Liễu Giai, quận Ba Đình (LCS)",HN_VEA_KHI029,2025-10-30T03:36:21,,21.0407,105.816,0
+3.24977E+28,"Hà Nội: Cục Viễn Thám quốc gia, Bộ Tài nguyên và Môi trường số 79 Văn Tiến Dũng (LCS)",HN_VEA_KHI031,2025-10-30T03:36:37,,21.0608,105.749,0
+3.24977E+28,"Hải Phòng: Cổng bảo vệ, Ủy ban xã Nguyễn Lương Bằng (LCS)",HP_VEA_KHI011,2025-10-30T03:36:54,,20.8345,106.221,0
+3.24966E+28,Hưng Yên: Tường trước mặt nhà Văn hóa Phong Cốc (LCS),HY_VEA_KHI005,2025-10-30T03:37:09,,20.9201,106.138,0
+3.24966E+28,Hà Nội: Viện hàn lâm Khoa học và Công nghệ - 18 Hoàng Quốc Việt - Phường Nghĩa Đô(LCS),HN_VEA_KHI013,2025-10-30T03:37:23,,21.0464,105.802,0
+3.24967E+28,"Hà Nội: TT văn hoá thể thao Ninh Hiệp, xã Ninh Hiệp(LCS)",HN_VEA_KHI016,2025-10-30T03:37:38,,21.0787,105.945,0
+3.24967E+28,Hà Nội: UBND xã Song Phương(LCS),HN_VEA_KHI019,2025-10-30T03:37:53,,21.0174,105.697,0
+3.24977E+28,Hà Nội: UBND xã Quang Minh (LCS),HN_VEA_KHI026,2025-10-30T03:38:07,,21.1781,105.729,0
+3.24977E+28,Hà Nội: Nhà bảo vệ UBND xã Phúc Thịnh (LCS),HN_VEA_KHI028,2025-10-30T03:38:33,,21.1775,105.839,0
+3.24977E+28,"Hải Phòng: Cổng bảo vệ trường tiểu học Tử Lạc, phường Nhị Chiểu (LCS)",HP_VEA_KHI010,2025-10-30T03:38:49,,21.0337,106.597,0
+3.24966E+28,Hưng Yên: Cổng bảo vệ xã Phạm Ngũ Lão (trụ sở cũ xã Phù Ủng) (LCS),HY_VEA_KHI001,2025-10-30T03:39:04,,20.892,106.137,0
+3.24966E+28,Hải Phòng:  Địa điểm 2 của công an phường Phạm Sư Mạnh (LCS),HP_VEA_KHI002,2025-10-30T03:39:17,,21.0104,106.528,0
+3.24966E+28,Hưng Yên: Nhà văn hoá thôn Lưỡng xã Thượng Hồng (LCS),HY_VEA_KHI006,2025-10-30T03:39:30,,20.9178,106.121,0
+3.24966E+28,"Lạng Sơn: Cột điện đối diện nhà văn hóa khu Pha Lác, xã Chi Lăng (LCS)",LS_VEA_KHI001,2025-10-30T03:39:44,,21.5761,106.503,0
+3.24966E+28,"Hải Phòng: Trạm thủy văn Do Nghi, phường Nam Triệu (LCS)",HP_VEA_KHI003,2025-10-30T03:40:01,,20.9378,106.764,0
+3.24967E+28,Hải Phòng: Phòng kinh tế môi trường - Ủy ban phường Bạch Đằng (LCS),HP_VEA_KHI004,2025-10-30T03:40:16,,20.9562,106.745,4
+3.24967E+28,Hải Phòng: Cổng bảo vệ trường mầm non Tam Hưng- phường Nam Triệu (LCS),HP_VEA_KHI005,2025-10-30T03:40:29,,20.9399,106.75,0
+3.24967E+28,Hải Phòng: Ủy ban phường Phạm Sư Mạnh (LCS),HP_VEA_KHI007,2025-10-30T03:40:42,,21.0062,106.533,0
+3.24977E+28,Hải Phòng: Phòng bảo vệ trường mầm non Gia Đức- phường Bạch Đằng (LCS),HP_VEA_KHI009,2025-10-30T03:40:56,,20.9867,106.739,4
+3.24978E+28,"Lạng Sơn: Tường phía sau lưng nhà văn hóa khu Trung Thịnh, xã Chi Lăng (LCS)",LS_VEA_KHI002,2025-10-30T03:41:14,,21.5581,106.481,0
+3.24978E+28,"Ninh Bình: Cổng bảo vệ trạm bơm Hoành Uyển, phường Hà Nam (LCS)",NB_VEA_KHI001,2025-10-30T03:41:28,,20.6748,105.899,0
+3.24978E+28,Ninh Bình: UBND Phường Hà Nam (LCS),NB_VEA_KHI002,2025-10-30T03:41:41,,20.5831,105.928,4
+3.24978E+28,Ninh Bình: Đảng Ủy - HĐND phường Hà Nam (LCS),NB_VEA_KHI003,2025-10-30T03:41:54,,20.5535,105.934,0
+3.24978E+28,Ninh Bình: Trung tâm Hành chính công Phường Đồng Văn (LCS),NB_VEA_KHI004,2025-10-30T03:42:07,,20.6415,105.902,0
+3.24978E+28,"Thái Nguyên: Trạm quan trắc nước tại đập Ba Đa, phường Cam Giá (LCS)",TN_VEA_KHI003,2025-10-30T03:42:24,,21.5683,105.847,0
+3.24978E+28,Thái Nguyên: UBND Phường Gia Sàng (LCS),TN_VEA_KHI002,2025-10-30T03:42:36,,21.554,105.842,0

@@ -1,0 +1,11 @@
+earthaccess>=0.14
+xarray
+h5netcdf
+h5py
+numpy
+pandas
+paramiko
+python-dotenv
+pyarrow
+pytest
+cdsapi
