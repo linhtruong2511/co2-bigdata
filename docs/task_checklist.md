@@ -30,7 +30,10 @@ Quyết định: dựng hạ tầng trước (Postgres/PostGIS + S3 + package `s
 ### Bước 3 – Package `storage`
 - [x] Kết nối Postgres + S3 (chỉ dùng S3 API) – `src/co2/storage/{config,db,s3}.py`; 14 test qua (9 cấu hình + 5 tích hợp với Postgres/S3 thật). Chạy: `.venv/Scripts/python.exe -m pytest tests -v` (`-m "not integration"` để bỏ test cần Docker). Cổng Postgres đổi sang 5433 vì trùng Postgres cài sẵn trên Windows
 - [x] Quy ước đường dẫn object (xem `architecture.md` mục 6) – `src/co2/storage/paths.py` (hàm thuần, 39 test khớp từng dòng mục 6). `version` luôn chuẩn hóa dạng `v11.2r` bằng `paths.normalize_version`; **cột `version` trong `raw_files` cũng lưu dạng này** (M1 phải gọi hàm này khi đăng ký)
-- [ ] Đọc/ghi Zarr, GeoParquet, COG
+- [ ] Đọc/ghi Zarr, GeoParquet, COG (làm từng phần, mỗi định dạng một module `*_io.py`)
+  - [x] 3.3a Zarr – `src/co2/storage/zarr_io.py` (`create_grid_store`, `write_grid_day`, `open_grid`, `store_exists`); tạo trước trục thời gian, ghi từng ngày theo `region`, chạy lại chỉ ghi đè đúng ngày; 17 test tích hợp. Hạn chế: trục thời gian cố định lúc tạo, chưa có hàm mở rộng; chưa đo ghi song song bằng Dask (làm ở Bước 4)
+  - [ ] 3.3b GeoParquet (`parquet_io.py`)
+  - [ ] 3.3c COG (`cog_io.py`)
 - [ ] Alembic: bảng `raw_files`, `xco2_soundings`, `products`
 - [ ] Test với Postgres + S3 thật; idempotent theo khóa `(source, product, version, file_name)`
 

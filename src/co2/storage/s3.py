@@ -17,18 +17,26 @@ from co2.storage.config import S3Settings, Settings
 BUCKETS = ("raw", "processed", "products", "models", "tmp")
 
 
+def storage_options(settings: S3Settings | None = None) -> dict:
+    """Tùy chọn kết nối S3 dạng `storage_options` của fsspec.
+
+    Truyền cho các hàm nhận URL ``s3://...`` (xarray ``to_zarr``, geopandas, ...) để chúng
+    tự tạo filesystem cùng cấu hình với :func:`make_filesystem`.
+    """
+    s = settings or Settings.from_env().s3
+    return {
+        "key": s.access_key,
+        "secret": s.secret_key,
+        "endpoint_url": s.endpoint_url,
+        "client_kwargs": {"region_name": s.region},
+        # SeaweedFS không có DNS kiểu <bucket>.host, bắt buộc path-style.
+        "config_kwargs": {"s3": {"addressing_style": "path"}},
+    }
+
+
 def make_filesystem(settings: S3Settings | None = None) -> s3fs.S3FileSystem:
     """Tạo S3FileSystem mới (không dùng cache của fsspec giữa các lần gọi)."""
-    s = settings or Settings.from_env().s3
-    return s3fs.S3FileSystem(
-        key=s.access_key,
-        secret=s.secret_key,
-        endpoint_url=s.endpoint_url,
-        client_kwargs={"region_name": s.region},
-        # SeaweedFS không có DNS kiểu <bucket>.host, bắt buộc path-style.
-        config_kwargs={"s3": {"addressing_style": "path"}},
-        skip_instance_cache=True,
-    )
+    return s3fs.S3FileSystem(**storage_options(settings), skip_instance_cache=True)
 
 
 @lru_cache(maxsize=1)
