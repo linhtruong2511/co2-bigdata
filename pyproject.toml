@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "co2"
+version = "0.1.0"
+description = "Nền tảng xử lý dữ liệu lớn giám sát nồng độ CO2 (XCO2) trên lãnh thổ Việt Nam"
+readme = "docs/architecture.md"
+requires-python = ">=3.12,<3.13"
+# Phụ thuộc thêm dần khi viết code từng module (storage ở Bước 3, v.v.)
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]

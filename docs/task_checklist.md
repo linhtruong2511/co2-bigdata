@@ -17,8 +17,9 @@ Quyết định: dựng hạ tầng trước (Postgres/PostGIS + S3 + package `s
 - [x] Kiểm tra Python 3.14 có bản dựng sẵn cho geopandas, rasterio, xarray, zarr, dask; nếu không, chọn phiên bản Python thấp hơn cho `pyproject.toml` -> người dùng: trong máy có sẵn py 3.12, hãy sử dụng nó. **Chốt Python 3.12** (`requires-python = ">=3.12,<3.13"`); đã kiểm tra `pip --only-binary` trên 3.12: geopandas, rasterio, xarray, zarr, dask/distributed, duckdb, pyarrow, scikit-learn, xgboost đều có wheel. `.venv` hiện tại là 3.14 → tạo lại bằng `py -3.12 -m venv .venv` ở Bước 1
 
 ### Bước 1 – Khung layout (tối giản, chỉ tạo thư mục khi có code)
-- [ ] `pyproject.toml` (src layout, package `co2`)
-- [ ] `src/co2/`, `deploy/`, `tests/`, `dags/` (rỗng)
+- [x] `pyproject.toml` (src layout, package `co2`) – Python 3.12, `dependencies` để trống, extra `dev` (pytest, ruff); đã kiểm tra `pip install -e .` trên venv 3.12 tạm
+- [x] `src/co2/`, `deploy/`, `tests/`, `dags/` (rỗng, giữ bằng `.gitkeep`)
+- [x] Tạo lại `.venv` bằng Python 3.12 và `pip install -e ".[dev]"` (người dùng đã làm; đã kiểm tra: Python 3.12.10, `co2` 0.1.0, pytest, ruff)
 
 ### Bước 2 – Hạ tầng Docker Compose
 - [ ] Postgres + PostGIS, tạo CSDL `co2` (`airflow`, `mlflow` tạo khi cài từng dịch vụ)

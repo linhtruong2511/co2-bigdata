@@ -21,3 +21,4 @@
 - **Quyết định (người dùng):** dùng tên package `co2`; **tránh MinIO** → chọn Garage hoặc SeaweedFS ở Bước 2 (chỉ dùng S3 API).
 - Làm việc đầu tiên của checklist (Bước 0): tạo `.gitignore` ở gốc repo. Phát hiện `.env` ở gốc repo **đang bị git theo dõi** (chứa thông tin đăng nhập), `.gitignore` không có tác dụng với tệp đã theo dõi; cần gỡ khỏi index và đổi mật khẩu/khóa nếu repo từng được đẩy lên remote.
 - Hoàn thiện Bước 0: `.env` đã gỡ khỏi index (repo không có remote nên chưa lộ; vẫn còn trong lịch sử commit `e4b466f` cục bộ). **Quyết định (người dùng):** dùng Python 3.12 cho dự án (máy có sẵn); các thư viện địa không gian/dữ liệu đều có wheel cho 3.12. `.venv` hiện là 3.14, sẽ tạo lại bằng 3.12 ở Bước 1.
+- Bước 1: tạo `pyproject.toml` (setuptools, src layout, package `co2`, chưa khai báo dependency – thêm dần theo từng module) và khung thư mục `src/co2/`, `deploy/`, `tests/`, `dags/`.
