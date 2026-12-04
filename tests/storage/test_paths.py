@@ -1,0 +1,105 @@
+from datetime import date, datetime
+
+import pytest
+
+from co2.storage import BUCKETS, paths
+
+D = date(2024, 1, 5)
+
+
+# Khớp từng dòng ví dụ trong architecture.md mục 6.
+@pytest.mark.parametrize(
+    ("actual", "expected"),
+    [
+        (
+            paths.raw_oco2("v11.2r", D, "oco2_LtCO2_240105.nc4"),
+            "raw/oco2/v11.2r/2024/01/05/oco2_LtCO2_240105.nc4",
+        ),
+        (paths.raw_era5(D, "t2m"), "raw/era5/2024/01/05/era5_t2m.nc"),
+        (paths.raw_station("batch_001", "hanoi.csv"), "raw/stations/batch_001/hanoi.csv"),
+        (paths.grid_xco2_zarr(), "processed/grid/xco2_daily_0p1deg.zarr"),
+        (paths.grid_aux_zarr(), "processed/grid/aux_daily_0p1deg.zarr"),
+        (
+            paths.soundings_parquet("oco2", 2024, 1),
+            "processed/soundings/source=oco2/year=2024/month=01/part-0.parquet",
+        ),
+        (paths.stations_parquet(), "processed/stations/stations.parquet"),
+        (paths.station_measurements_parquet(), "processed/stations/measurements/part-0.parquet"),
+        (paths.training_collocated_parquet(), "processed/training/collocated_v1/part-0.parquet"),
+        (paths.xco2_daily_cog(D, "idw"), "products/xco2/daily/2024/01/xco2_20240105_midw.tif"),
+        (
+            paths.xco2_unc_daily_cog(D, "idw"),
+            "products/xco2/daily/2024/01/xco2unc_20240105_midw.tif",
+        ),
+        (
+            paths.xco2_monthly_cog(2024, 1, "xgb-3"),
+            "products/xco2/monthly/2024/xco2_202401_mxgb-3.tif",
+        ),
+    ],
+)
+def test_matches_architecture(actual, expected):
+    assert actual == expected
+
+
+@pytest.mark.parametrize("v", ["v11.2r", "V11.2r", "11.2r"])
+def test_version_is_normalized(v):
+    assert paths.raw_oco2(v, D, "f.nc4").startswith("raw/oco2/v11.2r/")
+    assert paths.normalize_version(v) == "v11.2r"
+
+
+@pytest.mark.parametrize("bad", ["", "v", "11/2", "../x"])
+def test_normalize_version_rejects_bad(bad):
+    with pytest.raises(ValueError):
+        paths.normalize_version(bad)
+
+
+def test_datetime_is_accepted_as_date():
+    assert paths.raw_era5(datetime(2024, 1, 5, 13, 30), "t2m") == "raw/era5/2024/01/05/era5_t2m.nc"
+
+
+@pytest.mark.parametrize(("deg", "tag"), [(0.1, "0p1deg"), (0.25, "0p25deg"), (1, "1deg")])
+def test_res_tag(deg, tag):
+    assert paths.res_tag(deg) == tag
+
+
+def test_res_tag_rejects_non_positive():
+    with pytest.raises(ValueError):
+        paths.res_tag(0)
+
+
+@pytest.mark.parametrize("bad", ["", "../x", "a/b", "a b", ".hidden", "a..b", "x\\y"])
+def test_rejects_unsafe_file_name(bad):
+    with pytest.raises(ValueError):
+        paths.raw_oco2("v11.2r", D, bad)
+
+
+@pytest.mark.parametrize("bad", ["", "a_b", "a/b", "../m"])
+def test_rejects_bad_model(bad):
+    with pytest.raises(ValueError):
+        paths.xco2_daily_cog(D, bad)
+
+
+@pytest.mark.parametrize("month", [0, 13])
+def test_rejects_bad_month(month):
+    with pytest.raises(ValueError):
+        paths.soundings_parquet("oco2", 2024, month)
+    with pytest.raises(ValueError):
+        paths.xco2_monthly_cog(2024, month, "idw")
+
+
+def test_every_path_starts_with_a_known_bucket():
+    samples = [
+        paths.raw_oco2("v11.2r", D, "f.nc4"),
+        paths.grid_xco2_zarr(),
+        paths.xco2_monthly_cog(2024, 1, "idw"),
+    ]
+    for p in samples:
+        assert paths.split_bucket(p)[0] in BUCKETS
+
+
+def test_split_bucket_and_to_url():
+    assert paths.split_bucket("raw/oco2/x.nc4") == ("raw", "oco2/x.nc4")
+    assert paths.to_url("raw/oco2/x.nc4") == "s3://raw/oco2/x.nc4"
+    for bad in ["raw", "raw/", "/x"]:
+        with pytest.raises(ValueError):
+            paths.split_bucket(bad)

@@ -8,17 +8,25 @@ version = "0.1.0"
 description = "Nền tảng xử lý dữ liệu lớn giám sát nồng độ CO2 (XCO2) trên lãnh thổ Việt Nam"
 readme = "docs/architecture.md"
 requires-python = ">=3.12,<3.13"
-# Phụ thuộc thêm dần khi viết code từng module (storage ở Bước 3, v.v.)
-dependencies = []
+# Phụ thuộc thêm dần khi viết code từng module
+dependencies = [
+    # storage (Bước 3)
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.1",
+    "s3fs",
+]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = ["pytest", "ruff", "python-dotenv"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "integration: cần Postgres + S3 thật (docker compose up trong deploy/); bỏ qua bằng -m 'not integration'",
+]
 
 [tool.ruff]
 line-length = 100

@@ -28,8 +28,8 @@ Quyết định: dựng hạ tầng trước (Postgres/PostGIS + S3 + package `s
 - [x] Kiểm tra khởi động bằng tay (người dùng xác nhận đạt, 2026-12-05): `cd deploy; cp .env.example .env` (điền giá trị), `docker compose up -d`; Postgres có PostGIS, 5 bucket tồn tại, lifecycle `tmp` được SeaweedFS chấp nhận. Đã sửa lỗi healthcheck (`localhost` → `127.0.0.1`)
 
 ### Bước 3 – Package `storage`
-- [ ] Kết nối Postgres + S3 (chỉ dùng S3 API)
-- [ ] Quy ước đường dẫn object (xem `architecture.md` mục 6)
+- [x] Kết nối Postgres + S3 (chỉ dùng S3 API) – `src/co2/storage/{config,db,s3}.py`; 14 test qua (9 cấu hình + 5 tích hợp với Postgres/S3 thật). Chạy: `.venv/Scripts/python.exe -m pytest tests -v` (`-m "not integration"` để bỏ test cần Docker). Cổng Postgres đổi sang 5433 vì trùng Postgres cài sẵn trên Windows
+- [x] Quy ước đường dẫn object (xem `architecture.md` mục 6) – `src/co2/storage/paths.py` (hàm thuần, 39 test khớp từng dòng mục 6). `version` luôn chuẩn hóa dạng `v11.2r` bằng `paths.normalize_version`; **cột `version` trong `raw_files` cũng lưu dạng này** (M1 phải gọi hàm này khi đăng ký)
 - [ ] Đọc/ghi Zarr, GeoParquet, COG
 - [ ] Alembic: bảng `raw_files`, `xco2_soundings`, `products`
 - [ ] Test với Postgres + S3 thật; idempotent theo khóa `(source, product, version, file_name)`
