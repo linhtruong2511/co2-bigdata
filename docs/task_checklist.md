@@ -9,7 +9,7 @@ Quyết định: dựng hạ tầng trước (Postgres/PostGIS + S3 + package `s
 
 ### Cần người dùng chốt trước khi bắt đầu
 - [x] Tên package: `co2` (src layout `src/co2/...`) – đề xuất, chờ xác nhận -> Người dùng: Xác nhận sử dụng co2
-- [x] Object storage: MinIO (dễ nhất cho dev, nhưng cộng đồng ngừng phát triển) hay Garage/SeaweedFS (chỉ dùng S3 API nên đổi sau không khó) -> Người dùng: Tránh sử dụng MinIO. **Còn phải chọn cụ thể Garage hay SeaweedFS ở Bước 2.**
+- [x] Object storage: MinIO (dễ nhất cho dev, nhưng cộng đồng ngừng phát triển) hay Garage/SeaweedFS (chỉ dùng S3 API nên đổi sau không khó) -> Người dùng: Tránh sử dụng MinIO. **Còn phải chọn cụ thể Garage hay SeaweedFS ở Bước 2.** -> Người dùng: Đã chốt sử dụng SeaweedFS
 
 ### Bước 0 – Chuẩn bị
 - [x] Tạo `.gitignore` (trước khi commit bất kỳ gì): `m1-thu-nhận/data/` (~7 GB), `m4-xu-ly-song-song/data/`, `__pycache__/`, `.venv/`, `.env`. `stations/` **không** ignore (15 MB, đã nằm trong git)
@@ -22,9 +22,10 @@ Quyết định: dựng hạ tầng trước (Postgres/PostGIS + S3 + package `s
 - [x] Tạo lại `.venv` bằng Python 3.12 và `pip install -e ".[dev]"` (người dùng đã làm; đã kiểm tra: Python 3.12.10, `co2` 0.1.0, pytest, ruff)
 
 ### Bước 2 – Hạ tầng Docker Compose
-- [ ] Postgres + PostGIS, tạo CSDL `co2` (`airflow`, `mlflow` tạo khi cài từng dịch vụ)
-- [ ] Object storage S3 + tạo bucket `raw`, `processed`, `products`, `models`, `tmp` (lifecycle `tmp` 7 ngày)
-- [ ] Secrets qua env, không commit; kiểm tra khởi động bằng tay
+- [x] Postgres + PostGIS (chọn image postgis/postgis:15-3.5-alpine), tạo CSDL `co2` (`airflow`, `mlflow` tạo khi cài từng dịch vụ) – `deploy/docker-compose.yml`
+- [x] Object storage S3 (SeaweedFS) + tạo bucket `raw`, `processed`, `products`, `models`, `tmp` (lifecycle `tmp` 7 ngày) – service `s3-init` + `deploy/init-buckets.sh`
+- [x] Secrets qua env, không commit – `deploy/.env.example` (commit), `deploy/.env` (bị ignore)
+- [x] Kiểm tra khởi động bằng tay (người dùng xác nhận đạt, 2026-12-05): `cd deploy; cp .env.example .env` (điền giá trị), `docker compose up -d`; Postgres có PostGIS, 5 bucket tồn tại, lifecycle `tmp` được SeaweedFS chấp nhận. Đã sửa lỗi healthcheck (`localhost` → `127.0.0.1`)
 
 ### Bước 3 – Package `storage`
 - [ ] Kết nối Postgres + S3 (chỉ dùng S3 API)
