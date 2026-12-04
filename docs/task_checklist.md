@@ -8,12 +8,13 @@
 Quyết định: dựng hạ tầng trước (Postgres/PostGIS + S3 + package `storage`), đồng thời hoàn thiện cấu trúc thư mục theo layout mới, đặt ngay trong `d:\Research\BigData\AirFlow` (repo duy nhất). Prototype `m1-thu-nhận/` và `m4-xu-ly-song-song/` **giữ nguyên chỗ cũ** đến khi `storage` ổn định, chỉ dời từng module một sau đó.
 
 ### Cần người dùng chốt trước khi bắt đầu
-- [ ] Tên package: `co2` (src layout `src/co2/...`) – đề xuất, chờ xác nhận
-- [ ] Object storage: MinIO (dễ nhất cho dev, nhưng cộng đồng ngừng phát triển) hay Garage/SeaweedFS (chỉ dùng S3 API nên đổi sau không khó)
+- [x] Tên package: `co2` (src layout `src/co2/...`) – đề xuất, chờ xác nhận -> Người dùng: Xác nhận sử dụng co2
+- [x] Object storage: MinIO (dễ nhất cho dev, nhưng cộng đồng ngừng phát triển) hay Garage/SeaweedFS (chỉ dùng S3 API nên đổi sau không khó) -> Người dùng: Tránh sử dụng MinIO. **Còn phải chọn cụ thể Garage hay SeaweedFS ở Bước 2.**
 
 ### Bước 0 – Chuẩn bị
-- [ ] Tạo `.gitignore` (trước khi commit bất kỳ gì): `m1-thu-nhận/data/` (~7 GB), `m4-xu-ly-song-song/data/`, `__pycache__/`, `.venv/`, `.env`, `stations/` (xem lại có nên đưa vào git)
-- [ ] Kiểm tra Python 3.14 có bản dựng sẵn cho geopandas, rasterio, xarray, zarr, dask; nếu không, chọn phiên bản Python thấp hơn cho `pyproject.toml`
+- [x] Tạo `.gitignore` (trước khi commit bất kỳ gì): `m1-thu-nhận/data/` (~7 GB), `m4-xu-ly-song-song/data/`, `__pycache__/`, `.venv/`, `.env`. `stations/` **không** ignore (15 MB, đã nằm trong git)
+- [x] **Gỡ `.env` khỏi git** (đang bị theo dõi, chứa mật khẩu Earthdata/GOSAT-2 và khóa CDS) – đã `git rm --cached`, tệp vẫn còn trên đĩa; repo không có remote nên chưa lộ ra ngoài (vẫn còn trong commit `e4b466f` cục bộ)
+- [x] Kiểm tra Python 3.14 có bản dựng sẵn cho geopandas, rasterio, xarray, zarr, dask; nếu không, chọn phiên bản Python thấp hơn cho `pyproject.toml` -> người dùng: trong máy có sẵn py 3.12, hãy sử dụng nó. **Chốt Python 3.12** (`requires-python = ">=3.12,<3.13"`); đã kiểm tra `pip --only-binary` trên 3.12: geopandas, rasterio, xarray, zarr, dask/distributed, duckdb, pyarrow, scikit-learn, xgboost đều có wheel. `.venv` hiện tại là 3.14 → tạo lại bằng `py -3.12 -m venv .venv` ở Bước 1
 
 ### Bước 1 – Khung layout (tối giản, chỉ tạo thư mục khi có code)
 - [ ] `pyproject.toml` (src layout, package `co2`)

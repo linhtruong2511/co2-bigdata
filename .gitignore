@@ -1,0 +1,27 @@
+# Bí mật
+.env
+.env.*
+!.env.example
+
+# Môi trường Python / cache
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+build/
+dist/
+
+# Dữ liệu cục bộ của prototype (nặng, tái tạo được)
+m1-thu-nhận/data/
+m4-xu-ly-song-song/data/
+dask-worker-space/
+
+# Dữ liệu và volume của hạ tầng Docker (sau này)
+deploy/**/data/
+deploy/**/volumes/
+
+# Tệp Office tạm
+~$*
