@@ -85,9 +85,9 @@ Dữ liệu đi qua ba vùng theo mức độ xử lý. Cách phân vùng này g
 
 | **Vùng** | **Nội dung** | **Định dạng** | **Nơi lưu** | **Lưu giữ** |
 | --- | --- | --- | --- | --- |
-| **RAW** | Tệp gốc từ vệ tinh, dữ liệu trạm chưa kiểm định | NetCDF4, HDF5, CSV; bảng | Bucket raw; obs.measurements | Lâu dài |
-| **PROCESSED** | Sounding đã lọc QC, lưới đều, dữ liệu phụ trợ cùng lưới, bảng ghép | Zarr, GeoParquet; hypertable | Bucket processed; obs.xco2_soundings | Lâu dài, tái tạo được |
-| **PRODUCTS** | Bản đồ XCO2 liên tục, bản đồ độ bất định, danh mục sản phẩm | COG; bảng | Bucket products; catalog.products | Lâu dài |
+| **RAW** | Tệp gốc từ vệ tinh, dữ liệu trạm chưa kiểm định | NetCDF4, HDF5, CSV; bảng | Bucket raw; measurements | Lâu dài |
+| **PROCESSED** | Sounding đã lọc QC, lưới đều, dữ liệu phụ trợ cùng lưới, bảng ghép | Zarr, GeoParquet; hypertable | Bucket processed; xco2_soundings | Lâu dài, tái tạo được |
+| **PRODUCTS** | Bản đồ XCO2 liên tục, bản đồ độ bất định, danh mục sản phẩm | COG; bảng | Bucket products; products | Lâu dài |
 
 ## 2.5. Luồng dữ liệu tổng quát
 
@@ -109,7 +109,7 @@ Tự động tìm, tải và kiểm tra dữ liệu mới từ các nguồn, ghi
 
 | **Đầu vào** | **Đầu ra** |
 | --- | --- |
-| • Tham số chạy do M2 truyền vào: nguồn, khoảng thời gian, AOI<br>• Thông tin xác thực: tài khoản NASA Earthdata, khóa API trạm (lưu trong Airflow Connections)<br>• Dữ liệu nguồn: OCO-2 L2 Lite (OCO2_L2_Lite_FP, phiên bản hiện hành V11.2r), ACOS GOSAT L2 Lite, GOSAT-2 L2 (NIES), dữ liệu trạm CSV/API, dữ liệu phụ trợ (ERA5…) | • Tệp gốc trong bucket raw theo quy ước đường dẫn (Phụ lục B)<br>• Bản ghi catalog.raw_files với trạng thái REGISTERED hoặc REJECTED<br>• Dữ liệu trạm đã chuẩn hóa trong obs.measurements<br>• Sự kiện Asset raw_xco2, raw_station để kích hoạt bước tiếp theo |
+| • Tham số chạy do M2 truyền vào: nguồn, khoảng thời gian, AOI<br>• Thông tin xác thực: tài khoản NASA Earthdata, khóa API trạm (lưu trong Airflow Connections)<br>• Dữ liệu nguồn: OCO-2 L2 Lite (OCO2_L2_Lite_FP, phiên bản hiện hành V11.2r), ACOS GOSAT L2 Lite, GOSAT-2 L2 (NIES), dữ liệu trạm CSV/API, dữ liệu phụ trợ (ERA5…) | • Tệp gốc trong bucket raw theo quy ước đường dẫn (Phụ lục B)<br>• Bản ghi raw_files với trạng thái REGISTERED hoặc REJECTED<br>• Dữ liệu trạm đã chuẩn hóa trong measurements<br>• Sự kiện Asset raw_xco2, raw_station để kích hoạt bước tiếp theo |
 
 **Các thành phần**
 
@@ -121,7 +121,7 @@ Tự động tìm, tải và kiểm tra dữ liệu mới từ các nguồn, ghi
 | **M1.2** | Downloader | Tải song song có giới hạn (pool), tiếp tục khi đứt kết nối, thử lại có giãn cách | Danh sách tệp → tệp tạm trong bucket tmp |
 | **M1.3** | Validator | Mở thử tệp; kiểm tra biến bắt buộc (xco2, xco2_uncertainty, xco2_quality_flag, latitude, longitude, time); kiểm tra kích thước, checksum; với CSV kiểm tra schema và đơn vị | Tệp tạm → tệp hợp lệ hoặc lý do từ chối |
 | **M1.4** | Station Normalizer | Chuẩn hóa mã trạm, tên chỉ tiêu, đơn vị, quy đổi thời gian về UTC, loại bản ghi trùng | Bản ghi trạm thô → bản ghi chuẩn |
-| **M1.5** | Raw Writer & Registrar | Ghi tệp vào bucket raw, ghi catalog.raw_files, phát sự kiện Asset | Tệp hợp lệ → tệp RAW và metadata |
+| **M1.5** | Raw Writer & Registrar | Ghi tệp vào bucket raw, ghi raw_files, phát sự kiện Asset | Tệp hợp lệ → tệp RAW và metadata |
 
 **Quy tắc thiết kế**
 
@@ -229,9 +229,9 @@ Lưu trữ toàn bộ dữ liệu của nền tảng theo ba vùng, cung cấp m
 
 ### 3.3.2. CSDL PostgreSQL + PostGIS + TimescaleDB
 
-Một máy chủ PostgreSQL chứa ba CSDL tách biệt: `co2` (nghiệp vụ), `airflow` (metadata của Airflow) và `mlflow` (theo dõi thí nghiệm). CSDL nghiệp vụ được chia thành các schema `catalog` (danh mục tệp và sản phẩm) và `obs` (dữ liệu quan trắc).
+Một máy chủ PostgreSQL chứa ba CSDL tách biệt: `co2` (nghiệp vụ), `airflow` (metadata của Airflow) và `mlflow` (theo dõi thí nghiệm). Các bảng của CSDL nghiệp vụ đều nằm trong schema `public`: nhóm danh mục (`raw_files`, `products`) và nhóm quan trắc (`stations`, `measurements`, `xco2_soundings`).
 
-**Bảng 10. Bảng catalog.raw_files**
+**Bảng 10. Bảng raw_files**
 
 | **Cột** | **Kiểu** | **Mô tả** |
 | --- | --- | --- |
@@ -244,7 +244,7 @@ Một máy chủ PostgreSQL chứa ba CSDL tách biệt: `co2` (nghiệp vụ), 
 | **status, reject_reason** | text | REGISTERED, REJECTED, PROCESSED; lý do từ chối |
 | **ingested_at** | timestamptz | Thời điểm thu nhận |
 
-**Bảng 11. Bảng obs.stations và obs.measurements**
+**Bảng 11. Bảng stations và measurements**
 
 | **Bảng.Cột** | **Kiểu** | **Mô tả** |
 | --- | --- | --- |
@@ -258,7 +258,7 @@ Một máy chủ PostgreSQL chứa ba CSDL tách biệt: `co2` (nghiệp vụ), 
 | **measurements.value, unit** | double, text | Giá trị và đơn vị đã chuẩn hóa |
 | **measurements.qc_flag** | smallint | 0: hợp lệ; 1: nghi ngờ; 2: loại |
 
-**Bảng 12. Bảng obs.xco2_soundings và catalog.products**
+**Bảng 12. Bảng xco2_soundings và products**
 
 | **Bảng.Cột** | **Kiểu** | **Mô tả** |
 | --- | --- | --- |
@@ -276,8 +276,8 @@ Một máy chủ PostgreSQL chứa ba CSDL tách biệt: `co2` (nghiệp vụ), 
 
 **Chính sách TimescaleDB**
 
-- obs.measurements và obs.xco2_soundings là hypertable, mỗi chunk 7 ngày; nén tự động dữ liệu cũ hơn 30 ngày.
-- Continuous aggregate `obs.measurements_hourly`, `obs.measurements_daily` tính sẵn trung bình theo giờ, ngày cho API và CO2 App.
+- measurements và xco2_soundings là hypertable, mỗi chunk 7 ngày; nén tự động dữ liệu cũ hơn 30 ngày.
+- Continuous aggregate `measurements_hourly`, `measurements_daily` tính sẵn trung bình theo giờ, ngày cho API và CO2 App.
 - Chỉ mục: GiST trên cột hình học; (station_id, parameter, time) cho truy vấn chuỗi thời gian.
 
 ### 3.3.3. Lớp truy cập dữ liệu dùng chung
@@ -294,7 +294,7 @@ Biến dữ liệu thô thành dữ liệu sạch, đồng nhất về không gi
 
 | **Đầu vào** | **Đầu ra** |
 | --- | --- |
-| • Tệp RAW (qua catalog.raw_files) và dữ liệu trạm<br>• Tham số: AOI, độ phân giải lưới (mặc định 0,1°, cấu hình được), khoảng thời gian, ngưỡng QC<br>• Dữ liệu phụ trợ thô (ERA5…) | • Zarr lưới đều theo ngày: xco2_mean, xco2_std, n_obs, xco2_unc_mean<br>• GeoParquet sounding đã lọc, phân vùng theo nguồn, năm, tháng<br>• Bản ghi obs.xco2_soundings trong AOI<br>• Lưới phụ trợ cùng lưới XCO2<br>• Bảng ghép sounding với dữ liệu trạm và phụ trợ (đầu vào cho M5) |
+| • Tệp RAW (qua raw_files) và dữ liệu trạm<br>• Tham số: AOI, độ phân giải lưới (mặc định 0,1°, cấu hình được), khoảng thời gian, ngưỡng QC<br>• Dữ liệu phụ trợ thô (ERA5…) | • Zarr lưới đều theo ngày: xco2_mean, xco2_std, n_obs, xco2_unc_mean<br>• GeoParquet sounding đã lọc, phân vùng theo nguồn, năm, tháng<br>• Bản ghi xco2_soundings trong AOI<br>• Lưới phụ trợ cùng lưới XCO2<br>• Bảng ghép sounding với dữ liệu trạm và phụ trợ (đầu vào cho M5) |
 
 **Các thành phần**
 
@@ -309,7 +309,7 @@ Biến dữ liệu thô thành dữ liệu sạch, đồng nhất về không gi
 | **M4.5** | Gridder | Gộp sounding vào ô lưới theo ngày: trung bình, độ lệch chuẩn, số quan trắc; tổng hợp tuần, tháng |
 | **M4.6** | Aux Regridder | Nội suy ERA5 (gió u, v; nhiệt độ; độ cao lớp biên), NDVI, kiểm kê phát thải về cùng lưới và mốc thời gian |
 | **M4.7** | Collocator | Ghép sounding với trạm gần nhất (trong bán kính R km, cửa sổ thời gian ±T giờ) và với dữ liệu phụ trợ, tạo bảng đặc trưng |
-| **M4.8** | Writer | Ghi Zarr (nối thêm theo trục thời gian), GeoParquet phân vùng, hypertable; cập nhật trạng thái catalog.raw_files |
+| **M4.8** | Writer | Ghi Zarr (nối thêm theo trục thời gian), GeoParquet phân vùng, hypertable; cập nhật trạng thái raw_files |
 
 **Quy tắc thiết kế**
 
@@ -339,7 +339,7 @@ Lấp đầy các khoảng trống của dữ liệu vệ tinh để sinh **bả
 
 | **Đầu vào** | **Đầu ra** |
 | --- | --- |
-| • Lưới XCO2 thưa (Zarr) và sounding đã lọc<br>• Dữ liệu phụ trợ cùng lưới, bảng ghép<br>• Mô hình champion từ MLflow (luồng suy luận)<br>• Cấu hình thí nghiệm (luồng huấn luyện) | • Bản đồ XCO2 liên tục dạng COG (ngày, tháng)<br>• Bản đồ độ bất định dạng COG<br>• Bản ghi catalog.products và sự kiện Asset product_xco2<br>• Chỉ số đánh giá, artifact mô hình trong MLflow |
+| • Lưới XCO2 thưa (Zarr) và sounding đã lọc<br>• Dữ liệu phụ trợ cùng lưới, bảng ghép<br>• Mô hình champion từ MLflow (luồng suy luận)<br>• Cấu hình thí nghiệm (luồng huấn luyện) | • Bản đồ XCO2 liên tục dạng COG (ngày, tháng)<br>• Bản đồ độ bất định dạng COG<br>• Bản ghi products và sự kiện Asset product_xco2<br>• Chỉ số đánh giá, artifact mô hình trong MLflow |
 
 **Các thành phần**
 
@@ -354,7 +354,7 @@ Lấp đầy các khoảng trống của dữ liệu vệ tinh để sinh **bả
 | **M5.5** | Model Registry | MLflow lưu tham số, chỉ số, artifact; gắn nhãn phiên bản champion |
 | **M5.6** | Inference Engine | Tải mô hình champion, suy luận theo khối trên Dask (CPU) hoặc worker GPU |
 | **M5.7** | Post-processor | Cắt theo ranh giới, gán nodata, ghi COG (EPSG:4326, ô 512 × 512, ảnh tổng quan, nén DEFLATE), gắn metadata |
-| **M5.8** | Product Registrar | Ghi catalog.products, phát sự kiện Asset product_xco2 |
+| **M5.8** | Product Registrar | Ghi products, phát sự kiện Asset product_xco2 |
 
 **Quy tắc thiết kế**
 
@@ -424,7 +424,7 @@ Là cửa ngõ duy nhất để bên ngoài truy cập dữ liệu của nền t
 
 | **Đầu vào** | **Đầu ra** |
 | --- | --- |
-| • Sự kiện Asset product_xco2 và bản ghi catalog.products<br>• Tệp COG trong bucket products<br>• Tài khoản dịch vụ trên GeoNode (token), cấu hình chính sách publish | • Tài nguyên dataset raster trên GeoNode, có metadata và quyền truy cập<br>• geonode_id và publish_status cập nhật trong catalog.products<br>• Log publish |
+| • Sự kiện Asset product_xco2 và bản ghi products<br>• Tệp COG trong bucket products<br>• Tài khoản dịch vụ trên GeoNode (token), cấu hình chính sách publish | • Tài nguyên dataset raster trên GeoNode, có metadata và quyền truy cập<br>• geonode_id và publish_status cập nhật trong products<br>• Log publish |
 
 **Các bước publish**
 
@@ -505,12 +505,12 @@ Bảng dưới mô tả đường đi của dữ liệu trong một chu kỳ, t�
 
 | **Bước** | **Module** | **Đầu vào** | **Xử lý** | **Đầu ra** |
 | --- | --- | --- | --- | --- |
-| **1** | M2 → M1 | Lịch hằng ngày | dag_ingest_oco2 tìm và tải tệp mới | Tệp RAW, catalog.raw_files |
+| **1** | M2 → M1 | Lịch hằng ngày | dag_ingest_oco2 tìm và tải tệp mới | Tệp RAW, raw_files |
 | **2** | M1 | Tệp tạm | Kiểm tra, đăng ký | Asset raw_xco2 |
 | **3** | M2 → M4 | Asset raw_xco2 | dag_process_xco2: lọc QC, cắt AOI, gộp lưới | Zarr ngày mới, sounding trong AOI |
 | **4** | M2 → M5 | Asset processed_grid | dag_extract_co2: đặc trưng, suy luận, hậu xử lý | COG XCO2 và độ bất định |
-| **5** | M5 | COG | Đăng ký sản phẩm | catalog.products, Asset product_xco2 |
-| **6** | M6 | catalog.products, COG | Phục vụ danh mục, tile | CO2 App và hệ thống ngoài có dữ liệu mới |
+| **5** | M5 | COG | Đăng ký sản phẩm | products, Asset product_xco2 |
+| **6** | M6 | products, COG | Phục vụ danh mục, tile | CO2 App và hệ thống ngoài có dữ liệu mới |
 | **7** | M2 → M7 | Asset product_xco2 | dag_publish_geonode theo chính sách | Tài nguyên mới trên GeoNode (nếu được chọn) |
 
 # 5. Thiết kế triển khai
@@ -598,7 +598,7 @@ Lộ trình dưới đây giả định một người thực hiện toàn thờ
 | **GĐ0. Chuẩn bị**<br>**(T1–T2)** | Tạo kho mã nguồn theo cấu trúc Phụ lục A; Docker Compose khung; tài khoản NASA Earthdata; chốt AOI, độ phân giải lưới, danh sách trạm | Môi trường phát triển | Toàn bộ dịch vụ lõi khởi động được bằng một lệnh |
 | **GĐ1. Lưu trữ, thu nhận, điều phối**<br>**(T3–T6)** | M3: schema CSDL, bucket, package storage; M1: connector OCO-2 và trạm; M2: dag_ingest_oco2, dag_ingest_station | Pipeline thu nhận tự động | Backfill được 1 năm dữ liệu OCO-2; DAG hằng ngày chạy ổn định 1 tuần liên tục |
 | **GĐ2. Xử lý song song**<br>**(T7–T9)** | M4: QC, cắt AOI, gộp lưới, Zarr; dag_process_xco2; đo thời gian xử lý theo số worker | Lưới XCO2 ngày, tháng | Sinh lưới cho 1 năm dữ liệu; có số liệu đo khả năng mở rộng |
-| **GĐ3. Lát cắt dọc MVP**<br>**(T10–T11)** | Nội suy IDW hoặc Kriging → COG → catalog.products; API tối thiểu; publish bản đồ tháng sang GeoNode | Bản MVP chạy trọn luồng | Bản đồ XCO2 tháng hiển thị trên GeoNode, sinh tự động từ dữ liệu NASA. Trình diễn cho thầy |
+| **GĐ3. Lát cắt dọc MVP**<br>**(T10–T11)** | Nội suy IDW hoặc Kriging → COG → products; API tối thiểu; publish bản đồ tháng sang GeoNode | Bản MVP chạy trọn luồng | Bản đồ XCO2 tháng hiển thị trên GeoNode, sinh tự động từ dữ liệu NASA. Trình diễn cho thầy |
 | **GĐ4. Mô hình AI và MLOps**<br>**(T12–T17)** | dag_ingest_aux; M5: đặc trưng, học máy, học sâu; MLflow; đánh giá theo khối không gian–thời gian; bổ sung GOSAT, GOSAT-2 | Mô hình champion, bản đồ ngày kèm độ bất định | Champion vượt baseline nội suy theo RMSE |
 | **GĐ5. API hoàn chỉnh và CO2 App**<br>**(T15–T20)** | Toàn bộ endpoint, xác thực, tile; CO2 App với các chức năng ở mục 3.8 | API v1, CO2 App | Đủ chức năng; đạt chỉ tiêu hiệu năng API |
 | **GĐ6. Tích hợp GeoNode và vận hành**<br>**(T21–T22)** | Hoàn thiện Publisher (metadata, quyền, chính sách); Prometheus, Grafana; sao lưu | Hệ thống vận hành được | Kiểm thử cô lập lỗi đạt; diễn tập khôi phục đạt |
