@@ -1,0 +1,51 @@
+# Checklist công việc
+
+> Cập nhật: 2026-12-04. Trạng thái: **chờ người dùng duyệt kế hoạch**, chưa triển khai gì.
+> Nhật ký quyết định nằm ở [session.md](session.md); phạm vi ở [scope-mvp.md](scope-mvp.md); hiện trạng repo ở [architecture.md](architecture.md) mục 7.
+
+## Giai đoạn hiện tại: Prototype M3 (lưu trữ) + chốt cấu trúc thư mục, làm song song
+
+Quyết định: dựng hạ tầng trước (Postgres/PostGIS + S3 + package `storage`), đồng thời hoàn thiện cấu trúc thư mục theo layout mới, đặt ngay trong `d:\Research\BigData\AirFlow` (repo duy nhất). Prototype `m1-thu-nhận/` và `m4-xu-ly-song-song/` **giữ nguyên chỗ cũ** đến khi `storage` ổn định, chỉ dời từng module một sau đó.
+
+### Cần người dùng chốt trước khi bắt đầu
+- [ ] Tên package: `co2` (src layout `src/co2/...`) – đề xuất, chờ xác nhận
+- [ ] Object storage: MinIO (dễ nhất cho dev, nhưng cộng đồng ngừng phát triển) hay Garage/SeaweedFS (chỉ dùng S3 API nên đổi sau không khó)
+
+### Bước 0 – Chuẩn bị
+- [ ] Tạo `.gitignore` (trước khi commit bất kỳ gì): `m1-thu-nhận/data/` (~7 GB), `m4-xu-ly-song-song/data/`, `__pycache__/`, `.venv/`, `.env`, `stations/` (xem lại có nên đưa vào git)
+- [ ] Kiểm tra Python 3.14 có bản dựng sẵn cho geopandas, rasterio, xarray, zarr, dask; nếu không, chọn phiên bản Python thấp hơn cho `pyproject.toml`
+
+### Bước 1 – Khung layout (tối giản, chỉ tạo thư mục khi có code)
+- [ ] `pyproject.toml` (src layout, package `co2`)
+- [ ] `src/co2/`, `deploy/`, `tests/`, `dags/` (rỗng)
+
+### Bước 2 – Hạ tầng Docker Compose
+- [ ] Postgres + PostGIS, tạo CSDL `co2` (`airflow`, `mlflow` tạo khi cài từng dịch vụ)
+- [ ] Object storage S3 + tạo bucket `raw`, `processed`, `products`, `models`, `tmp` (lifecycle `tmp` 7 ngày)
+- [ ] Secrets qua env, không commit; kiểm tra khởi động bằng tay
+
+### Bước 3 – Package `storage`
+- [ ] Kết nối Postgres + S3 (chỉ dùng S3 API)
+- [ ] Quy ước đường dẫn object (xem `architecture.md` mục 6)
+- [ ] Đọc/ghi Zarr, GeoParquet, COG
+- [ ] Alembic: bảng `raw_files`, `xco2_soundings`, `products`
+- [ ] Test với Postgres + S3 thật; idempotent theo khóa `(source, product, version, file_name)`
+
+### Bước 4 – Chuyển prototype sang `storage` (sau khi bước 3 ổn)
+- [ ] M1: ghi RAW vào S3 + `raw_files`, thay manifest JSON; đổi tên thư mục bỏ dấu (`m1-thu-nhan`)
+- [ ] M4: đọc RAW từ S3, ghi Zarr/GeoParquet vào `processed`
+- [ ] Test lại sau mỗi module
+
+### Tài liệu
+- [x] `architecture.md` mục 7: viết lại theo hiện trạng thư mục AirFlow và layout đích
+- [x] Sửa link/chữ hoa thường tới `Thiet_ke_...md`
+- [ ] `scope-mvp.md` mục 7: đánh dấu xong việc "chốt cấu trúc mã nguồn" khi tên package được xác nhận
+- [ ] Xử lý `Thiet_ke_...md` đang có thay đổi chưa commit và `.docx` đã xóa (xuất lại bản Word nếu cần nộp)
+- [ ] Thêm `README.md` ở gốc repo cho người mới
+
+## Việc để sau M3
+- [ ] M5 baseline: IDW/Kriging → độ bất định → COG (mốc MVP T9–T10)
+- [ ] Bọc DAG Airflow: `dag_ingest_oco2`, `dag_process_xco2`, `dag_extract_co2`, `dag_publish_geonode`
+- [ ] ERA5 + XGBoost/RF, MLflow, `dag_train_model`
+- [ ] M6 API tối thiểu, M7 publish GeoNode
+- [ ] Thông tin dữ liệu trạm (khoảng thời gian, số trạm, độ phủ so với OCO-2) để quyết định nhập hay bỏ
