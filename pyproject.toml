@@ -19,6 +19,9 @@ dependencies = [
     "xarray",
     "zarr>=3",
     "dask",
+    "geopandas>=1.0",
+    "pyarrow",
+    "rasterio",
 ]
 
 [project.optional-dependencies]
