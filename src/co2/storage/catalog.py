@@ -14,7 +14,7 @@ Hai bảng có ngữ nghĩa khi trùng khóa khác nhau, có chủ đích:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from geoalchemy2.shape import from_shape
@@ -35,6 +35,25 @@ class Registered:
 
     id: int
     created: bool
+
+
+@dataclass(frozen=True)
+class RawFileRecord:
+    """Một dòng `raw_files` (không kèm `footprint` cho nhẹ; cần thì truy vấn riêng)."""
+
+    id: int
+    source: str
+    product: str
+    version: str
+    file_name: str
+    object_key: str
+    time_start: datetime | None
+    time_end: datetime | None
+    size_bytes: int | None
+    checksum: str | None
+    status: str
+    reject_reason: str | None
+    ingested_at: datetime
 
 
 def _geom(shape: BaseGeometry | None):
@@ -129,3 +148,41 @@ def upsert_product(
     with (engine or get_engine()).begin() as conn:
         row = conn.execute(stmt).one()
     return Registered(row.id, row.created)
+
+
+def list_raw_files(
+    *,
+    source: str | None = None,
+    product: str | None = None,
+    version: str | None = None,
+    start: date | None = None,
+    end: date | None = None,
+    status: str | None = None,
+    engine: Engine | None = None,
+) -> list[RawFileRecord]:
+    """Liệt kê tệp gốc theo bộ lọc tùy chọn; không truyền bộ lọc nào thì trả về tất cả.
+
+    - `version` được chuẩn hóa (`11.3r` và `v11.3r` như nhau).
+    - `start`/`end` là ngày UTC, **gồm cả hai đầu**; lấy tệp có khoảng `[time_start, time_end]`
+      giao với khoảng đó. Tệp thiếu `time_start`/`time_end` (vd tệp REJECTED chưa đọc được) bị
+      loại khi có lọc ngày. Chỉ truyền `start` hoặc chỉ `end` đều được.
+    - Thứ tự: `time_start`, rồi `file_name` (ổn định giữa các lần gọi).
+    """
+    conds = []
+    if source is not None:
+        conds.append(RawFile.source == source)
+    if product is not None:
+        conds.append(RawFile.product == product)
+    if version is not None:
+        conds.append(RawFile.version == paths.normalize_version(version))
+    if status is not None:
+        conds.append(RawFile.status == status)
+    if start is not None:
+        conds.append(RawFile.time_end >= datetime.combine(start, time.min, UTC))
+    if end is not None:
+        conds.append(RawFile.time_start < datetime.combine(end + timedelta(days=1), time.min, UTC))
+
+    cols = [c for c in RawFile.__table__.columns if c.name != "footprint"]
+    stmt = select(*cols).where(*conds).order_by(RawFile.time_start, RawFile.file_name)
+    with (engine or get_engine()).connect() as conn:
+        return [RawFileRecord(**row._mapping) for row in conn.execute(stmt)]

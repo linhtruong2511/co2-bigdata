@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[2]
-TABLES = {"raw_files", "products"}
+TABLES = {"raw_files", "products", "processing_runs"}
 
 
 def test_single_head():
@@ -121,6 +121,7 @@ def test_raw_files_defaults_and_idempotent_key(migrated):
     "extra",
     [
         {"status": "UNKNOWN"},  # ngoài tập trạng thái
+        {"status": "PROCESSED"},  # đã bỏ: trạng thái xử lý nằm ở processing_runs
         {"status": "REJECTED"},  # REJECTED phải có lý do
         {"time_start": "2020-01-02", "time_end": "2020-01-01"},  # kết thúc trước bắt đầu
     ],
@@ -212,3 +213,72 @@ def test_products_publish_constraints(migrated, status, gid):
 def test_products_published_with_geonode_id_ok(migrated):
     with migrated.begin() as conn:
         conn.execute(INSERT_PRODUCT, {"key": "products/d.tif", "status": "PUBLISHED", "gid": 42})
+
+
+PREVIOUS_REVISION = "e61404f27a56"  # trước khi có processing_runs và bỏ PROCESSED
+
+
+def test_migration_converts_old_processed_rows(temp_engine, alembic_config):
+    """Dòng cũ có status PROCESSED phải chuyển thành REGISTERED để CHECK mới không bị vi phạm."""
+    cfg = alembic_config(temp_engine)
+    command.upgrade(cfg, PREVIOUS_REVISION)
+    with temp_engine.begin() as conn:
+        conn.execute(INSERT_RAW, RAW)
+        conn.execute(text("UPDATE raw_files SET status = 'PROCESSED'"))
+
+    command.upgrade(cfg, "head")
+    with temp_engine.connect() as conn:
+        assert conn.execute(text("SELECT status FROM raw_files")).scalar_one() == "REGISTERED"
+
+    command.downgrade(cfg, PREVIOUS_REVISION)  # đi lùi được: CHECK cũ lại cho phép PROCESSED
+    assert "processing_runs" not in set(inspect(temp_engine).get_table_names())
+    with temp_engine.begin() as conn:
+        conn.execute(text("UPDATE raw_files SET status = 'PROCESSED'"))
+
+
+INSERT_RUN = text(
+    "INSERT INTO processing_runs (raw_file_id, stage, params_hash, status, error) "
+    "VALUES (:fid, 'grid', 'abc', :status, :error)"
+)
+
+
+def _raw_id(conn) -> int:
+    conn.execute(INSERT_RAW, RAW)
+    return conn.execute(text("SELECT id FROM raw_files")).scalar_one()
+
+
+def test_processing_runs_keeps_history_and_defaults(migrated):
+    """Không có khóa duy nhất theo (raw_file_id, stage): chạy lại là thêm dòng mới."""
+    with migrated.begin() as conn:
+        fid = _raw_id(conn)
+        for _ in range(3):
+            conn.execute(INSERT_RUN, {"fid": fid, "status": "OK", "error": None})
+        assert conn.execute(text("SELECT count(*) FROM processing_runs")).scalar_one() == 3
+        stamped = conn.execute(text("SELECT count(processed_at) FROM processing_runs"))
+        assert stamped.scalar_one() == 3  # server_default now()
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [("UNKNOWN", None), ("ERROR", None)],  # ngoài tập trạng thái; ERROR phải có thông báo lỗi
+)
+def test_processing_runs_constraints(migrated, status, error):
+    with migrated.begin() as conn:
+        fid = _raw_id(conn)
+    with pytest.raises(IntegrityError), migrated.begin() as conn:
+        conn.execute(INSERT_RUN, {"fid": fid, "status": status, "error": error})
+
+
+def test_processing_runs_requires_existing_raw_file(migrated):
+    with pytest.raises(IntegrityError), migrated.begin() as conn:
+        conn.execute(INSERT_RUN, {"fid": 999999, "status": "OK", "error": None})
+
+
+def test_processing_runs_index_for_latest_lookup(migrated):
+    with migrated.connect() as conn:
+        defs = " ".join(
+            conn.execute(
+                text("SELECT indexdef FROM pg_indexes WHERE tablename = 'processing_runs'")
+            ).scalars()
+        )
+    assert "(raw_file_id, stage, processed_at)" in defs

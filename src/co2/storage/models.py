@@ -11,6 +11,8 @@ Khác thiết kế gốc, có chủ đích:
 - Không có bảng `xco2_soundings`: sounding đã lọc chỉ lưu ở GeoParquet
   (`processed/soundings/...`, xem `paths.soundings_parquet`). Chạy lại ghi đè nguyên tệp nên
   idempotent mà không cần bảng; thêm bảng sau này chỉ là một migration mới.
+- processing_runs: bảng **thêm ngoài thiết kế gốc** (quyết định 2026-12-06) để biết tệp RAW nào
+  đã xử lý bằng tham số nào. Trạng thái xử lý chỉ nằm ở đây, không nằm ở `raw_files.status`.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    ForeignKey,
+    Index,
     Integer,
     Text,
     UniqueConstraint,
@@ -36,7 +40,8 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # Giá trị hợp lệ của cột trạng thái (dùng text + CHECK thay vì enum Postgres:
 # thêm giá trị mới chỉ cần đổi CHECK, không phải ALTER TYPE).
-RAW_FILE_STATUSES = ("REGISTERED", "REJECTED", "PROCESSED")
+RAW_FILE_STATUSES = ("REGISTERED", "REJECTED")
+PROCESSING_STATUSES = ("OK", "ERROR")
 PUBLISH_STATUSES = ("NOT_SELECTED", "PENDING", "PUBLISHED", "FAILED")
 
 
@@ -114,3 +119,40 @@ class Product(Base):
         Text, server_default=text("'NOT_SELECTED'"), index=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ProcessingRun(Base):
+    """Lịch sử xử lý một tệp RAW (M4). **Chỉ thêm dòng**: mỗi lần xử lý một dòng, không ghi đè.
+
+    - "Trạng thái hiện tại" của một tệp ở một `stage` = dòng mới nhất.
+    - "Cần xử lý lại không" = chưa có dòng `OK` nào cùng `params_hash` (xem `co2.storage.runs`).
+    - Cố ý không có khóa duy nhất theo `(raw_file_id, stage)`: chạy lại là thêm dòng mới.
+    """
+
+    __tablename__ = "processing_runs"
+    __table_args__ = (
+        CheckConstraint(_in("status", PROCESSING_STATUSES), name="ck_processing_runs_status"),
+        CheckConstraint(
+            "status <> 'ERROR' OR error IS NOT NULL", name="ck_processing_runs_error_message"
+        ),
+        Index("ix_processing_runs_file_stage_time", "raw_file_id", "stage", "processed_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    raw_file_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("raw_files.id", name="fk_processing_runs_raw_file_id")
+    )
+    # Công đoạn xử lý, vd `grid`.
+    stage: Mapped[str] = mapped_column(Text)
+    # Dấu vân tay của tham số xử lý (AOI, lưới, ngưỡng QC...); không phủ thay đổi code.
+    params_hash: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    n_total: Mapped[int | None] = mapped_column(Integer)
+    n_aoi: Mapped[int | None] = mapped_column(Integer)
+    n_qc: Mapped[int | None] = mapped_column(Integer)
+    n_cells: Mapped[int | None] = mapped_column(Integer)
+    elapsed_s: Mapped[float | None] = mapped_column(REAL)
+    processed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
