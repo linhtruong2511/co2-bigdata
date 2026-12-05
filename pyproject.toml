@@ -29,6 +29,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# M1 thu nhận (Bước 4.3, 4.5): connector Earthdata + đọc NetCDF4/HDF5 để validate
+ingestion = [
+    "earthaccess>=0.14",
+    "h5py",
+]
+# M4 xử lý song song (Bước 4.6–4.8): đọc Lite + cluster Dask
+processing = [
+    "h5py",
+    "dask[distributed]",
+]
 dev = ["pytest", "ruff", "python-dotenv"]
 
 [tool.setuptools.packages.find]

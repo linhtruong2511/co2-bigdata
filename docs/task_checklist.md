@@ -49,7 +49,7 @@ Quyết định đã chốt (2026-12-06, chi tiết ở session.md):
 - [x] Di chuyển dữ liệu cũ lên S3 **trước** khi viết phần thu nhận mới
 
 Các mục (làm theo thứ tự):
-- [ ] **4.1 Khung package:** `src/co2/ingestion/`, `src/co2/processing/`, `tests/ingestion/`, `tests/processing/`; đưa AOI, tham số lưới, trục thời gian về **một chỗ dùng chung** (prototype lặp ở hai `config.py`, M4 còn import cấu hình M1); khai báo dependencies (extra `ingestion`, `processing`). Xong khi: `import co2.ingestion, co2.processing` chạy được
+- [x] **4.1 Khung package:** `src/co2/ingestion/`, `src/co2/processing/`, `tests/ingestion/`, `tests/processing/`; đưa AOI, tham số lưới, trục thời gian về **một chỗ dùng chung** (prototype lặp ở hai `config.py`, M4 còn import cấu hình M1); khai báo dependencies (extra `ingestion`, `processing`). Xong khi: `import co2.ingestion, co2.processing` chạy được. **Đã làm (2026-12-06):** cấu hình chung ở `src/co2/domain.py` (AOI, `GRID_RES_DEG`, `TIME_START/END`, `LITE_VARS`, mặc định OCO-2, `grid_shape`); `Params` (QC, `hash`) để ở `processing/` khi port 4.6; tệp test đặt tên không trùng nhau (tests/ chưa có `__init__.py`); `tests/test_domain.py`, `tests/test_package_layout.py` (import, hai module không import nhau, không import sớm thư viện nặng)
 - [ ] **4.2 Bổ sung `storage`:**
   - hàm liệt kê `raw_files` theo `source/product/version/khoảng ngày/status`
   - hàm upload/download tệp thô lên S3, so checksum
