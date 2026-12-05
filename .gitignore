@@ -23,5 +23,14 @@ dask-worker-space/
 deploy/**/data/
 deploy/**/volumes/
 
+# Cấu hình editor / công cụ cá nhân
+.vscode/
+.idea/
+.claude/settings.local.json
+
 # Tệp Office tạm
 ~$*
+
+# Tệp hệ điều hành
+.DS_Store
+Thumbs.db
