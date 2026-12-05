@@ -34,6 +34,7 @@ services:
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
     ports:
       - "${S3_PORT}:8333"
+      - "${SEAWEEDFS_PORT}:9333"
     volumes:
       - seaweedfs_data:/data
     healthcheck:
