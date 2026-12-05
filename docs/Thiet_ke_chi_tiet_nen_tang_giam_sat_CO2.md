@@ -109,7 +109,7 @@ Tự động tìm, tải và kiểm tra dữ liệu mới từ các nguồn, ghi
 
 | **Đầu vào** | **Đầu ra** |
 | --- | --- |
-| • Tham số chạy do M2 truyền vào: nguồn, khoảng thời gian, AOI<br>• Thông tin xác thực: tài khoản NASA Earthdata, khóa API trạm (lưu trong Airflow Connections)<br>• Dữ liệu nguồn: OCO-2 L2 Lite (OCO2_L2_Lite_FP, phiên bản hiện hành V11.2r), ACOS GOSAT L2 Lite, GOSAT-2 L2 (NIES), dữ liệu trạm CSV/API, dữ liệu phụ trợ (ERA5…) | • Tệp gốc trong bucket raw theo quy ước đường dẫn (Phụ lục B)<br>• Bản ghi raw_files với trạng thái REGISTERED hoặc REJECTED<br>• Dữ liệu trạm đã chuẩn hóa trong measurements<br>• Sự kiện Asset raw_xco2, raw_station để kích hoạt bước tiếp theo |
+| • Tham số chạy do M2 truyền vào: nguồn, khoảng thời gian, AOI<br>• Thông tin xác thực: tài khoản NASA Earthdata, khóa API trạm (lưu trong Airflow Connections)<br>• Dữ liệu nguồn: OCO-2 L2 Lite (OCO2_L2_Lite_FP, phiên bản hiện hành V11.3r), ACOS GOSAT L2 Lite, GOSAT-2 L2 (NIES), dữ liệu trạm CSV/API, dữ liệu phụ trợ (ERA5…) | • Tệp gốc trong bucket raw theo quy ước đường dẫn (Phụ lục B)<br>• Bản ghi raw_files với trạng thái REGISTERED hoặc REJECTED<br>• Dữ liệu trạm đã chuẩn hóa trong measurements<br>• Sự kiện Asset raw_xco2, raw_station để kích hoạt bước tiếp theo |
 
 **Các thành phần**
 
@@ -127,7 +127,7 @@ Tự động tìm, tải và kiểm tra dữ liệu mới từ các nguồn, ghi
 
 - **Idempotent:** khóa duy nhất (source, product, version, file_name); tệp đã đăng ký thì bỏ qua.
 - **Thu nhận tăng dần:** mỗi nguồn lưu mốc thời gian lớn nhất đã thu nhận (watermark); lần chạy sau chỉ tìm dữ liệu mới hơn mốc này. Có thể chạy backfill cho khoảng thời gian bất kỳ.
-- **Ghi phiên bản sản phẩm:** nhà cung cấp tái xử lý dữ liệu theo phiên bản (ví dụ OCO-2 Lite V11.2r), vì vậy phiên bản là một phần của khóa và đường dẫn.
+- **Ghi phiên bản sản phẩm:** nhà cung cấp tái xử lý dữ liệu theo phiên bản (ví dụ OCO-2 Lite V11.3r), vì vậy phiên bản là một phần của khóa và đường dẫn.
 - **Thêm nguồn mới chỉ cần thêm một connector:** không sửa các module phía sau, nhờ định dạng đầu ra thống nhất ở M4.
 - **Ưu tiên một nguồn chạy trọn luồng trước:** OCO-2 được triển khai đầu tiên; GOSAT, GOSAT-2 bổ sung khi luồng OCO-2 đã ổn định.
 
@@ -236,12 +236,12 @@ Một máy chủ PostgreSQL chứa ba CSDL tách biệt: `co2` (nghiệp vụ), 
 | **Cột** | **Kiểu** | **Mô tả** |
 | --- | --- | --- |
 | **id** | bigserial, khóa chính | Định danh |
-| **source, product, version** | text | Ví dụ: oco2, OCO2_L2_Lite_FP, 11.2r |
+| **source, product, version** | text | Ví dụ: oco2, OCO2_L2_Lite_FP, 11.3r |
 | **file_name, object_key** | text | Tên tệp gốc, đường dẫn trong bucket raw |
 | **time_start, time_end** | timestamptz | Phạm vi thời gian của tệp |
 | **footprint** | geometry(Polygon, 4326) | Phạm vi không gian (nếu xác định được) |
 | **size_bytes, checksum** | bigint, text | Kiểm tra toàn vẹn |
-| **status, reject_reason** | text | REGISTERED, REJECTED, PROCESSED; lý do từ chối |
+| **status, reject_reason** | text | REGISTERED, REJECTED; lý do từ chối (trạng thái xử lý nằm ở bảng processing_runs, xem architecture.md) |
 | **ingested_at** | timestamptz | Thời điểm thu nhận |
 
 **Bảng 11. Bảng stations và measurements**
@@ -639,7 +639,7 @@ co2-platform/
 # Phụ lục B. Quy ước đường dẫn trên object storage
 
 ```text
-raw/oco2/v11.2r/2026/11/30/<tên tệp gốc>.nc4
+raw/oco2/v11.3r/2026/11/30/<tên tệp gốc>.nc4
 raw/gosat2/<phiên bản>/2026/11/30/<tên tệp gốc>.h5
 raw/era5/2026/11/30/era5_<biến>.nc
 processed/grid/xco2_daily_0p1deg.zarr

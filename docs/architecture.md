@@ -50,7 +50,7 @@ Kết quả cuối cần đạt: bản đồ XCO2 + độ bất định tự đ�
 ### M1 – Thu nhận
 - Thành phần: M1.1 Source Connector (plugin cùng giao diện `search()/download()/validate()`), M1.2 Downloader (pool, resume, retry), M1.3 Validator (biến bắt buộc: `xco2, xco2_uncertainty, xco2_quality_flag, latitude, longitude, time`; checksum), M1.4 Station Normalizer (chuẩn hóa mã/đơn vị, UTC, khử trùng – dùng cho lệnh nhập trạm một lần), M1.5 Raw Writer & Registrar.
 - Thu nhận **tăng dần** theo watermark; hỗ trợ backfill. Chỉ connector OCO-2; connector GOSAT/GOSAT-2 **[HOÃN]** nhưng giao diện plugin vẫn giữ để thêm sau.
-- Phiên bản sản phẩm (vd OCO-2 Lite V11.2r) là một phần của khóa và đường dẫn.
+- Phiên bản sản phẩm (vd OCO-2 Lite V11.3r) là một phần của khóa và đường dẫn.
 - Lỗi: mạng → retry 3 lần giãn cách tăng dần; tệp hỏng → `REJECTED` + lý do, không chặn tệp khác; sai xác thực → dừng DAG, không retry.
 - Thêm nguồn mới = thêm một connector, không sửa module sau.
 
@@ -96,7 +96,8 @@ DAG nối nhau bằng **Asset** (`raw_xco2`, `processed_grid`, `product_xco2`; `
 
 | Bảng | Ý chính | Trạng thái |
 | --- | --- | --- |
-| `raw_files` | `id, source, product, version, file_name, object_key, time_start/end, footprint(Polygon 4326), size_bytes, checksum, status(REGISTERED/REJECTED/PROCESSED), reject_reason, ingested_at` | Làm |
+| `raw_files` | `id, source, product, version, file_name, object_key, time_start/end, footprint(Polygon 4326), size_bytes, checksum, status(REGISTERED/REJECTED), reject_reason, ingested_at` | Làm |
+| `processing_runs` | **Thêm ngoài thiết kế gốc (quyết định 2026-12-06).** Lịch sử xử lý, chỉ thêm dòng: `id, raw_file_id (FK), stage (grid…), params_hash, status(OK/ERROR), error, n_total/n_aoi/n_qc/n_cells, elapsed_s, processed_at`. Dùng để quyết định tệp nào cần xử lý lại (chưa có dòng `OK` cùng `params_hash`). Trạng thái xử lý **không** nằm ở `raw_files.status` | Làm (Bước 4.2) |
 | `xco2_soundings` | Thiết kế gốc: `time, geom, xco2, xco2_uncertainty, quality_flag, source, version`. Sounding đã lọc chỉ lưu ở GeoParquet `processed/soundings/`; truy vấn bằng DuckDB/geopandas | **[HOÃN]** – bỏ khỏi MVP (xem session.md 2026-12-05) |
 | `products` | `product_type(xco2_daily/monthly/unc_daily…), time, resolution_deg, model_name/version, object_key, bbox, stats(jsonb), geonode_id, publish_status(NOT_SELECTED/PENDING/PUBLISHED/FAILED)` | Làm |
 | `stations`, `measurements` | Thiết kế gốc: `station_id`, `parameter`, `value`, `unit`, `qc_flag`… | **[HOÃN]** – dữ liệu trạm nằm ở GeoParquet |
@@ -157,7 +158,7 @@ Airflow (lịch) → dag_ingest_oco2 → RAW (bucket raw + raw_files)      [Asse
 ## 6. Quy ước đường dẫn object storage
 
 ```
-raw/oco2/v11.2r/YYYY/MM/DD/<tên tệp gốc>.nc4
+raw/oco2/v11.3r/YYYY/MM/DD/<tên tệp gốc>.nc4
 raw/era5/YYYY/MM/DD/era5_<biến>.nc
 raw/stations/<batch_id>/<tên tệp gốc>
 processed/grid/xco2_daily_0p1deg.zarr
