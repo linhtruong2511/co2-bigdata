@@ -58,18 +58,26 @@ def _remote_head(fs, path: str) -> dict | None:
 
 
 def upload_file(
-    local_path: str | Path, path: str, *, overwrite: bool = False, fs=None
+    local_path: str | Path,
+    path: str,
+    *,
+    overwrite: bool = False,
+    checksum: str | None = None,
+    fs=None,
 ) -> Transferred:
     """Tải một tệp cục bộ lên ``path``.
 
     - Chưa có object → tải lên, kiểm tra kích thước phía S3 khớp.
     - Đã có cùng nội dung (cùng SHA-256) → không làm gì, ``transferred=False`` (gọi lại an toàn).
     - Đã có nội dung khác → ``FileExistsError`` (RAW không ghi đè), trừ khi ``overwrite=True``.
+
+    ``checksum``: SHA-256 của tệp nếu người gọi đã tính (bỏ qua băm lại, tránh đọc tệp lần nữa);
+    phải đúng, hàm không kiểm tra lại.
     """
     fs = fs or get_filesystem()
     local = Path(local_path)
     size = local.stat().st_size
-    checksum = file_sha256(local)
+    checksum = checksum or file_sha256(local)
 
     remote = _remote_head(fs, path)
     if remote is not None:

@@ -4,8 +4,10 @@ from co2.storage import paths
 from co2.storage.catalog import (
     RawFileRecord,
     Registered,
+    get_raw_file,
     list_raw_files,
     register_raw_file,
+    replace_rejected_raw_file,
     upsert_product,
 )
 from co2.storage.config import ConfigError, Settings
@@ -28,6 +30,7 @@ __all__ = [
     "filter_needing_processing",
     "get_engine",
     "get_filesystem",
+    "get_raw_file",
     "list_raw_files",
     "make_engine",
     "make_filesystem",
@@ -35,6 +38,7 @@ __all__ = [
     "paths",
     "record_processing_run",
     "register_raw_file",
+    "replace_rejected_raw_file",
     "upload_file",
     "upsert_product",
 ]

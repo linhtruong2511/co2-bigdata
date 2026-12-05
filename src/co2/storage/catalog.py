@@ -19,7 +19,7 @@ from typing import Any
 
 from geoalchemy2.shape import from_shape
 from shapely.geometry.base import BaseGeometry
-from sqlalchemy import Engine, literal_column, select
+from sqlalchemy import Engine, func, literal_column, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from co2.storage import paths
@@ -150,6 +150,69 @@ def upsert_product(
     return Registered(row.id, row.created)
 
 
+_RECORD_COLUMNS = [c for c in RawFile.__table__.columns if c.name != "footprint"]
+
+
+def get_raw_file(
+    *, source: str, product: str, version: str, file_name: str, engine: Engine | None = None
+) -> RawFileRecord | None:
+    """Tìm một tệp gốc theo khóa duy nhất `(source, product, version, file_name)`; không có → None."""
+    stmt = select(*_RECORD_COLUMNS).where(
+        RawFile.source == source,
+        RawFile.product == product,
+        RawFile.version == paths.normalize_version(version),
+        RawFile.file_name == file_name,
+    )
+    with (engine or get_engine()).connect() as conn:
+        row = conn.execute(stmt).one_or_none()
+    return None if row is None else RawFileRecord(**row._mapping)
+
+
+def replace_rejected_raw_file(
+    *,
+    source: str,
+    product: str,
+    version: str,
+    file_name: str,
+    object_key: str,
+    time_start: datetime | None = None,
+    time_end: datetime | None = None,
+    footprint: BaseGeometry | None = None,
+    size_bytes: int | None = None,
+    checksum: str | None = None,
+    engine: Engine | None = None,
+) -> bool:
+    """Chuyển bản ghi `REJECTED` thành `REGISTERED` với nội dung mới (tải lại tệp đã sửa).
+
+    Chỉ tác động lên dòng đang `REJECTED`; dòng `REGISTERED` không bao giờ bị ghi đè (RAW bất
+    biến). Trả về True nếu đã cập nhật. Cần vì `register_raw_file` giữ bản cũ khi trùng khóa,
+    nên một lần tải hỏng sẽ chặn vĩnh viễn tệp đó nếu không có đường thoát này.
+    """
+    stmt = (
+        update(RawFile)
+        .where(
+            RawFile.source == source,
+            RawFile.product == product,
+            RawFile.version == paths.normalize_version(version),
+            RawFile.file_name == file_name,
+            RawFile.status == "REJECTED",
+        )
+        .values(
+            object_key=object_key,
+            time_start=time_start,
+            time_end=time_end,
+            footprint=_geom(footprint),
+            size_bytes=size_bytes,
+            checksum=checksum,
+            status="REGISTERED",
+            reject_reason=None,
+            ingested_at=func.now(),
+        )
+    )
+    with (engine or get_engine()).begin() as conn:
+        return conn.execute(stmt).rowcount == 1
+
+
 def list_raw_files(
     *,
     source: str | None = None,
@@ -182,7 +245,6 @@ def list_raw_files(
     if end is not None:
         conds.append(RawFile.time_start < datetime.combine(end + timedelta(days=1), time.min, UTC))
 
-    cols = [c for c in RawFile.__table__.columns if c.name != "footprint"]
-    stmt = select(*cols).where(*conds).order_by(RawFile.time_start, RawFile.file_name)
+    stmt = select(*_RECORD_COLUMNS).where(*conds).order_by(RawFile.time_start, RawFile.file_name)
     with (engine or get_engine()).connect() as conn:
         return [RawFileRecord(**row._mapping) for row in conn.execute(stmt)]
