@@ -35,6 +35,7 @@ services:
     ports:
       - "${S3_PORT}:8333"
       - "${SEAWEEDFS_PORT}:9333"
+      - "${SEAWEEDFS_FILER_PORT}:8888"
     volumes:
       - seaweedfs_data:/data
     healthcheck:
