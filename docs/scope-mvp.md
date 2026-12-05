@@ -25,7 +25,7 @@ Mọi mục cắt dưới đây đã được kiểm tra là không làm mất k
 | --- | --- |
 | M1 Thu nhận | Chỉ connector OCO-2; idempotent, watermark, backfill |
 | M2 Airflow | 4 DAG: `dag_ingest_oco2`, `dag_process_xco2`, `dag_extract_co2`, `dag_publish_geonode`; thêm `dag_train_model` ở giai đoạn AI |
-| M3 Lưu trữ | PostgreSQL + PostGIS; S3 với 3 bucket `raw`, `processed`, `products` (+ `models` cho MLflow); package `storage`. Bảng: `raw_files`, `xco2_soundings`, `products` |
+| M3 Lưu trữ | PostgreSQL + PostGIS; S3 với 3 bucket `raw`, `processed`, `products` (+ `models` cho MLflow); package `storage`. Bảng: `raw_files`, `products` (sounding chỉ lưu GeoParquet, không có bảng `xco2_soundings`) |
 | M4 Dask | QC → cắt AOI → gộp lưới → Zarr; 1 scheduler + N worker trong Docker Compose (giữ để đo scaling) |
 | M5 | IDW, Kriging (baseline); XGBoost hoặc Random Forest; ERA5 làm đặc trưng; độ bất định (phương sai Kriging, quantile regression); MLflow; đánh giá theo khối không gian–thời gian |
 | M6 | Tối thiểu: `/products`, `/products/{id}`, `/products/{id}/point`, `/products/timeseries`, `/tiles/...` (TiTiler), `/admin/pipelines` |

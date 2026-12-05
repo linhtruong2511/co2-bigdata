@@ -87,7 +87,7 @@ DAG nối nhau bằng **Asset** (`raw_xco2`, `processed_grid`, `product_xco2`; `
 | Vùng | Nội dung | Định dạng | Nơi lưu |
 | --- | --- | --- | --- |
 | RAW | Tệp gốc vệ tinh, tệp trạm gốc | NetCDF4/HDF5/CSV | bucket `raw` |
-| PROCESSED | Sounding đã lọc, lưới đều, phụ trợ cùng lưới, bảng ghép, trạm đã chuẩn hóa | Zarr, GeoParquet | bucket `processed`; `xco2_soundings` |
+| PROCESSED | Sounding đã lọc, lưới đều, phụ trợ cùng lưới, bảng ghép, trạm đã chuẩn hóa | Zarr, GeoParquet | bucket `processed` (không có bảng Postgres cho sounding) |
 | PRODUCTS | Bản đồ XCO2 + độ bất định, danh mục | COG | bucket `products`; `products` |
 
 **Bucket:** `raw` (không ghi đè), `processed` (tái tạo từ raw), `products` (sao lưu), `models` (artifact MLflow), `tmp` (xóa sau 7 ngày bằng lifecycle).
@@ -97,7 +97,7 @@ DAG nối nhau bằng **Asset** (`raw_xco2`, `processed_grid`, `product_xco2`; `
 | Bảng | Ý chính | Trạng thái |
 | --- | --- | --- |
 | `raw_files` | `id, source, product, version, file_name, object_key, time_start/end, footprint(Polygon 4326), size_bytes, checksum, status(REGISTERED/REJECTED/PROCESSED), reject_reason, ingested_at` | Làm |
-| `xco2_soundings` | bảng thường (không hypertable); `time, geom, xco2, xco2_uncertainty, quality_flag, source, version`; chỉ mục (time), GiST | Làm |
+| `xco2_soundings` | Thiết kế gốc: `time, geom, xco2, xco2_uncertainty, quality_flag, source, version`. Sounding đã lọc chỉ lưu ở GeoParquet `processed/soundings/`; truy vấn bằng DuckDB/geopandas | **[HOÃN]** – bỏ khỏi MVP (xem session.md 2026-12-05) |
 | `products` | `product_type(xco2_daily/monthly/unc_daily…), time, resolution_deg, model_name/version, object_key, bbox, stats(jsonb), geonode_id, publish_status(NOT_SELECTED/PENDING/PUBLISHED/FAILED)` | Làm |
 | `stations`, `measurements` | Thiết kế gốc: `station_id`, `parameter`, `value`, `unit`, `qc_flag`… | **[HOÃN]** – dữ liệu trạm nằm ở GeoParquet |
 

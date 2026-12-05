@@ -20,8 +20,12 @@ dependencies = [
     "zarr>=3",
     "dask",
     "geopandas>=1.0",
+    "shapely>=2.0",
     "pyarrow",
     "rasterio",
+    # migrations CSDL (Bước 3.4)
+    "alembic>=1.13",
+    "geoalchemy2>=0.15",
 ]
 
 [project.optional-dependencies]

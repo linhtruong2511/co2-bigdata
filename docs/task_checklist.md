@@ -1,6 +1,6 @@
 # Checklist công việc
 
-> Cập nhật: 2026-12-04. Trạng thái: **chờ người dùng duyệt kế hoạch**, chưa triển khai gì.
+> Cập nhật: 2026-12-06. Trạng thái: **Bước 0–3 xong**, tiếp theo là Bước 4 (chuyển prototype M1/M4 sang `storage`).
 > Nhật ký quyết định nằm ở [session.md](session.md); phạm vi ở [scope-mvp.md](scope-mvp.md); hiện trạng repo ở [architecture.md](architecture.md) mục 7.
 
 ## Giai đoạn hiện tại: Prototype M3 (lưu trữ) + chốt cấu trúc thư mục, làm song song
@@ -34,8 +34,8 @@ Quyết định: dựng hạ tầng trước (Postgres/PostGIS + S3 + package `s
   - [x] 3.3a Zarr – `src/co2/storage/zarr_io.py` (`create_grid_store`, `write_grid_day`, `open_grid`, `store_exists`); tạo trước trục thời gian, ghi từng ngày theo `region`, chạy lại chỉ ghi đè đúng ngày; 17 test tích hợp. Hạn chế: trục thời gian cố định lúc tạo, chưa có hàm mở rộng; chưa đo ghi song song bằng Dask (làm ở Bước 4)
   - [x] 3.3b GeoParquet – `parquet_io.py` (`write_geoparquet`, `read_geoparquet`, `read_geoparquet_dir`); ghi cả tệp qua bộ nhớ rồi `put` (ghi đè nguyên tử, idempotent), bắt buộc có CRS; 8 test tích hợp
   - [x] 3.3c COG – `cog_io.py` (`write_cog`, `read_cog`); nhận/trả DataArray `(lat, lon)` cùng quy ước lưới Zarr, ô 512×512, DEFLATE, overview; 15 test tích hợp (kiểm tra là COG thật). Lưu ý máy Windows có PostgreSQL: `PROJ_LIB`/`GDAL_DATA` hệ thống làm rasterio lỗi, `cog_io` tự dùng dữ liệu đi kèm rasterio (xem session.md)
-- [ ] Alembic: bảng `raw_files`, `xco2_soundings`, `products`
-- [ ] Test với Postgres + S3 thật; idempotent theo khóa `(source, product, version, file_name)`
+- [x] Alembic: bảng `raw_files`, `products` (đã **bỏ `xco2_soundings`**, sounding chỉ lưu GeoParquet) – model SQLAlchemy ở `src/co2/storage/models.py` (nguồn sự thật), `alembic.ini` + `migrations/` ở gốc repo, migration **sinh bằng autogenerate** (thêm tay `CREATE EXTENSION postgis`). Đổi schema: sửa `models.py` → `alembic revision --autogenerate -m "..."` → đọc lại tệp sinh ra → `alembic upgrade head`; `alembic check` báo model có lệch CSDL không. Test trong `tests/storage/test_migrations.py` chạy trên CSDL tạm (gồm test model khớp migration). Khác thiết kế gốc: `products` thêm `created_at` + khóa duy nhất `(product_type, time, model_name, model_version)`. **Người dùng tự sinh lại migration** sau khi bỏ bảng sounding (cần làm trước khi test migration qua)
+- [x] Test idempotent ở tầng ứng dụng – `src/co2/storage/catalog.py` (`register_raw_file`: trùng khóa thì **giữ bản cũ**; `upsert_product`: trùng khóa thì **cập nhật** `object_key/resolution_deg/bbox/stats`, **giữ** `publish_status/geonode_id/created_at`); 15 test tích hợp trong `tests/storage/test_catalog.py` (gồm 8 luồng đồng thời cùng khóa). Migration `0001` đã sinh lại không còn `xco2_soundings`, đã áp dụng lên CSDL dev. **Bước 3 xong (125 test qua)**
 
 ### Bước 4 – Chuyển prototype sang `storage` (sau khi bước 3 ổn)
 - [ ] M1: ghi RAW vào S3 + `raw_files`, thay manifest JSON; đổi tên thư mục bỏ dấu (`m1-thu-nhan`)
