@@ -1,34 +1,34 @@
 # M4 – Thử nghiệm xử lý song song XCO2
 
-Prototype module M4 (mục 3.4 của `../docs/Thiet_ke_chi_tiet_nen_tang_giam_sat_CO2.md`): đọc dữ liệu RAW do M1 tải về, **QC → cắt AOI → gộp lưới ngày**, ghi **Zarr** (lưới) và **GeoParquet** (sounding đã lọc), chạy song song bằng Dask (M4.1–M4.5, M4.8). Có thêm **M4.6** (đưa ERA5 về lưới XCO2) và **M4.7** (ghép sounding với trạm và dữ liệu phụ trợ thành bảng đặc trưng). Chạy độc lập, chưa cần Airflow, PostgreSQL hay MinIO.
+Prototype module M4 (mục 3.4 của `../../docs/Thiet_ke_chi_tiet_nen_tang_giam_sat_CO2.md`): đọc dữ liệu RAW do M1 tải về, **QC → cắt AOI → gộp lưới ngày**, ghi **Zarr** (lưới) và **GeoParquet** (sounding đã lọc), chạy song song bằng Dask (M4.1–M4.5, M4.8). Có thêm **M4.6** (đưa ERA5 về lưới XCO2) và **M4.7** (ghép sounding với trạm và dữ liệu phụ trợ thành bảng đặc trưng). Chạy độc lập, chưa cần Airflow, PostgreSQL hay MinIO.
 
 ## Cài đặt và chạy
 
 ```
 cd m4-xu-ly-song-song
-..\.venv\Scripts\python -m pip install -r requirements.txt
+..\..\.venv\Scripts\python -m pip install -r requirements.txt
 
 # Chạy song song 4 worker (dashboard Dask: http://127.0.0.1:8787)
-..\.venv\Scripts\python try_m4.py --source oco2 --start 2026-07-01 --end 2026-09-03 --workers 4 --monthly
+..\..\.venv\Scripts\python try_m4.py --source oco2 --start 2026-07-01 --end 2026-09-03 --workers 4 --monthly
 
 # Chạy tuần tự, không Dask (gỡ lỗi)
-..\.venv\Scripts\python try_m4.py --source oco2 --start 2026-09-01 --end 2026-09-03 --workers 0
+..\..\.venv\Scripts\python try_m4.py --source oco2 --start 2026-09-01 --end 2026-09-03 --workers 0
 
 # Đối chiếu đầu ra, vẽ bản đồ kiểm tra
-..\.venv\Scripts\python check_outputs.py --png data\check.png
+..\..\.venv\Scripts\python check_outputs.py --png data\check.png
 
 # Kiểm thử và đo khả năng mở rộng
-..\.venv\Scripts\python -m pytest tests -q
-..\.venv\Scripts\python bench_scaling.py --mode stress --workers 1 2 4 8 --reps 2
+..\..\.venv\Scripts\python -m pytest tests -q
+..\..\.venv\Scripts\python bench_scaling.py --mode stress --workers 1 2 4 8 --reps 2
 ```
 
 ### M4.6 và M4.7 (đã thử trên tháng 01/2026)
 
 ```
 # điều kiện: M1 đã có ERA5 (REGISTERED), OCO-2 và dữ liệu trạm đã chuẩn hóa (data/obs)
-..\.venv\Scripts\python try_m4.py --source oco2 --start 2026-01-01 --end 2026-01-31 --workers 4       # sounding -> lưới + parquet
-..\.venv\Scripts\python try_m4.py --stage aux --start 2026-01-01 --end 2026-01-31 --workers 0         # M4.6
-..\.venv\Scripts\python try_m4.py --stage collocate --start 2026-01-01 --end 2026-01-31 --radius-km 100 --window-hours 3   # M4.7
+..\..\.venv\Scripts\python try_m4.py --source oco2 --start 2026-01-01 --end 2026-01-31 --workers 4       # sounding -> lưới + parquet
+..\..\.venv\Scripts\python try_m4.py --stage aux --start 2026-01-01 --end 2026-01-31 --workers 0         # M4.6
+..\..\.venv\Scripts\python try_m4.py --stage collocate --start 2026-01-01 --end 2026-01-31 --radius-km 100 --window-hours 3   # M4.7
 ```
 
 Tùy chọn của `try_m4.py`: `--aoi W S E N` (mặc định 100 5 118 25), `--res` (mặc định 0,1°), `--out`, `--force` (xử lý lại cả tệp đã xử lý), `--no-parquet`, `--monthly`, `--stage {xco2,aux,collocate}`, `--radius-km`, `--window-hours`.

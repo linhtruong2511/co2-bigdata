@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent
 # Nạp .env ở thư mục dự án cha (không in giá trị ra log)
-load_dotenv(ROOT.parent / ".env")
+load_dotenv(ROOT.parents[1] / ".env")
 load_dotenv(ROOT / ".env")
 
 DATA_DIR = ROOT / "data"
@@ -27,7 +27,7 @@ LITE_VARS = {
 # --- Dữ liệu trạm quan trắc mặt đất -----------------------------------------
 # Giả lập nguồn ở xa bằng một thư mục cục bộ chứa CSV thô (mỗi tệp một trạm, dạng rộng,
 # theo giờ). Đổi sang API thật chỉ cần thay connector, không đổi phần còn lại.
-STATION_SOURCE_DIR = Path(os.getenv("STATION_SOURCE_DIR") or ROOT.parent / "stations")
+STATION_SOURCE_DIR = Path(os.getenv("STATION_SOURCE_DIR") or ROOT.parents[1] / "stations")
 
 STATION_REQUIRED_COLS = ("stationCode", "getTime")
 STATION_META_COLS = ("stationId", "stationCode", "stationName", "getTime")

@@ -1,4 +1,4 @@
-"""Đo khả năng mở rộng của M4 theo số worker Dask (thay `m4-xu-ly-song-song/bench_scaling.py`).
+"""Đo khả năng mở rộng của M4 theo số worker Dask (thay `legacy/m4-xu-ly-song-song/bench_scaling.py`).
 
 Khác prototype: RAW nằm trên S3 nên mỗi task phải **tải** rồi mới **tính**; báo cáo tách riêng
 thời gian tải (S3 → đĩa), đọc HDF5, tính (QC + gộp lưới) và ghi (driver, tuần tự). Mỗi lần đo ghi

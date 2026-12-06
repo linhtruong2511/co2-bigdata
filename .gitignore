@@ -15,8 +15,8 @@ build/
 dist/
 
 # Dữ liệu cục bộ của prototype (nặng, tái tạo được)
-m1-thu-nhận/data/
-m4-xu-ly-song-song/data/
+legacy/m1-thu-nhận/data/
+legacy/m4-xu-ly-song-song/data/
 dask-worker-space/
 
 # Dữ liệu và volume của hạ tầng Docker (sau này)

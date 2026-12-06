@@ -29,7 +29,7 @@ from co2.storage.parquet_io import read_geoparquet, read_geoparquet_dir
 pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[2]
-OLD = ROOT / "m4-xu-ly-song-song" / "data" / "processed"
+OLD = ROOT / "legacy" / "m4-xu-ly-song-song" / "data" / "processed"
 OLD_ZARR = OLD / "grid" / "xco2_daily_0p1deg.zarr"
 OLD_LOG = OLD / "processing_log.json"
 

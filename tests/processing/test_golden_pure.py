@@ -1,8 +1,8 @@
 """Golden test phần tính thuần: kết quả phải khớp **đúng** đầu ra cũ của prototype M4.
 
-Đọc tệp Lite cũ trên đĩa (``m1-thu-nhận/data/raw``) bằng h5py trong chính test (package không
+Đọc tệp Lite cũ trên đĩa (``legacy/m1-thu-nhận/data/raw``) bằng h5py trong chính test (package không
 làm I/O ở phần này), chạy ``aoi_mask → apply_qc → grid_day`` rồi so với Zarr cũ
-(``m4-xu-ly-song-song/data/processed``). Tự bỏ qua nếu dữ liệu cũ không còn.
+(``legacy/m4-xu-ly-song-song/data/processed``). Tự bỏ qua nếu dữ liệu cũ không còn.
 """
 
 from __future__ import annotations
@@ -19,8 +19,8 @@ import pytest
 from co2.processing import Params, aoi_mask, apply_qc, grid_day
 
 ROOT = Path(__file__).resolve().parents[2]
-RAW = ROOT / "m1-thu-nhận" / "data" / "raw" / "oco2" / "11.3r"
-OLD = ROOT / "m4-xu-ly-song-song" / "data" / "processed"
+RAW = ROOT / "legacy" / "m1-thu-nhận" / "data" / "raw" / "oco2" / "11.3r"
+OLD = ROOT / "legacy" / "m4-xu-ly-song-song" / "data" / "processed"
 ZARR = OLD / "grid" / "xco2_daily_0p1deg.zarr"
 LOG = OLD / "processing_log.json"
 

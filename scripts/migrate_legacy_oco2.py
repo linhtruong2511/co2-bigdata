@@ -1,4 +1,4 @@
-"""Một lần: đẩy dữ liệu OCO-2 cũ (m1-thu-nhận/data/raw/oco2/11.3r) lên S3 và đăng ký raw_files."""
+"""Một lần: đẩy dữ liệu OCO-2 cũ (legacy/m1-thu-nhận/data/raw/oco2/11.3r) lên S3 và đăng ký raw_files."""
 import sys
 import time
 from pathlib import Path
@@ -10,7 +10,7 @@ load_dotenv(ROOT / "deploy" / ".env", override=False)
 
 from co2.ingestion import ingest_local_file  # noqa: E402
 
-SRC = ROOT / "m1-thu-nhận" / "data" / "raw" / "oco2" / "11.3r"
+SRC = ROOT / "legacy" / "m1-thu-nhận" / "data" / "raw" / "oco2" / "11.3r"
 
 files = sorted(SRC.rglob("*.nc4"))
 print(f"{len(files)} tệp trong {SRC}")

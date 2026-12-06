@@ -1,6 +1,6 @@
 # M1 – Thử nghiệm thu nhận dữ liệu
 
-Script thử nghiệm module M1 (Thu nhận) của nền tảng giám sát CO2: **tìm → tải → kiểm tra** dữ liệu XCO2 vệ tinh, dữ liệu phụ trợ ERA5 và dữ liệu trạm mặt đất (cho trạm có thêm bước chuẩn hóa M1.4), chạy độc lập, chưa cần Airflow. Xem thiết kế tại mục 3.1 của `../docs/Thiet_ke_chi_tiet_nen_tang_giam_sat_CO2.md`.
+Script thử nghiệm module M1 (Thu nhận) của nền tảng giám sát CO2: **tìm → tải → kiểm tra** dữ liệu XCO2 vệ tinh, dữ liệu phụ trợ ERA5 và dữ liệu trạm mặt đất (cho trạm có thêm bước chuẩn hóa M1.4), chạy độc lập, chưa cần Airflow. Xem thiết kế tại mục 3.1 của `../../docs/Thiet_ke_chi_tiet_nen_tang_giam_sat_CO2.md`.
 
 ## Nguồn dữ liệu
 
@@ -12,7 +12,7 @@ Script thử nghiệm module M1 (Thu nhận) của nền tảng giám sát CO2: 
 | `oco3` | OCO3_L2_Lite_FP | 11r | Earthdata |
 | `gosat2` | GOSAT-2 TANSO-FTS-2 SWIR L2 Full-Physics (NIES) | chọn trong `config.py` | SFTP, cần tài khoản GOSAT-2 |
 | `era5` | ERA5 single-levels theo giờ (u10, v10, t2m, blh, sp, tp), vùng AOI | single-levels | CDS, cần token và chấp nhận license |
-| `station` | CSV trạm quan trắc mặt đất (giả lập nguồn ở xa bằng thư mục cục bộ) | 1.0 | Thư mục `STATION_SOURCE_DIR` (mặc định `../stations`) |
+| `station` | CSV trạm quan trắc mặt đất (giả lập nguồn ở xa bằng thư mục cục bộ) | 1.0 | Thư mục `STATION_SOURCE_DIR` (mặc định `../../stations`) |
 
 Trạng thái:
 - `oco2`, `acos`: đã chạy thử thật. `oco3`: tìm kiếm được. `gosat2`: mới viết mã, chưa chạy với tài khoản thật.
@@ -23,7 +23,7 @@ Trạng thái:
 
 ```
 cd m1-thu-nhận
-..\.venv\Scripts\python -m pip install -r requirements.txt
+..\..\.venv\Scripts\python -m pip install -r requirements.txt
 ```
 
 Tạo file `.env` (ở thư mục này hoặc thư mục cha), mẫu ở `.env.example`:
@@ -35,7 +35,7 @@ GOSAT2_USER=...        # chỉ cần cho gosat2
 GOSAT2_PASSWORD=...
 CDSAPI_URL=https://cds.climate.copernicus.eu/api   # chỉ cần cho era5 (không đặt thì dùng URL này)
 CDSAPI_KEY=...         # token ở trang hồ sơ CDS
-STATION_SOURCE_DIR=    # tùy chọn: thư mục CSV trạm (mặc định ../stations)
+STATION_SOURCE_DIR=    # tùy chọn: thư mục CSV trạm (mặc định ../../stations)
 ```
 
 Với NASA, tài khoản Earthdata phải đã phê duyệt ứng dụng **NASA GESDISC DATA ARCHIVE** (Applications → Approved Applications), nếu không tải sẽ báo lỗi 401. Không commit `.env` (đã có trong `.gitignore`).
@@ -44,13 +44,13 @@ Với NASA, tài khoản Earthdata phải đã phê duyệt ứng dụng **NASA 
 
 ```
 # Tìm kiếm, không tải
-..\.venv\Scripts\python try_m1.py --source oco2 --start 2026-09-01 --end 2026-09-03 --dry-run
+..\..\.venv\Scripts\python try_m1.py --source oco2 --start 2026-09-01 --end 2026-09-03 --dry-run
 
 # Tìm, tải, kiểm tra
-..\.venv\Scripts\python try_m1.py --source oco2 --start 2026-09-01 --end 2026-09-03
+..\..\.venv\Scripts\python try_m1.py --source oco2 --start 2026-09-01 --end 2026-09-03
 
 # Xem cấu trúc biến của một tệp (dùng để chốt var_map cho GOSAT-2)
-..\.venv\Scripts\python try_m1.py --inspect data\raw\oco2\11.3r\2026\09\01\<tên tệp>.nc4
+..\..\.venv\Scripts\python try_m1.py --inspect data\raw\oco2\11.3r\2026\09\01\<tên tệp>.nc4
 ```
 
 Tùy chọn: `--out <thư mục>` (mặc định `data/raw`).
@@ -58,17 +58,17 @@ Tùy chọn: `--out <thư mục>` (mặc định `data/raw`).
 ## ERA5 (dữ liệu phụ trợ, Copernicus CDS)
 
 Chuẩn bị (một lần):
-1. `..\.venv\Scripts\python -m pip install cdsapi`
+1. `..\..\.venv\Scripts\python -m pip install cdsapi`
 2. Trong `.env` đặt `CDSAPI_KEY=<token ở trang hồ sơ CDS>` (và `CDSAPI_URL=https://cds.climate.copernicus.eu/api`, không đặt thì dùng URL này). Hoặc dùng `~/.cdsapirc`.
 3. Đăng nhập CDS, vào dataset *ERA5 hourly data on single levels* → tab Download → chấp nhận **licence**. Thiếu bước này mọi request trả 403.
 
 ```
 # tìm kiếm, không tải (không gọi CDS)
-..\.venv\Scripts\python try_m1.py --source era5 --start 2026-01-01 --end 2026-03-31 --dry-run
+..\..\.venv\Scripts\python try_m1.py --source era5 --start 2026-01-01 --end 2026-03-31 --dry-run
 # thử nhanh 2 ngày để kiểm tra khóa, licence và định dạng
-..\.venv\Scripts\python try_m1.py --source era5 --start 2026-01-01 --end 2026-01-02
+..\..\.venv\Scripts\python try_m1.py --source era5 --start 2026-01-01 --end 2026-01-02
 # tải đầy đủ (mỗi tháng một request CDS)
-..\.venv\Scripts\python try_m1.py --source era5 --start 2026-01-01 --end 2026-03-31
+..\..\.venv\Scripts\python try_m1.py --source era5 --start 2026-01-01 --end 2026-03-31
 ```
 
 Khoảng thời gian dự kiến là 01/2026–03/2026 (90 ngày, 3 request); hiện có tháng 01. Dữ liệu trạm kéo dài từ 2025-01 và OCO-2 hiện có ở 07/2026, 09/2026; muốn ERA5 cho các giai đoạn đó thì chạy lại với `--start`/`--end` tương ứng (ngày đã có được bỏ qua).
@@ -83,11 +83,11 @@ Khoảng thời gian dự kiến là 01/2026–03/2026 (90 ngày, 3 request); hi
 
 ## Dữ liệu trạm (nguồn giả lập)
 
-Chưa có kết nối thật tới nơi cung cấp dữ liệu trạm, nên connector `station` coi một thư mục cục bộ (`STATION_SOURCE_DIR`, mặc định `../stations`, chứa CSV thô nhận từ nơi nghiên cứu) là "nguồn ở xa" và chạy đúng luồng tìm → tải → kiểm tra như vệ tinh:
+Chưa có kết nối thật tới nơi cung cấp dữ liệu trạm, nên connector `station` coi một thư mục cục bộ (`STATION_SOURCE_DIR`, mặc định `../../stations`, chứa CSV thô nhận từ nơi nghiên cứu) là "nguồn ở xa" và chạy đúng luồng tìm → tải → kiểm tra như vệ tinh:
 
 ```
-..\.venv\Scripts\python try_m1.py --source station --start 2025-01-01 --end 2026-03-31 --dry-run
-..\.venv\Scripts\python try_m1.py --source station --start 2025-01-01 --end 2026-03-31
+..\..\.venv\Scripts\python try_m1.py --source station --start 2025-01-01 --end 2026-03-31 --dry-run
+..\..\.venv\Scripts\python try_m1.py --source station --start 2025-01-01 --end 2026-03-31
 ```
 
 - **search:** quét thư mục nguồn, trả về danh sách (trạm, ngày) có dữ liệu trong khoảng thời gian. AOI không áp dụng vì CSV không có tọa độ trạm.
@@ -108,12 +108,12 @@ Chuẩn hóa dữ liệu trạm từ vùng RAW thành bản ghi chuẩn theo b�
 
 ```
 # tìm → tải → kiểm tra → chuẩn hóa
-..\.venv\Scripts\python try_m1.py --source station --start 2025-01-01 --end 2026-03-31 --normalize
+..\..\.venv\Scripts\python try_m1.py --source station --start 2025-01-01 --end 2026-03-31 --normalize
 # chỉ chuẩn hóa từ RAW đã có (không search/tải)
-..\.venv\Scripts\python try_m1.py --source station --start 2025-01-01 --end 2026-03-31 --normalize-only
+..\..\.venv\Scripts\python try_m1.py --source station --start 2025-01-01 --end 2026-03-31 --normalize-only
 # chuẩn hóa lại cả tệp đã chuẩn hóa (--renormalize tự bật --normalize)
-..\.venv\Scripts\python try_m1.py --source station --start 2025-01-01 --end 2026-03-31 --normalize-only --renormalize
-..\.venv\Scripts\python -m pytest tests -q
+..\..\.venv\Scripts\python try_m1.py --source station --start 2025-01-01 --end 2026-03-31 --normalize-only --renormalize
+..\..\.venv\Scripts\python -m pytest tests -q
 ```
 
 **Đầu ra** (thay cho PostgreSQL ở giai đoạn này), dưới `data/obs/`:

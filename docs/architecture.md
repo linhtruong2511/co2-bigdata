@@ -180,15 +180,17 @@ models/<mlflow experiment>/<run id>/artifacts/...
 
 **Theo thiết kế (Phụ lục A):** monorepo `co2-platform/` gồm các package độc lập `storage/ ingestion/ processing/ ml/ publisher/ api/ dags/ web/ deploy/ tests/ docs/`.
 
-**Hiện trạng repo** (`d:\Research\BigData\AirFlow`, là repo duy nhất của dự án; quan sát ở phiên 2026-12-04 – cập nhật khi cấu trúc đổi). Thư mục này **không phải bản cài đặt Airflow**; nó chứa các prototype đã chạy thử, chưa theo layout Phụ lục A:
+**Hiện trạng repo** (`d:\Research\BigData\AirFlow`, là repo duy nhất của dự án; cập nhật 2026-12-06, sau Bước 4). Thư mục này **không phải bản cài đặt Airflow**. Package cài được `co2` (src layout, Python 3.12) đã có:
 
-- `m1-thu-nhận/` – prototype M1: `connectors/`, `normalizers/`, `validators.py`, `base.py`, `config.py`, `tests/`, `try_m1.py`. Dữ liệu cục bộ trong `data/` (`raw/`, `obs/`, `manifest.json`); manifest JSON đang thay cho bảng `raw_files`.
-- `m4-xu-ly-song-song/` – prototype M4: `io_lite.py`, `qc.py`, `subset.py`, `gridding.py`, `aux_regrid.py`, `collocation.py`, `writer.py`, `pipeline.py` (điều phối, không phụ thuộc Airflow), `cluster.py`, `bench_scaling.py`, `tests/`. Đã đo scaling.
-- `stations/` – các tệp CSV trạm gốc (nhập một lần, xem mục "Dữ liệu trạm").
-- `docs/` – tài liệu.
-- **Chưa có:** Airflow và DAG, Postgres/PostGIS, object storage S3, package `storage`, M5, M6, M7.
+- `src/co2/domain.py` – hằng số miền bài toán dùng chung (AOI, lưới 0,1°, trục thời gian, biến Lite, mặc định OCO-2).
+- `src/co2/storage/` – điểm truy cập duy nhất tới S3 + Postgres: `config`, `db`, `s3`, `paths` (quy ước mục 6), `zarr_io`, `parquet_io`, `cog_io`, `raw_io`, `models` (SQLAlchemy, nguồn sự thật của schema), `catalog` (`raw_files`, `products`), `runs` (`processing_runs`).
+- `src/co2/ingestion/` – M1 chỉ OCO-2: `connectors/earthdata`, `downloader` (retry, kiểm kích thước), `validator`, `registrar`, `pipeline.run_ingest()`; CLI `python -m co2.ingestion`.
+- `src/co2/processing/` – M4: hàm thuần `qc`/`subset`/`gridding`/`params`, `discover`, `reader`, `writer`, `pipeline.run()` (Dask, driver là nơi duy nhất ghi), `monthly.run_monthly()`, `cluster`; CLI `python -m co2.processing[.monthly]`.
+- `tests/`, `migrations/` (Alembic), `scripts/` (di chuyển dữ liệu cũ, benchmark), `deploy/` (Docker Compose: Postgres/PostGIS + SeaweedFS), `dags/` (rỗng), `stations/` (CSV trạm gốc, xem mục "Dữ liệu trạm"), `docs/`.
+- `legacy/` – prototype cũ `m1-thu-nhận/`, `m4-xu-ly-song-song/` (kèm `data/` ~7 GB bị `.gitignore`), **chỉ để tham chiếu**; còn chứa phần chưa port: ERA5, nhập/chuẩn hóa trạm, `aux_regrid`, `collocation`. Dữ liệu trong đó là chuẩn so sánh của golden test. Xem [../legacy/README.md](../legacy/README.md).
+- **Chưa có:** Airflow và DAG, M5, M6, M7; ERA5/trạm/ghép trong package `co2`; `ml/`, `publisher/`, `api/`.
 
-**Layout đích (dự kiến, đặt ngay trong thư mục này):** package cài được `co2` theo src layout: `src/co2/{storage,ingestion,processing,ml,publisher,api}`, cùng `dags/`, `deploy/`, `tests/`. Prototype `m1-thu-nhận/`, `m4-xu-ly-song-song/` giữ nguyên chỗ cũ đến khi `storage` ổn định, sau đó chuyển từng module một. Tên package `co2` chưa được xác nhận. Kế hoạch: [task_checklist.md](task_checklist.md).
+Hướng dẫn cài đặt và chạy: [../README.md](../README.md). Kế hoạch: [task_checklist.md](task_checklist.md).
 
 > Chú ý khi triển khai: giữ nguyên tắc "DAG mỏng" – logic ingestion/processing đặt trong package có thể import độc lập, không đặt trong tệp DAG. Các module giao tiếp qua dữ liệu (S3, Postgres, Asset), không gọi hàm lẫn nhau.
 
