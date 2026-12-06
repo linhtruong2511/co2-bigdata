@@ -39,7 +39,17 @@ processing = [
     "h5py",
     "dask[distributed]",
 ]
-dev = ["pytest", "ruff", "python-dotenv"]
+# M6 API (U1.1): FastAPI + DuckDB (đọc Parquet trên S3) + asyncpg (Postgres bất đồng bộ).
+# Chỉ image API cài extra này; image Airflow/Dask không cần.
+api = [
+    "fastapi>=0.115",
+    "uvicorn[standard]",
+    "duckdb",
+    "asyncpg",
+    "sqlalchemy[asyncio]>=2.0",
+]
+# httpx: AsyncClient cho test API; anyio (đã đi kèm FastAPI) cung cấp plugin pytest chạy test async
+dev = ["pytest", "ruff", "python-dotenv", "httpx"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -54,3 +64,7 @@ markers = [
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI khai báo phụ thuộc/tham số ngay trong giá trị mặc định (B008 báo nhầm)
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path", "fastapi.Body"]

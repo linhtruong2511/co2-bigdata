@@ -8,16 +8,18 @@ import pytest
 
 
 def test_import_ingestion_and_processing():
-    for name in ("co2.ingestion", "co2.processing", "co2.orchestration"):
+    for name in ("co2.ingestion", "co2.processing", "co2.orchestration", "co2.api"):
         importlib.import_module(name)
 
 
 @pytest.mark.parametrize(
     ("module", "forbidden"),
     [
-        ("co2.ingestion", ["co2.processing", "co2.orchestration"]),
-        ("co2.processing", ["co2.ingestion", "co2.orchestration"]),
-        ("co2.domain", ["co2.ingestion", "co2.processing", "co2.storage"]),
+        ("co2.ingestion", ["co2.processing", "co2.orchestration", "co2.api"]),
+        ("co2.processing", ["co2.ingestion", "co2.orchestration", "co2.api"]),
+        ("co2.orchestration", ["co2.api"]),
+        ("co2.storage", ["co2.api", "co2.ingestion", "co2.processing", "co2.orchestration"]),
+        ("co2.domain", ["co2.ingestion", "co2.processing", "co2.storage", "co2.api"]),
     ],
 )
 def test_modules_do_not_import_each_other(module, forbidden):
@@ -34,7 +36,10 @@ def test_modules_do_not_import_each_other(module, forbidden):
     assert r.returncode == 0, f"{module} kéo theo: {r.stderr.strip()}"
 
 
-@pytest.mark.parametrize("module", ["co2.ingestion", "co2.processing", "co2.orchestration"])
+@pytest.mark.parametrize(
+    "module",
+    ["co2.ingestion", "co2.processing", "co2.orchestration", "co2.api", "co2.api.app"],
+)
 def test_import_does_not_pull_heavy_libraries(module):
     # Import chậm: chưa cài extra vẫn import được package
     code = (

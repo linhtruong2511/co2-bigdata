@@ -1,0 +1,65 @@
+"""U1.4: `ApiSettings` – giá trị mặc định + ghi đè từ môi trường."""
+
+import pytest
+
+from co2.api.config import ApiSettings
+from co2.storage.config import ConfigError
+
+
+def test_defaults_when_env_empty():
+    s = ApiSettings.from_env({})
+    assert s == ApiSettings()
+    assert s.cors_origins == ()
+    assert s.max_limit == 100_000
+    assert s.auth_enabled is True  # mặc định an toàn: bật đăng nhập
+    assert s.health_timeout_s == 3.0
+
+
+def test_blank_values_are_treated_as_unset():
+    s = ApiSettings.from_env(
+        {"API_CORS_ORIGINS": "  ", "API_MAX_LIMIT": "", "API_AUTH_ENABLED": " "}
+    )
+    assert s == ApiSettings()
+
+
+def test_overrides():
+    s = ApiSettings.from_env(
+        {
+            "API_CORS_ORIGINS": "http://localhost:5173/, http://127.0.0.1:5173 ,",
+            "API_MAX_LIMIT": "5000",
+            "API_AUTH_ENABLED": "False",
+            "API_HEALTH_TIMEOUT_S": "0.5",
+        }
+    )
+    # bỏ khoảng trắng, dấu "/" cuối và phần tử rỗng
+    assert s.cors_origins == ("http://localhost:5173", "http://127.0.0.1:5173")
+    assert s.max_limit == 5000
+    assert s.auth_enabled is False
+    assert s.health_timeout_s == 0.5
+
+
+@pytest.mark.parametrize("value", ["1", "true", "YES", "on"])
+def test_auth_enabled_true_spellings(value):
+    assert ApiSettings.from_env({"API_AUTH_ENABLED": value}).auth_enabled is True
+
+
+@pytest.mark.parametrize("value", ["0", "false", "No", "OFF"])
+def test_auth_enabled_false_spellings(value):
+    assert ApiSettings.from_env({"API_AUTH_ENABLED": value}).auth_enabled is False
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("API_MAX_LIMIT", "abc"),
+        ("API_MAX_LIMIT", "0"),
+        ("API_MAX_LIMIT", "-5"),
+        ("API_AUTH_ENABLED", "maybe"),
+        ("API_HEALTH_TIMEOUT_S", "fast"),
+        ("API_HEALTH_TIMEOUT_S", "0"),
+        ("API_CORS_ORIGINS", "http://a.example,*"),
+    ],
+)
+def test_invalid_values_raise(name, value):
+    with pytest.raises(ConfigError, match=name):
+        ApiSettings.from_env({name: value})
