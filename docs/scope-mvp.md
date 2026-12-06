@@ -1,6 +1,6 @@
 # Phạm vi triển khai rút gọn (MVP)
 
-> Cập nhật: 2026-12-04. Tài liệu này ghi lại các quyết định cắt gọn so với [Thiet_ke_chi_tiet_nen_tang_giam_sat_CO2.md](Thiet_ke_chi_tiet_nen_tang_giam_sat_CO2.md) (v1.0). Bản tóm tắt kiến trúc ở [architecture.md](architecture.md) đã được cập nhật theo phạm vi này.
+> Cập nhật: 2026-12-06 (phạm vi chốt từ 2026-12-04, chưa đổi). Tài liệu này ghi lại các quyết định cắt gọn so với [Thiet_ke_chi_tiet_nen_tang_giam_sat_CO2.md](Thiet_ke_chi_tiet_nen_tang_giam_sat_CO2.md) (v1.0). Bản tóm tắt kiến trúc, tiến độ và lộ trình ở [architecture.md](architecture.md).
 > Tài liệu thiết kế chi tiết **không bị sửa**; khi hai tài liệu khác nhau, phạm vi thực hiện lấy theo tài liệu này.
 
 ## 1. Lý do cắt gọn
@@ -25,7 +25,7 @@ Mọi mục cắt dưới đây đã được kiểm tra là không làm mất k
 | --- | --- |
 | M1 Thu nhận | Chỉ connector OCO-2; idempotent, watermark, backfill |
 | M2 Airflow | 4 DAG: `dag_ingest_oco2`, `dag_process_xco2`, `dag_extract_co2`, `dag_publish_geonode`; thêm `dag_train_model` ở giai đoạn AI |
-| M3 Lưu trữ | PostgreSQL + PostGIS; S3 với 3 bucket `raw`, `processed`, `products` (+ `models` cho MLflow); package `storage`. Bảng: `raw_files`, `products` (sounding chỉ lưu GeoParquet, không có bảng `xco2_soundings`) |
+| M3 Lưu trữ | PostgreSQL + PostGIS; S3 (SeaweedFS) với 5 bucket `raw`, `processed`, `products`, `models` (MLflow), `tmp` (lifecycle 7 ngày); package `storage`. Bảng: `raw_files`, `products`, và `processing_runs` (thêm ngoài thiết kế gốc, theo dõi tệp RAW đã xử lý); sounding chỉ lưu GeoParquet, không có bảng `xco2_soundings` |
 | M4 Dask | QC → cắt AOI → gộp lưới → Zarr; 1 scheduler + N worker trong Docker Compose (giữ để đo scaling) |
 | M5 | IDW, Kriging (baseline); XGBoost hoặc Random Forest; ERA5 làm đặc trưng; độ bất định (phương sai Kriging, quantile regression); MLflow; đánh giá theo khối không gian–thời gian |
 | M6 | Tối thiểu: `/products`, `/products/{id}`, `/products/{id}/point`, `/products/timeseries`, `/tiles/...` (TiTiler), `/admin/pipelines` |
@@ -67,7 +67,7 @@ Mọi mục cắt dưới đây đã được kiểm tra là không làm mất k
 - Dữ liệu trạm chỉ dùng cho **thí nghiệm phân tích** (ablation) trên giai đoạn có dữ liệu: thêm đặc trưng trạm có làm RMSE giảm không. Kết quả đưa vào báo cáo.
 - Dữ liệu trạm (CO, NO, NO2, NOx, O3, SO2, PM) không đo CO2, **không** dùng làm nhãn kiểm định XCO2.
 
-**Hiện trạng:** dữ liệu trạm đã có trong thư mục `stations/` (11 tệp CSV); prototype M1 đã có bước chuẩn hóa và prototype M4.7 đã thử ghép.
+**Hiện trạng:** dữ liệu trạm đã có trong thư mục `stations/` (11 tệp CSV); bước chuẩn hóa và thử ghép (M4.7) mới chỉ có ở prototype trong `legacy/`, chưa port vào package `co2`.
 
 **Cần kiểm tra trước khi làm (chưa có thông tin):**
 
@@ -81,30 +81,22 @@ Nếu kết quả kiểm tra cho thấy số cặp ghép quá ít, bỏ hẳn d�
 
 | Chỉ tiêu | Trạng thái |
 | --- | --- |
-| Độ trễ ≤ 24 h; DAG thành công ≥ 95%; idempotent | Giữ nguyên |
-| Scaling 1/2/4/8 worker | Giữ nguyên |
+| DAG thành công ≥ 95%; idempotent | Giữ nguyên |
+| Độ trễ ≤ 24 h | Cần định nghĩa lại: NASA đăng dữ liệu trễ ~2 tháng, nên đo từ lúc NASA đăng |
+| Scaling 1/2/4/8 worker | Giữ nguyên, nhưng đã đo: không tuyến tính vì I/O-bound (xem `architecture.md` mục M4); báo cáo nêu nguyên nhân |
 | Champion RMSE < baseline nội suy | Giữ nguyên |
 | API: truy vấn danh mục p95 ≤ 500 ms | Giữ nguyên |
 | API: chuỗi thời gian 1 trạm, 1 năm ≤ 2 s | **Đổi** thành chuỗi thời gian XCO2 tại một điểm, 1 năm ≤ 2 s (bỏ endpoint trạm) |
 | Cô lập lỗi giữa hai stack | Giữ nguyên |
 | Khôi phục CSDL từ bản sao lưu | Giữ nguyên (bằng `pg_dump`) |
 
-## 6. Lộ trình rút gọn (khoảng 21 tuần, ước lượng thô)
+## 6. Lộ trình
 
-| Giai đoạn | Tuần | Nội dung | Tiêu chí hoàn thành |
-| --- | --- | --- | --- |
-| Chuẩn bị + Lưu trữ, thu nhận, điều phối | T1–T5 | Docker Compose khung, schema, bucket, `storage`; connector OCO-2; `dag_ingest_oco2`; backfill | Backfill 1 năm OCO-2; DAG hằng ngày ổn định 1 tuần |
-| Xử lý song song | T6–T8 | M4: QC, AOI, gridding, Zarr; `dag_process_xco2`; đo scaling | Lưới 1 năm; có số liệu scaling |
-| **MVP** | **T9–T10** | IDW/Kriging → COG → `products`; API tối thiểu; publish bản đồ tháng sang GeoNode | Bản đồ tháng trên GeoNode, sinh tự động từ dữ liệu NASA |
-| AI + MLOps | T11–T15 | ERA5; M5: đặc trưng, XGBoost/RF, độ bất định, đánh giá; MLflow; `dag_train_model`; (tùy chọn) nhập dữ liệu trạm + thí nghiệm ablation | Champion vượt baseline theo RMSE |
-| Hoàn thiện API + trang demo (tùy chọn) | T16–T17 | Endpoint còn lại, API key cho admin, trang MapLibre | API đạt chỉ tiêu hiệu năng |
-| Đo kiểm, báo cáo | T18–T21 | Thu số liệu theo mục 5, kiểm thử cô lập lỗi, diễn tập khôi phục, viết báo cáo | Số liệu định lượng cho các chỉ tiêu |
-
-Ước lượng ban đầu, cần điều chỉnh sau MVP khi đã đo được thời gian xử lý thực tế.
+Khoảng 21 tuần, MVP ở tuần 10, ước lượng thô chưa điều chỉnh theo thời gian thực tế. Bảng lộ trình và tiến độ nằm ở [architecture.md](architecture.md) mục 8 (giữ một nơi để không lệch nhau).
 
 ## 7. Việc còn mở
 
 - [ ] Xác nhận với thầy hướng dẫn: CO2 App, nhiều nguồn vệ tinh, deep learning có bắt buộc không. Nếu có, đảo lại mục tương ứng ở mục 3.
 - [ ] Cung cấp thông tin dữ liệu trạm (mục 4) để chốt có nhập hay bỏ.
 - [ ] Quyết định có làm trang demo MapLibre không (sau MVP).
-- [ ] Chốt cấu trúc mã nguồn: layout đích đặt trong thư mục AirFlow, src layout package `co2` (xem mục 7 của `architecture.md`); còn chờ xác nhận tên package.
+- [x] Chốt cấu trúc mã nguồn: package `co2`, src layout, đặt trong thư mục AirFlow (đã xác nhận, xem mục 7 của `architecture.md`).

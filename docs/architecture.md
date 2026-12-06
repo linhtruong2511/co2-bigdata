@@ -3,6 +3,8 @@
 > Bản tóm tắt kiến trúc để đọc đầu mỗi phiên làm việc. Nguồn đầy đủ: [Thiet_ke_chi_tiet_nen_tang_giam_sat_CO2.md](Thiet_ke_chi_tiet_nen_tang_giam_sat_CO2.md) (v1.0, 01/12/2026).
 >
 > **Phạm vi thực hiện là bản rút gọn, xem [scope-mvp.md](scope-mvp.md).** Khi tài liệu thiết kế chi tiết và `scope-mvp.md` khác nhau, lấy `scope-mvp.md`. Các mục đánh dấu **[HOÃN]** trong tài liệu này là thành phần có trong thiết kế nhưng **chưa làm**, không tự ý triển khai.
+>
+> **Tiến độ (2026-12-06):** xong M3, M1, M4 (chạy bằng CLI). Chưa có: Airflow/DAG, M5, M6, M7. Thứ tự đến MVP: Airflow (DAG cho M1/M4) → M5 baseline IDW → COG → publish GeoNode. Kế hoạch chi tiết: [task_checklist.md](task_checklist.md); lý do các quyết định: [session.md](session.md).
 
 ## 1. Mục tiêu
 
@@ -37,21 +39,21 @@ Kết quả cuối cần đạt: bản đồ XCO2 + độ bất định tự đ�
 
 | Mã | Module | Vai trò | Công nghệ | Trạng thái |
 | --- | --- | --- | --- | --- |
-| M1 | Thu nhận | Tìm, tải, kiểm tra, ghi dữ liệu thô vào RAW, đăng ký `raw_files` | Python, earthaccess, requests | Làm (chỉ OCO-2) |
-| M2 | Điều phối | Lập lịch, phụ thuộc (Asset), retry, cảnh báo | Airflow 3.x | Làm |
-| M3 | Lưu trữ | Object storage + CSDL, lớp truy cập chung | PostgreSQL/PostGIS, S3 (TimescaleDB **[HOÃN]**) | Làm |
-| M4 | Xử lý song song | QC, cắt AOI, gộp lưới, ghép dữ liệu | Dask, Xarray, DuckDB | Làm |
-| M5 | Chiết xuất CO2 | Huấn luyện, suy luận, sinh bản đồ + độ bất định | sklearn, XGBoost, MLflow (PyTorch **[HOÃN]**) | Làm |
-| M6 | API | Dữ liệu, tile, quản trị – cửa ngõ duy nhất ra ngoài | FastAPI, TiTiler | Làm (tối thiểu) |
-| M7 | GeoNode Publisher | Publish sản phẩm được chọn sang GeoNode | GeoNode REST API v2 | Làm |
+| M1 | Thu nhận | Tìm, tải, kiểm tra, ghi dữ liệu thô vào RAW, đăng ký `raw_files` | Python, earthaccess | **Xong** (chỉ OCO-2; CLI) |
+| M2 | Điều phối | Lập lịch, phụ thuộc (Asset), retry, cảnh báo | Airflow 3.3.2 (`apache/airflow:3.3.2-python3.12`) | Làm – **chưa cài** |
+| M3 | Lưu trữ | Object storage + CSDL, lớp truy cập chung | PostgreSQL/PostGIS, S3 = SeaweedFS (TimescaleDB **[HOÃN]**) | **Xong** |
+| M4 | Xử lý song song | QC, cắt AOI, gộp lưới (ngày, tháng) | Dask, h5py, Xarray/Zarr, DuckDB | **Xong** (CLI); ERA5 và ghép trạm chưa port |
+| M5 | Chiết xuất CO2 | Huấn luyện, suy luận, sinh bản đồ + độ bất định | sklearn, XGBoost, MLflow (PyTorch **[HOÃN]**) | Làm – chưa bắt đầu |
+| M6 | API | Dữ liệu, tile, quản trị – cửa ngõ duy nhất ra ngoài | FastAPI, TiTiler | Làm (tối thiểu) – chưa bắt đầu |
+| M7 | GeoNode Publisher | Publish sản phẩm được chọn sang GeoNode | GeoNode REST API v2 | Làm – chưa bắt đầu |
 | M8 | CO2 App | Web: time slider, chuỗi thời gian tại điểm, so sánh | React, MapLibre GL JS, ECharts | **[HOÃN]** |
 | X | Xuyên suốt | Giám sát, bảo mật, sao lưu, CI/CD | Docker, `pg_dump` (Prometheus/Grafana **[HOÃN]**) | Rút gọn |
 
 ### M1 – Thu nhận
-- Thành phần: M1.1 Source Connector (plugin cùng giao diện `search()/download()/validate()`), M1.2 Downloader (pool, resume, retry), M1.3 Validator (biến bắt buộc: `xco2, xco2_uncertainty, xco2_quality_flag, latitude, longitude, time`; checksum), M1.4 Station Normalizer (chuẩn hóa mã/đơn vị, UTC, khử trùng – dùng cho lệnh nhập trạm một lần), M1.5 Raw Writer & Registrar.
-- Thu nhận **tăng dần** theo watermark; hỗ trợ backfill. Chỉ connector OCO-2; connector GOSAT/GOSAT-2 **[HOÃN]** nhưng giao diện plugin vẫn giữ để thêm sau.
-- Phiên bản sản phẩm (vd OCO-2 Lite V11.3r) là một phần của khóa và đường dẫn.
-- Lỗi: mạng → retry 3 lần giãn cách tăng dần; tệp hỏng → `REJECTED` + lý do, không chặn tệp khác; sai xác thực → dừng DAG, không retry.
+- Thành phần: M1.1 Source Connector (plugin cùng giao diện `search()/download()/validate()`), M1.2 Downloader (retry, kiểm kích thước, resume ở mức tệp), M1.3 Validator (biến bắt buộc: `xco2, xco2_uncertainty, xco2_quality_flag, latitude, longitude, time`; checksum SHA-256 tính khi thu nhận, nguồn NASA không cung cấp checksum nên so kích thước), M1.4 Station Normalizer (chuẩn hóa mã/đơn vị, UTC, khử trùng – dùng cho lệnh nhập trạm một lần; **chưa port**, còn ở `legacy/`), M1.5 Raw Writer & Registrar (tải lên S3 rồi mới đăng ký).
+- Thu nhận **tăng dần**: mặc định tìm từ `max(time_end) − 7 ngày` của `raw_files`, bỏ tệp đã có trước khi tải; cùng đường đó dùng cho backfill (`--start/--end`). Điểm vào cho DAG: `run_ingest()`. Chỉ connector OCO-2; connector GOSAT/GOSAT-2 **[HOÃN]** nhưng giao diện plugin vẫn giữ để thêm sau.
+- Phiên bản sản phẩm (OCO-2 Lite **v11.3r**, luôn chuẩn hóa dạng `v…` qua `paths.normalize_version`) là một phần của khóa và đường dẫn.
+- Lỗi: mạng/5xx → retry 3 lần giãn cách tăng dần (1s/4s/16s); tệp hỏng → `REJECTED` + lý do (không tải lên RAW), không chặn tệp khác; sai xác thực → dừng cả lượt, không retry.
 - Thêm nguồn mới = thêm một connector, không sửa module sau.
 
 ### Dữ liệu trạm (phương án B – nhập một lần)
@@ -67,8 +69,8 @@ DAG nối nhau bằng **Asset** (`raw_xco2`, `processed_grid`, `product_xco2`; `
 
 | DAG | Kích hoạt | Các bước | Đầu ra | Trạng thái |
 | --- | --- | --- | --- | --- |
-| dag_ingest_oco2 | Hằng ngày | search → download → validate → register (+ ERA5, chốt ở giai đoạn AI) | raw_xco2 | Làm |
-| dag_process_xco2 | Asset raw_xco2 | qc_filter → subset → grid → write | processed_grid | Làm |
+| dag_ingest_oco2 | Hằng ngày | gọi `run_ingest()` (search → download → validate → register; + ERA5, chốt ở giai đoạn AI) | raw_xco2 | Làm (bước đầu của MVP) |
+| dag_process_xco2 | Asset raw_xco2 | gọi `processing.run()` (qc → subset → grid → write) rồi `monthly.run_monthly()` | processed_grid | Làm (bước đầu của MVP) |
 | dag_extract_co2 | Asset processed_grid | build_features → inference → postprocess → register | product_xco2 | Làm |
 | dag_publish_geonode | Asset product_xco2 | select → upload → wait → metadata → permissions | tài nguyên GeoNode | Làm |
 | dag_train_model | Thủ công / hằng tháng | build_dataset → train → evaluate → register → promote | model mới | Làm (giai đoạn AI) |
@@ -78,8 +80,11 @@ DAG nối nhau bằng **Asset** (`raw_xco2`, `processed_grid`, `product_xco2`; `
 | dag_process_station | Hằng ngày | kiểm định, tổng hợp, ghép sounding | processed_station | **[HOÃN]** |
 | dag_maintenance | Hằng tuần | dọn tmp, nén, kiểm tra toàn vẹn | báo cáo | **[HOÃN]** (dùng lifecycle bucket) |
 
-- `retries=3`, backoff tăng dần; dùng **pool** giới hạn kết nối NASA và job gửi Dask; callback lỗi → email/Telegram.
-- LocalExecutor. Metadata DB riêng (`airflow`).
+- `retries=3`, backoff tăng dần; dùng **pool** giới hạn kết nối NASA và job gửi Dask; callback lỗi → email/Telegram **[HOÃN]**, tạm dựa vào log và Airflow UI. Lỗi xác thực NASA → fail ngay, không retry.
+- **Dask là dịch vụ trong Compose** (`dask-scheduler` + `dask-worker`); task Airflow kết nối bằng `Client(address)` (địa chỉ qua biến môi trường). Image Airflow và image worker phải cùng Python và cùng phiên bản dask/distributed.
+- **`dag_process_xco2` đặt `max_active_runs=1`:** chưa có khóa chống hai `run()` ghi đồng thời (Zarr/Parquet/`processing_runs`); lưới tháng không tự cập nhật nên DAG phải gọi `run_monthly()` cho các tháng bị ảnh hưởng.
+- Khi không có tệp mới (NASA đăng trễ), run phải kết thúc thành công.
+- LocalExecutor. Metadata DB riêng (`airflow`, tạo khi cài Airflow).
 
 ### M3 – Lưu trữ
 **Ba vùng dữ liệu:**
@@ -96,28 +101,32 @@ DAG nối nhau bằng **Asset** (`raw_xco2`, `processed_grid`, `product_xco2`; `
 
 | Bảng | Ý chính | Trạng thái |
 | --- | --- | --- |
-| `raw_files` | `id, source, product, version, file_name, object_key, time_start/end, footprint(Polygon 4326), size_bytes, checksum, status(REGISTERED/REJECTED), reject_reason, ingested_at` | Làm |
-| `processing_runs` | **Thêm ngoài thiết kế gốc (quyết định 2026-12-06).** Lịch sử xử lý, chỉ thêm dòng: `id, raw_file_id (FK), stage (grid…), params_hash, status(OK/ERROR), error, n_total/n_aoi/n_qc/n_cells, elapsed_s, processed_at`. Dùng để quyết định tệp nào cần xử lý lại (chưa có dòng `OK` cùng `params_hash`). Trạng thái xử lý **không** nằm ở `raw_files.status` | Làm (Bước 4.2) |
-| `xco2_soundings` | Thiết kế gốc: `time, geom, xco2, xco2_uncertainty, quality_flag, source, version`. Sounding đã lọc chỉ lưu ở GeoParquet `processed/soundings/`; truy vấn bằng DuckDB/geopandas | **[HOÃN]** – bỏ khỏi MVP (xem session.md 2026-12-05) |
-| `products` | `product_type(xco2_daily/monthly/unc_daily…), time, resolution_deg, model_name/version, object_key, bbox, stats(jsonb), geonode_id, publish_status(NOT_SELECTED/PENDING/PUBLISHED/FAILED)` | Làm |
+| `raw_files` | `id, source, product, version, file_name, object_key, time_start/end, footprint(Polygon 4326, có thể NULL), size_bytes, checksum (SHA-256), status(REGISTERED/REJECTED), reject_reason, ingested_at`. Khóa duy nhất `(source, product, version, file_name)`; `footprint` là hình bao các sounding **trong AOI** (tệp Lite là toàn cầu), NULL nếu tệp không có sounding nào trong AOI | Xong |
+| `processing_runs` | **Thêm ngoài thiết kế gốc.** Lịch sử xử lý, chỉ thêm dòng: `id, raw_file_id (FK), stage (grid…), params_hash, status(OK/ERROR), error, n_total/n_aoi/n_qc/n_cells, elapsed_s, processed_at`. Dùng để quyết định tệp nào cần xử lý lại (chưa có dòng `OK` cùng `params_hash`). Trạng thái xử lý **không** nằm ở `raw_files.status`. Băm chỉ phủ tham số, không phủ thay đổi code (dùng `--force`) | Xong |
+| `xco2_soundings` | Thiết kế gốc: `time, geom, xco2, xco2_uncertainty, quality_flag, source, version`. Sounding đã lọc chỉ lưu ở GeoParquet `processed/soundings/`; truy vấn bằng DuckDB/geopandas | **[HOÃN]** – bỏ khỏi MVP |
+| `products` | `product_type(xco2_daily/monthly/unc_daily…), time, resolution_deg, model_name/version, object_key, bbox, stats(jsonb), geonode_id, publish_status(NOT_SELECTED/PENDING/PUBLISHED/FAILED), created_at`. Khóa duy nhất `(product_type, time, model_name, model_version)`; `model_name/version` NOT NULL | Bảng xong; chưa có dữ liệu |
 | `stations`, `measurements` | Thiết kế gốc: `station_id`, `parameter`, `value`, `unit`, `qc_flag`… | **[HOÃN]** – dữ liệu trạm nằm ở GeoParquet |
 
 TimescaleDB (hypertable, nén, continuous aggregate) **[HOÃN]**: dữ liệu nhỏ, Postgres thường là đủ.
 
-**Package `storage`** là điểm truy cập duy nhất tới object storage + CSDL (kết nối, quy ước đường dẫn, đọc/ghi Zarr/GeoParquet/COG).
+**Package `storage`** là điểm truy cập duy nhất tới object storage + CSDL (kết nối, quy ước đường dẫn, đọc/ghi Zarr/GeoParquet/COG). Schema do model SQLAlchemy (`models.py`) quy định, đổi bằng Alembic autogenerate (đọc lại tệp sinh ra).
+
+**Ngữ nghĩa idempotent:** `raw_files` trùng khóa → giữ bản cũ (RAW bất biến; chỉ dòng `REJECTED` được thay khi tải lại bản đúng); `products` trùng khóa → cập nhật cột do pipeline sinh nhưng **giữ** `publish_status/geonode_id`. Chống trùng nhờ ràng buộc duy nhất của CSDL, nên an toàn khi nhiều tiến trình ghi đồng thời. Tệp RAW lưu kèm SHA-256 trong user metadata của object S3; `upload_file` không ghi đè tệp khác nội dung.
 
 ### M4 – Xử lý song song
-- M4.1 Dask cluster, M4.2 Reader (Xarray h5netcdf + fsspec, lazy), M4.3 QC Filter (giữ `xco2_quality_flag = 0`, loại ngoài khoảng vật lý, giữ độ bất định làm trọng số), M4.4 Spatial Subsetter (AOI), M4.5 Gridder (ngày: mean, std, n_obs; tuần/tháng), M4.6 Aux Regridder (ERA5; NDVI, kiểm kê nếu cần), M4.7 Collocator (sounding ↔ trạm gần nhất bán kính R km, ±T giờ; chỉ khi có dữ liệu trạm), M4.8 Writer.
-- Lưới mặc định **0,1°** (cấu hình được). Zarr chunk: time = 1 ngày, lat/lon ≈ 256×256.
+- M4.1 Dask cluster, M4.2 Reader (**tải RAW về thư mục tạm riêng mỗi task trên worker**, so checksum, đọc bằng h5py, xóa tạm trong `finally`; chưa đọc trực tiếp trên S3), M4.3 QC Filter (giữ `xco2_quality_flag = 0`, loại ngoài khoảng 300–550 ppm, giữ độ bất định), M4.4 Spatial Subsetter (AOI), M4.5 Gridder (**ngày** và **tháng**: `xco2_mean`, `xco2_std`, `n_obs`, `xco2_unc_mean`; chưa có lưới tuần), M4.6 Aux Regridder (ERA5; NDVI, kiểm kê nếu cần; **chưa port**), M4.7 Collocator (sounding ↔ trạm gần nhất bán kính R km, ±T giờ; chỉ khi có dữ liệu trạm; **chưa port**), M4.8 Writer. M4.6 và M4.7 còn ở `legacy/`.
+- Điểm vào cho DAG: `processing.run(start, end, params, client=None|Client)`; `client=None` chạy tuần tự, có `Client` thì song song. `discover` lấy tệp từ `raw_files` theo **ngày trong tên tệp** (mỗi ngày một tệp), `run()` bỏ tệp đã xử lý với cùng `params_hash` (trừ khi `force`).
+- Lưới mặc định **0,1°** (cấu hình được; AOI 100–118°E, 5–25°N → 200×180 ô). Zarr chunk: time = 1 ngày, lat/lon = 256×256. Gridder tính chỉ số ô theo độ chính xác float32 của lat/lon đầu vào (khớp số liệu prototype).
 - Vector hóa (Xarray/Dask), tránh vòng lặp Python trên sounding. Dask = tính toán mảng; DuckDB = truy vấn phân tích GeoParquet (không thay Dask).
-- Ghi Zarr theo `region` của ngày → chạy lại chỉ ghi đè đúng ngày. Ghi `attrs` truy vết.
+- **Worker chỉ tính, không ghi; driver là nơi duy nhất ghi** Zarr, Parquet, `processing_runs`. Lỗi một tệp (kể cả worker chết) thành dòng `ERROR`, lượt chạy tiếp tục, lần sau tự thử lại đúng tệp đó.
+- Ghi Zarr theo `region` của ngày (trục thời gian tạo trước, 2014-09 → 2030-12, chưa có hàm mở rộng) → chạy lại chỉ ghi đè đúng ngày. Sounding đã lọc ghi **mỗi ngày một tệp** Parquet, kèm cột `file_day`, `params_hash`, `source`, `version`; ngày rỗng thì xóa tệp cũ của ngày đó. Zarr `attrs` chỉ ghi lưới và nguồn lúc tạo; tham số xử lý theo ngày nằm ở `processing_runs.params_hash`.
 - **Lưới tháng** `xco2_monthly_0p1deg.zarr` (`time` = ngày đầu tháng, một chunk mỗi tháng; thêm biến `n_days`) được **tổng hợp từ lưới ngày**, không đọc lại RAW: `python -m co2.processing.monthly --start --end` / `monthly.run_monthly()`. Chạy tách khỏi `pipeline.run()` và không ghi `processing_runs`, nên không tự cập nhật khi lưới ngày đổi (cần gọi lại). Zarr bỏ qua chunk rỗng, nên "ngày đã xử lý nhưng không có dữ liệu" chỉ phân biệt được qua `processing_runs`.
-- Dask giữ để đo scaling (1/2/4/8 worker), dù dữ liệu có thể vừa một máy.
+- Dask giữ để đo scaling (1/2/4/8 worker). **Kết quả đo (AOI Việt Nam, 31 tệp):** pipeline bị giới hạn bởi tải RAW từ S3 chứ không phải tính toán (tính 0,1 s so với tải ~23 s); 1→2 worker 1,35×, 4 và 8 worker không cải thiện do tranh băng thông một nút SeaweedFS. Số liệu: [bench_m4_scaling/bench_vn.csv](bench_m4_scaling/bench_vn.csv).
 - Lưới sau M4 **vẫn thưa** (quỹ đạo, mây) – đây là bài toán của M5.
 
 ### M5 – Chiết xuất CO2
 - M5.1 Feature Builder, M5.2 Model Zoo (IDW, Kriging → RF/XGBoost/LightGBM; cùng giao diện `fit()/predict()`; U-Net, ConvLSTM **[HOÃN]**), M5.3 Trainer (chia theo khối không gian–thời gian, tránh rò rỉ), M5.4 Evaluator (RMSE, MAE, R², bias; so baseline; TCCON nếu có), M5.5 Model Registry (MLflow, nhãn champion), M5.6 Inference Engine (Dask CPU; GPU worker **[HOÃN]**), M5.7 Post-processor (COG EPSG:4326, ô 512×512, overview, DEFLATE), M5.8 Product Registrar.
-- **Bắt đầu từ baseline nội suy**; ML chỉ có giá trị khi vượt baseline trên cùng tập kiểm tra.
+- **Bắt đầu từ baseline nội suy**; ML chỉ có giá trị khi vượt baseline trên cùng tập kiểm tra. Bước đầu của MVP: IDW trên lưới tháng → COG (`storage.cog_io`) → `products` (chưa chốt `<model>` trong tên COG có kèm phiên bản hay không).
 - Champion mới phải thắng champion cũ theo RMSE trên tập kiểm tra cố định.
 - **Độ bất định là bắt buộc** (phương sai Kriging, quantile regression, ensemble).
 - Đặc trưng dùng cho champion: tọa độ, ngày trong năm, XCO2 lân cận, ERA5, độ cao địa hình. Đặc trưng trạm **không** nằm trong champion (xem mục "Dữ liệu trạm").
@@ -131,7 +140,7 @@ TimescaleDB (hypertable, nén, continuous aggregate) **[HOÃN]**: dữ liệu nh
 ### M7 – GeoNode Publisher
 Trình tự: chọn sản phẩm theo chính sách → upload COG (`POST /api/v2/uploads/upload`) → chờ import (`GET /api/v2/executionrequest/{id}`) → cập nhật metadata (`PATCH /api/v2/datasets/{pk}`) → đặt quyền (`/api/v2/resources/{pk}/permissions`) → lưu `geonode_id`, `publish_status = PUBLISHED`.
 - **Không publish toàn bộ bản đồ ngày**; mặc định chỉ bản đồ **tháng** + **ngày gần nhất** (cấu hình được).
-- Dùng tài khoản dịch vụ riêng, quyền tối thiểu. Đường dẫn API lấy theo GeoNode 4.x – cần kiểm tra lại với phiên bản thực tế.
+- Dùng tài khoản dịch vụ riêng, quyền tối thiểu. Đường dẫn API lấy theo GeoNode 4.x – cần kiểm tra lại với phiên bản thực tế. Người dùng **đã có sẵn một project chạy trên nền GeoNode** (2026-12-06): cần xác nhận phiên bản, địa chỉ, và đó là GeoNode gốc hay bản tùy biến.
 - GeoNode lỗi → sản phẩm giữ `PENDING`, pipeline không bị ảnh hưởng; upload/import lỗi → `FAILED` (xóa tài nguyên dở dang) + cảnh báo.
 
 ### M8 – CO2 App **[HOÃN]**
@@ -149,9 +158,10 @@ Airflow (lịch) → dag_ingest_oco2 → RAW (bucket raw + raw_files)      [Asse
 
 ## 5. Triển khai
 
-- Hai stack Docker **độc lập**, chỉ nối qua REST API GeoNode. GeoNode dùng bản Docker chính thức, không chỉnh sửa.
-- Dịch vụ stack nền tảng (rút gọn): postgres (PostGIS), object-storage (S3-compatible: MinIO cộng đồng / SeaweedFS / Garage / Ceph RGW), airflow-* (api-server, scheduler, dag-processor, triggerer), dask-scheduler + dask-worker, mlflow (backend Postgres, artifact bucket `models`), api (FastAPI + TiTiler). Reverse-proxy HTTPS khi công khai. **[HOÃN]**: gpu-worker, co2-app, prometheus, grafana.
-- Môi trường tham khảo: dev 8 vCPU / 32 GB / SSD 500 GB (Docker Compose).
+- Hai stack Docker **độc lập**, chỉ nối qua REST API GeoNode. GeoNode không bị chỉnh sửa mã bởi nền tảng này.
+- Dịch vụ stack nền tảng (rút gọn): postgres (PostGIS), object-storage (**SeaweedFS** đã chọn; chỉ dùng S3 API nên đổi được), airflow-* (api-server, scheduler, dag-processor, triggerer), dask-scheduler + dask-worker, mlflow (backend Postgres, artifact bucket `models`), api (FastAPI + TiTiler). Reverse-proxy HTTPS khi công khai. **[HOÃN]**: gpu-worker, co2-app, prometheus, grafana.
+- **Hiện có trong `deploy/docker-compose.yml`:** `postgres`, `seaweedfs`, `s3-init` (tạo 5 bucket + lifecycle `tmp`). Các dịch vụ còn lại thêm khi làm từng module (Airflow trước). Cổng chỉ bind `127.0.0.1`; Postgres dev dùng cổng 5433.
+- Môi trường tham khảo: dev 8 vCPU / 32 GB / SSD 500 GB (Docker Compose); Python 3.12.
 - Bảo mật: secrets qua env / Docker secrets, không commit; DB, object storage, Dask chỉ mở mạng nội bộ.
 - Sao lưu: `pg_dump` bằng cron + một lần diễn tập khôi phục; sao lưu bucket `products`, `models`.
 - Theo dõi: Airflow UI, Dask dashboard, log container.
@@ -205,12 +215,14 @@ Hướng dẫn cài đặt và chạy: [../README.md](../README.md). Kế hoạc
 | Hoàn thiện API + trang demo (tùy chọn) | T16–T17 | Endpoint còn lại, API key admin, trang MapLibre | API đạt chỉ tiêu hiệu năng |
 | Đo kiểm, báo cáo | T18–T21 | Thu số liệu, kiểm thử cô lập lỗi, diễn tập khôi phục, báo cáo | Số liệu định lượng cho các chỉ tiêu |
 
+**Tiến độ so với lộ trình (2026-12-06):** phần mã của T1–T8 xong, trừ Airflow/DAG; còn thiếu DAG, backfill 1 năm và lưới 1 năm (hiện 124 tệp, mới xử lý 62 ngày); đã có số liệu scaling. Thứ tự MVP đã chốt: Airflow → M5 (IDW → COG) → publish GeoNode; API tối thiểu (M6) chưa xếp vào chuỗi này. Ước lượng tuần chưa được điều chỉnh theo thời gian thực tế.
+
 Lộ trình gốc 26 tuần (MVP tuần 11) ở mục 7 của tài liệu thiết kế chi tiết.
 
 ## 9. Chỉ tiêu nghiệm thu (đề xuất)
 
-Độ trễ thu nhận ≤ 24 h; ≥ 95% DAG run thành công/tháng; idempotent (chạy lại 2 lần không trùng); scaling đo với 1/2/4/8 worker; API p95 danh mục ≤ 500 ms, chuỗi thời gian XCO2 tại một điểm 1 năm ≤ 2 s (thay cho chuỗi trạm); champion RMSE < baseline nội suy; cô lập lỗi giữa hai stack; khôi phục được DB từ `pg_dump`.
+Độ trễ thu nhận ≤ 24 h (**cần định nghĩa lại**: NASA đăng dữ liệu trễ ~2 tháng, nên đo từ lúc NASA đăng); ≥ 95% DAG run thành công/tháng; idempotent (chạy lại 2 lần không trùng; đã kiểm ở tầng ứng dụng); scaling đo với 1/2/4/8 worker (**đã đo, không tuyến tính vì I/O-bound**, báo cáo phải nêu nguyên nhân); API p95 danh mục ≤ 500 ms, chuỗi thời gian XCO2 tại một điểm 1 năm ≤ 2 s (thay cho chuỗi trạm); champion RMSE < baseline nội suy; cô lập lỗi giữa hai stack; khôi phục được DB từ `pg_dump`.
 
 ## 10. Rủi ro chính
 
-DL không vượt ML → vẫn dùng mô hình tốt nhất (DL đã hoãn); GeoNode đổi API → gom vào package `publisher` có test riêng; MinIO ngừng phát triển → chỉ dùng S3 API; dữ liệu trạm ít cặp ghép hoặc lệch thời gian → bỏ khỏi phạm vi, ghi vào hướng phát triển; ước lượng tuần chưa có số đo thực → điều chỉnh sau MVP.
+DL không vượt ML → vẫn dùng mô hình tốt nhất (DL đã hoãn); GeoNode đổi API → gom vào package `publisher` có test riêng; MinIO ngừng phát triển → chỉ dùng S3 API (đã chọn SeaweedFS); tải RAW từ NASA chậm (~0,2 MB/s, backfill 1 năm ≈ 24 giờ) và dữ liệu mới trễ ~2 tháng → ảnh hưởng lịch backfill và chỉ tiêu độ trễ; scaling M4 bị chặn bởi I/O một nút S3 → báo cáo nêu rõ hoặc đo thêm với dữ liệu cục bộ; dữ liệu trạm ít cặp ghép hoặc lệch thời gian → bỏ khỏi phạm vi, ghi vào hướng phát triển; ước lượng tuần chưa có số đo thực → điều chỉnh sau MVP.
