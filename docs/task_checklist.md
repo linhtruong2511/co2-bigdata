@@ -6,11 +6,179 @@
 
 Hạ tầng Docker Compose (Postgres/PostGIS + SeaweedFS, 5 bucket), package `co2.storage` (S3, Zarr/GeoParquet/COG, Alembic: `raw_files`, `products`, `processing_runs`), **M1** thu nhận OCO-2 (`co2.ingestion`, CLI + `run_ingest()`), **M4** xử lý (`co2.processing`: QC → AOI → lưới ngày, lưới tháng, Dask, `run()`), golden test khớp prototype, đo scaling, di chuyển 121 tệp cũ lên S3 (nay 124 tệp `REGISTERED`). Prototype cũ ở `legacy/`.
 
+## ƯU TIÊN SỐ 1 – U. Giao diện (đặt 2026-12-06)
+
+**Mục tiêu:** dùng `co2_frontend` làm giao diện, chạy trên **dữ liệu thật của pipeline mới** (S3 + Postgres + Airflow) thông qua một API M6 mới. M6 từ "tối thiểu" nâng lên đường găng (xem F). Không phụ thuộc B (M5) hay C (GeoNode): lưới và sounding đã có sẵn từ M4 (124 tệp RAW, 62 ngày đã xử lý).
+
+> **Hai mã nguồn trong `legacy/` hiện chưa được git theo dõi** (`?? legacy/co2_app/`, `?? legacy/co2_frontend/`). Commit chúng trước khi di chuyển/sửa.
+
+### U-0. Phân tích: legacy khác pipeline mới ở đâu
+
+Đây là kết quả đọc `main.py`, `routes/`, `co2Api.ts`, `processingApi.ts`, `types/co2.ts`, `store/`, `App.tsx` và `writer.py`. **Chưa** chạy thử API hay FE (chưa `npm install`), và các cột Parquet bên dưới suy ra từ `writer.py`, **chưa kiểm trên tệp thật**.
+
+| Thành phần | `co2_app` / `co2_frontend` (legacy) | Pipeline mới | Hệ quả |
+| --- | --- | --- | --- |
+| Nguồn sounding | Parquet trên đĩa `/data/parquet/satellite=OCO2/year=Y/month=M/*.parquet`, `glob` + DuckDB | S3 `processed/soundings/source=oco2/year=YYYY/month=MM/part-YYYYMMDD.parquet` (GeoParquet) | Đổi tên phân vùng (`satellite`→`source`, `OCO2`→`oco2`), DuckDB phải đọc qua S3 (httpfs) |
+| Cột | `latitude`, `longitude`, `sounding_id`, `satellite`, `xco2_quality_flag` | `geometry` (lat/lon bị bỏ khỏi cột), `sounding_id` chỉ khi tệp có, `source`, `version`, `file_day`, `params_hash`; **chỉ còn `quality_flag = 0`** | Lọc theo lat/lon phải qua geometry; bộ lọc `quality_flag` vô nghĩa |
+| Bộ lọc Nadir/Glint/Target | Có trên FE (`observation_modes`) | Pipeline không giữ chế độ quan sát | Bỏ khỏi FE, hoặc port vào M4 Reader |
+| Điều khiển ingest | Thread nền trong API (`/ingest/start`, `/ingest/status`) | Airflow DAG | Admin phải gọi **Airflow REST**, không để trình duyệt gọi thẳng |
+| Thống kê kho | Đếm tệp trên đĩa | `raw_files`, `processing_runs` (Postgres) | Viết lại endpoint |
+| Metrics máy chủ | `psutil` của chính container API | Dask dashboard, Airflow health | Số liệu trong container vô nghĩa; thay bằng trạng thái dịch vụ |
+| Trạm | Postgres `co2_ground_stations`, `co2_station_measurements` (bảng rộng) + Alembic riêng | Chưa có (mục G) | Hoãn đến khi chốt G |
+| Nội suy (tab Processing) | Job subprocess cục bộ (imputation, CO↔CO2, XCO2), tải CSV lên | Không có tương đương | Ngoài giai đoạn 1 |
+| Publish | Tạo GeoTIFF IDW **tại chỗ** từ điểm rồi upload GeoNode bằng cookie người dùng | M5 → COG → `products` → M7 (tài khoản dịch vụ) | `PublishModal` (1056 dòng) trùng vai M5/M7; để sau |
+| Xác thực | Cookie `sessionid` → GeoNode `/api/v2/userinfo/` | Chưa có | Cần quyết (U-0.4); chạy dev cần chế độ bỏ qua |
+| Lưới ngày/tháng | FE **không có** | Zarr, là đầu ra chính của M4 | Cần endpoint + lớp bản đồ mới (U-3) |
+| Giám sát DAG | Không có | Airflow | Màn hình mới (U-2) |
+
+**Khối lượng FE:** ~13 000 dòng TSX (React 19, Vite, deck.gl, MapLibre, ECharts, Zustand), 26 + 17 hàm gọi API. Phần lớn lệ thuộc vào hình dạng JSON của 5 endpoint dữ liệu (`metadata`, `stats`, `timeseries`, `histogram`, `points`), nên **giữ nguyên hình dạng JSON của các endpoint đó** thì FE gần như không phải sửa.
+
+**Chia FE thành 3 nhóm:**
+- **Giữ và nối dữ liệu mới (U-1, U-2):** Explorer (bản đồ, `FilterPanel`, `TimelineSlider`, `AnalyticsPanel`), Admin Overview, `SatelliteDataManager` (+ `ParquetTreeCatalog`, `RawFilesModal`, `SatelliteIngestConsole`).
+- **Làm mới:** màn Pipeline (Airflow), lớp lưới ngày/tháng (U-3).
+- **Ẩn bằng feature flag đến khi chốt F/G/B/C (U-4):** Stations, StationDetail, GroundStationManager, Admin Processing, `PublishModal`/`ExportMapPreview`, SettingsView.
+
+### U-0.x. Cần chốt trước khi code (kèm đề xuất)
+Đã chốt (2026-12-06, người dùng):
+- [x] **`co2_app` + `co2_frontend` chính là "nền tảng quản lý có sẵn" ở mục F** → các câu hỏi F về công nghệ (FastAPI + React/Vite) đã có đáp án
+- [x] **M6 viết mới, tổ chức trong `src/` (`src/co2/api/`)**, không nhấc nguyên `co2_app`; chỉ port logic cần (cách dựng bộ lọc, hình dạng JSON). Đổi lại: tốn công viết lại backend. Hướng chung: tập trung phát triển phần mềm (API + giao diện) trước
+- [x] **Tiền tố API `/api/v1`**; đổi `baseURL` ở hai tệp `services/*.ts`, giữ nguyên hình dạng JSON của 5 endpoint dữ liệu
+- [x] **Xác thực: hệ quản trị người dùng riêng, không liên quan GeoNode.** Bỏ SSO cookie GeoNode (`/user/me`, `require_admin_user`, `/geonode/raster-layers`). Việc publish qua GeoNode (C) xử lý sau. Hệ quả: thêm mục **U-2a**; đảo mục "JWT/Redis/rate limit hoãn" ở `scope-mvp.md` (chỉ phần người dùng + JWT, **chưa** Redis/rate limit)
+
+Còn mở:
+- [x] **Vị trí mã (người dùng chốt):** backend là module `src/co2/api/` (theo thiết kế gốc), FE ở `web/` ngoài `src/` (toolchain npm riêng). Đã cân nhắc và bỏ `src/app/{backend,frontend}`: cần tên package riêng, sửa `packages.find`, loại frontend khỏi Docker/Ruff, hoặc tách hai distribution. Việc cần làm khi bắt đầu U-1: thêm extra `api` (FastAPI, JWT, băm mật khẩu...) vào `pyproject.toml`; thêm `web/` vào `.dockerignore`; image API riêng `deploy/api/Dockerfile`; quy ước `co2.api` được import `co2.storage` nhưng **không module nào khác import `co2.api`**
+- [x] **Người xem Explorer:** không có người xem ngoài: toàn bộ UI chỉ cho admin, một vai trò, mọi endpoint cần đăng nhập (người dùng chốt)
+- [x] **Phạm vi giai đoạn 1:** ẩn Trạm/Processing/Publish/Settings bằng cờ FE nhưng **giữ mã và ghi thành việc ở U-4** (người dùng chốt)
+- [ ] **Commit** hai thư mục `legacy/co2_app`, `legacy/co2_frontend` (đang untracked)
+
+### Giả định đã chốt để phân rã (2026-12-06, người dùng)
+- **Toàn bộ giao diện chỉ dành cho admin, người ngoài không có quyền.** Chỉ **một vai trò**: đăng nhập được là toàn quyền. Mọi endpoint `/api/v1/*` đều cần token, trừ `/auth/login` và `/health`. Không có `viewer`, không có cờ "đọc mở"
+- **Bất đồng bộ (async) ở nơi nó có tác dụng:** endpoint chạm **Postgres** và **Airflow** là `async def` (SQLAlchemy async + **asyncpg** như thiết kế gốc; `httpx.AsyncClient`); endpoint chạm **DuckDB/Zarr/S3** là `def` thường (FastAPI chạy trong threadpool, không chặn event loop, vì các thư viện này là đồng bộ). Pipeline và Alembic vẫn dùng psycopg đồng bộ. Driver async được kiểm bằng spike U1.4b (rủi ro trên Windows, xem ở đó)
+- **Ẩn không phải bỏ:** Trạm, Processing (nội suy), Publish, Settings được giữ nguyên mã trong `web/`, chỉ tắt bằng cờ, và mỗi mục là một việc riêng ở **U-4** để làm ở giai đoạn sau
+- **Cách làm:** mỗi việc dưới đây = một commit nhỏ, kèm test; test API không cần Docker (dùng Parquet/Zarr nhỏ trong thư mục tạm), test `integration` chỉ khi cần Postgres/S3
+
+### U-1. Lát cắt dọc đầu tiên: Explorer chạy trên dữ liệu thật (mốc demo 1)
+
+**1a. Khung backend `src/co2/api/`**
+- [ ] **U1.1** Thêm extra `api` vào `pyproject.toml` (`fastapi`, `uvicorn[standard]`, `duckdb`, `asyncpg`, `sqlalchemy[asyncio]`; dev: `httpx`, `pytest-asyncio` hoặc `anyio`). *Xong khi:* `pip install -e ".[api]"` rồi `python -c "import fastapi, duckdb, asyncpg"` chạy được; image Airflow vẫn không có FastAPI
+- [ ] **U1.2** Khung `co2/api/{__init__,app,__main__}.py`: `create_app()`, `python -m co2.api` chạy uvicorn, OpenAPI ở `/api/v1/docs`. *Xong khi:* mở `/api/v1/docs` thấy trang
+- [ ] **U1.3** `GET /api/v1/health` (`async def`; phiên bản, Postgres, S3; lỗi một phần trả 200 kèm trạng thái từng phần; công khai, dùng cho healthcheck Docker). *Test:* `httpx.AsyncClient`
+- [ ] **U1.4** `co2/api/config.py`: đọc env (CORS origins, giới hạn `limit` tối đa, cờ đăng nhập), không tự nạp `.env`. *Test:* giá trị mặc định + ghi đè
+- [ ] **U1.4b** Spike + khung DB async `co2/api/db.py`: `AsyncEngine` (`postgresql+asyncpg://` dựng từ `PostgresSettings`), tạo/đóng trong `lifespan`, dependency `get_session`. **Kiểm trên Windows với `python -m co2.api`** (dev của bạn): tôi nhớ psycopg async không chạy trên `ProactorEventLoop` (mặc định của asyncio trên Windows), còn asyncpg thì chạy; **chưa kiểm**, spike này để xác nhận. Ghi driver chọn và lý do vào `session.md`
+- [ ] **U1.4c** Hạ tầng test async: fixture `AsyncClient` + app; test `integration` dùng Postgres thật
+- [ ] **U1.5** Mở rộng `tests/test_package_layout.py`: `co2.ingestion/processing/orchestration/storage/domain` **không** kéo `co2.api`; import `co2.api` không kéo `h5py/earthaccess/distributed`
+
+**1b. Đọc sounding từ S3 (spike trước, code sau)**
+- [ ] **U1.6** Spike `scripts/spike_duckdb_s3.py`: DuckDB httpfs đọc một `part-*.parquet` trên SeaweedFS (URL kiểu path, endpoint từ `S3Settings`); in **danh sách cột thật** và kiểu `geometry`, có `sounding_id` hay không. Ghi kết quả vào `session.md`
+- [ ] **U1.7** Spike lấy lat/lon từ geometry: (a) DuckDB `spatial` (`ST_X/ST_Y`), (b) pyarrow + decode WKB. Đo thời gian trên một tháng và trên toàn bộ dữ liệu; chọn cách và ghi lý do
+- [ ] **U1.8** *(chỉ nếu U1.7 cho thấy cần)* thêm cột `latitude`/`longitude` vào Parquet ở `writer.py`. Đánh đổi: đổi M4 và phải xử lý lại (`--force`) mới có cột ở dữ liệu cũ; được: truy vấn nhanh, đơn giản, không cần extension `spatial`
+- [ ] **U1.9** `co2/api/lake.py`: `open_connection()` cấu hình DuckDB (S3 từ `S3Settings`, hoặc đường dẫn cục bộ để test); extension cài sẵn, không tải lúc chạy. *Test:* truy vấn Parquet cục bộ
+- [ ] **U1.10** `lake.sources(source, year, month|quarter|all)` trả danh sách mẫu đường dẫn dựa trên `paths.soundings_month_dir` (không `glob` đĩa). *Test:* tháng, quý, cả năm
+- [ ] **U1.11** `lake.build_filters(bbox, min_xco2, max_xco2)` → mệnh đề WHERE + tham số; kiểm tra bbox hợp lệ (vĩ độ ±90, kinh độ ±180, min < max). Port ý từ `build_duckdb_filters` của legacy, **bỏ `quality_flag`**. *Test:* tổ hợp lọc, đầu vào sai → lỗi
+- [ ] **U1.12** Fixture test `tests/api/conftest.py`: 2 tháng Parquet nhỏ (vài trăm điểm, giá trị biết trước), chèn vào `create_app` qua dependency override
+
+**1c. Endpoint (hình dạng JSON như legacy; mỗi cái có test đối chiếu với tính trực tiếp bằng geopandas)**
+- [ ] **U1.13** Tham số lọc dùng chung (`Filters`: `satellites`→`source`, `year`, `month` gồm `Q1..Q4`/`all`, `bbox` hoặc `min/max_lat/lon`, `min/max_xco2`); sai → 422
+- [ ] **U1.14** `GET /api/v1/metadata`: `satellites`, `available_years`, `timeline`, `default_selection` = tháng **mới nhất** có dữ liệu (không cứng 2023-02). Nguồn: liệt kê prefix S3, cache 60 giây
+- [ ] **U1.15** `GET /api/v1/stats` (count, mean, stddev, min, max, median); không có dữ liệu → số 0 như legacy
+- [ ] **U1.16** `GET /api/v1/timeseries` (trung bình theo tháng, kèm `count`)
+- [ ] **U1.17** `GET /api/v1/histogram` (`min_ppm`, `max_ppm`, `bin_step`; `min_ppm >= max_ppm` → 400)
+- [ ] **U1.18** `GET /api/v1/points` (`count`, `columns`, `data`, thêm `total`, `sampled`). Khác legacy: khi vượt `limit` trả **mẫu đều** thay vì N điểm đầu theo thời gian (legacy chỉ phủ vài ngày đầu tháng); `limit` tối đa theo cấu hình, có `offset`
+- [ ] **U1.19** Script đo `scripts/bench_api.py`: p50/p95 của `stats`, `timeseries`, `points` trên dữ liệu thật (62 ngày); ghi vào `session.md`. Chỉ tiêu tham khảo: danh mục ≤ 500 ms
+
+**1d. Đưa FE vào `web/`**
+- [ ] **U1.20** *(cần bạn yêu cầu)* commit `legacy/co2_app` và `legacy/co2_frontend` (đang chưa theo dõi) trước khi chép
+- [ ] **U1.21** Chép `legacy/co2_frontend` → `web/` (không chép `node_modules`), `npm install`, chạy `npx tsc --noEmit`, `npm run lint`, `npm run build`; **ghi lại lỗi có sẵn** trước khi sửa gì
+- [ ] **U1.22** `.gitignore`: `web/node_modules`, `web/dist`; `.dockerignore`: thêm `web/`
+- [ ] **U1.23** `baseURL` thành `/api/v1` qua hằng số `API_BASE` (env `VITE_API_BASE`) ở hai tệp `services/*.ts`; `vite.config.ts`: `base` `/`, proxy `/api` → `http://127.0.0.1:8000`, bỏ `hmr.clientPort: 80` (đặc thù Nginx của legacy)
+- [ ] **U1.24** Chạy `npm run dev` + `python -m co2.api`, mở Explorer, liệt kê mọi request lỗi (404/500) vào một danh sách ngắn
+- [ ] **U1.25** `initialFilters` lấy từ `metadata.default_selection` và AOI (`domain.AOI`), bỏ cứng 2023-02 và bbox Hải Phòng
+- [ ] **U1.26** `FilterPanel`: bỏ `observation_modes`, `quality_flag`, lựa chọn GOSAT2
+- [ ] **U1.27** `web/src/features.ts` (cờ `stations`, `processing`, `publish`, `settings` = false), **mỗi cờ có comment `// TODO(U4.x)` trỏ tới việc ở U-4**; `Sidebar`, `AdminLayout`, `App.tsx` đọc cờ để ẩn menu và route. Không xóa mã của các màn hình này
+- [ ] **U1.28** Cờ `publish` tắt thì không gọi `fetchRasterLayers` và ẩn nút Publish (hết request 404 tới `/geonode/raster-layers`)
+
+**1e. Chạy bằng Docker và nghiệm thu**
+- [ ] **U1.29** `deploy/api/Dockerfile` (python:3.12-slim, `.[api]`, cài sẵn extension DuckDB) + dịch vụ `api` trong Compose (env nội bộ như các dịch vụ khác, bind `127.0.0.1:8000`, healthcheck `/api/v1/health`)
+- [ ] **U1.30** Dịch vụ `web`: Dockerfile nhiều giai đoạn (node build → nginx), nginx phục vụ `web/dist` và proxy `/api/` → `api:8000` (một origin, khỏi CORS)
+- [ ] **U1.31** README: cách chạy API/FE ở dev và bằng Docker. Cập nhật `architecture.md` (M6, M8, mục 7, tiến độ) và `scope-mvp.md` (M8 không còn hoãn, có người dùng + JWT)
+- [ ] **U1.32** **Nghiệm thu mốc demo 1:** Explorer hiện sounding tháng 9/2026, KPI/biểu đồ khớp số tính từ geopandas; chụp ảnh
+
+### U-2a. Đăng nhập (một vai trò: đăng nhập được là toàn quyền; làm trước các endpoint `/admin` của U-2)
+- [ ] **U2a.1** Thêm `pyjwt`, `argon2-cffi` vào extra `api`
+- [ ] **U2a.2** Model `User` trong `co2.storage.models` (`id`, `username` duy nhất không phân biệt hoa thường, `password_hash`, `is_active`, `created_at`, `last_login_at`; **không có cột vai trò**) + Alembic autogenerate (**đọc lại tệp sinh ra**) + `alembic upgrade head`. Đánh đổi: sau này cần phân quyền thì thêm cột bằng migration
+- [ ] **U2a.3** `co2/api/users.py` (async, dùng model ở trên): `get_by_username`, `create`, `list`, `set_password`, `set_active`, `touch_login`. *Test:* integration
+- [ ] **U2a.4** `co2/api/security.py`: băm/kiểm mật khẩu (argon2), tạo/giải JWT HS256 (`sub`, `exp`); khóa từ `API_JWT_SECRET` (bắt buộc, **không có mặc định**), thời hạn token từ `API_TOKEN_TTL_MINUTES`. *Test:* hết hạn, sai chữ ký, thuật toán `none` bị từ chối
+- [ ] **U2a.5** CLI `python -m co2.api create-user --username` (hỏi mật khẩu ẩn, không nhận qua tham số dòng lệnh; đây là cách tạo người dùng đầu tiên). *Test:* tạo trùng → lỗi rõ
+- [ ] **U2a.6** `POST /api/v1/auth/login`: trả `access_token`, `expires_in`; sai tên hoặc mật khẩu cùng một thông báo và vẫn băm mật khẩu giả khi tên không tồn tại (tránh lộ tài khoản qua thời gian phản hồi); tài khoản khóa → 403
+- [ ] **U2a.7** Dependency `current_user` áp cho **toàn bộ router `/api/v1`** trừ `/auth/login` và `/health`; `GET /api/v1/auth/me`. *Test:* duyệt `app.routes`, mọi route (trừ hai route trên) trả 401 khi không token. Các endpoint U-1 được bọc ở bước này; trước đó chỉ chạy local
+- [ ] **U2a.8** Giới hạn đăng nhập sai (5 lần/15 phút theo tên + IP) → 429. Đánh đổi: đếm trong bộ nhớ nên mất khi khởi động lại và không chia sẻ giữa nhiều tiến trình; đủ cho một tiến trình
+- [ ] **U2a.9** Quản lý người dùng: `GET/POST /api/v1/users`, `PATCH /api/v1/users/{id}` (khóa/mở, đặt lại mật khẩu). Vì ai đăng nhập cũng toàn quyền, ràng buộc duy nhất: không khóa chính mình và không khóa người dùng hoạt động cuối cùng
+- [ ] **U2a.10** `POST /api/v1/auth/change-password` (đổi mật khẩu của chính mình, cần mật khẩu cũ)
+- [ ] **U2a.11** FE: `authStore` + lưu token (`sessionStorage`: mất khi đóng tab, ít rủi ro hơn `localStorage` nhưng vẫn dính XSS; cookie httpOnly an toàn hơn nhưng cần chống CSRF, chưa làm) + interceptor axios gắn `Authorization` + 401 thì về `/login`
+- [ ] **U2a.12** FE: trang `/login`; `Header` hiện người dùng và nút đăng xuất; thay `fetchCurrentUser` (đang gọi `/user/me` của GeoNode) bằng `/auth/me`
+- [ ] **U2a.13** FE: chặn **mọi** route (trừ `/login`) khi chưa đăng nhập; hết hạn thì về `/login`
+- [ ] **U2a.14** FE: màn quản lý người dùng (danh sách, tạo, khóa/mở, đặt lại mật khẩu) và đổi mật khẩu của mình
+- [ ] **U2a.15** `deploy/.env.example` thêm `API_JWT_SECRET` (+ cách sinh); kiểm tay: đăng nhập đúng/sai, token hết hạn, khóa tài khoản
+
+### U-2. Admin: kho dữ liệu và điều khiển pipeline (mốc demo 2)
+
+**2a. Đọc kho dữ liệu** (hàm truy vấn đặt trong `co2.storage`, endpoint chỉ gọi)
+- [ ] **U2.1** `co2/api/repo.py` (async, dùng model của `co2.storage.models`): `overview()` = số `raw_files` theo trạng thái, tổng dung lượng, khoảng thời gian, số ngày xử lý `OK`, số tệp đang `ERROR`. *Test:* integration
+- [ ] **U2.2** `GET /api/v1/admin/overview` (`async def`) dùng hàm trên
+- [ ] **U2.3** `repo.raw_files()` + `GET /api/v1/admin/raw-files`: lọc trạng thái/ngày, phân trang, kèm trạng thái xử lý (`OK`/`ERROR`/chưa xử lý, theo `params_hash` hiện hành)
+- [ ] **U2.4** `repo.processing_runs()` + `GET /api/v1/admin/processing-runs`: lọc trạng thái, phân trang, hiện `error`
+- [ ] **U2.5** `GET /api/v1/admin/partitions` (`def`, đọc S3): cây năm → tháng → tệp (số tệp, dung lượng, số sounding đọc từ **footer Parquet**, không quét dữ liệu)
+- [ ] **U2.6** *(tùy chọn)* `GET /api/v1/admin/export` (CSV/GeoJSON, giới hạn số dòng)
+
+**2b. Airflow REST**
+- [ ] **U2.7** Spike xác thực: gọi Airflow `/api/v2` bằng `httpx` (lấy token với SimpleAuthManager đang bật, rồi `GET /api/v2/dags`); **ghi lại đường dẫn token thật** vào `session.md`, không đoán
+- [ ] **U2.8** `co2/api/airflow.py` (`httpx.AsyncClient`): URL và tài khoản dịch vụ từ env; `list_dags`, `list_runs`, `get_run`, `trigger_run(conf)`, `list_task_instances`, `set_paused`; Airflow không phản hồi → 503, có timeout. *Test:* `httpx.MockTransport`
+- [ ] **U2.9** `GET /api/v1/admin/pipelines`: hai DAG, trạng thái pause, lịch, run gần nhất
+- [ ] **U2.10** `GET /api/v1/admin/pipelines/{dag_id}/runs` và `.../runs/{run_id}` (kèm task)
+- [ ] **U2.11** `POST /api/v1/admin/pipelines/{dag_id}/runs`: chỉ DAG trong danh sách cho phép, kiểm tham số (`start`/`end` là ngày, `force` phải kèm `start`, `lookback_days` trong khoảng) dùng lại luật của `co2.orchestration`; trả 202. *Test:* tham số sai → 422
+- [ ] **U2.12** `PATCH /api/v1/admin/pipelines/{dag_id}` bật/tắt pause (DAG tạo ra ở trạng thái paused)
+- [ ] **U2.13** `GET /api/v1/admin/services`: Postgres, S3, Airflow, Dask scheduler (thay `psutil`); kiểm cách hỏi Dask scheduler trước khi viết
+
+**2c. Frontend**
+- [ ] **U2.14** `adminApi.ts` + kiểu dữ liệu mới; bỏ các hàm legacy tương ứng khỏi `co2Api.ts`
+- [ ] **U2.15** Admin Overview nối `/overview` + `/services` (`SystemKpiCards`, `ServiceTopology`; bỏ `HardwareTelemetry`)
+- [ ] **U2.16** `SatelliteDataManager` + `RawFilesModal` nối `/raw-files`, `/processing-runs`
+- [ ] **U2.17** `ParquetTreeCatalog` nối `/partitions`
+- [ ] **U2.18** Màn Pipeline: danh sách DAG, bảng run (poll 5 giây), chi tiết task
+- [ ] **U2.19** Form kích hoạt run (`start`/`end`/`force`/`lookback_days`/`retry_rejected`), cảnh báo `force` phải kèm `start` và đổi tham số QC/AOI/độ phân giải sẽ xử lý lại (đổi `params_hash`)
+- [ ] **U2.20** **Nghiệm thu mốc demo 2:** kích hoạt `dag_process_xco2` từ UI, thấy chạy xong và số liệu kho cập nhật; chụp ảnh
+
+### U-3. Lớp lưới ngày/tháng (đầu ra chính của M4)
+- [ ] **U3.1** Spike: `zarr_io.open_grid` đọc một lát cắt thời gian của lưới tháng/ngày từ S3; đo thời gian và kích thước (200×180 ô)
+- [ ] **U3.2** `GET /api/v1/grid/times?kind=daily|monthly`: các thời điểm có dữ liệu. Lưu ý: Zarr bỏ chunk rỗng, nên "đã xử lý nhưng không có dữ liệu" chỉ phân biệt được qua `processing_runs`
+- [ ] **U3.3** `GET /api/v1/grid/{kind}/{time}?vars=xco2_mean,n_obs`: JSON gọn `{lat_min, lon_min, res, n_lat, n_lon, vars}` (NaN → `null`), bật gzip. Đánh đổi: JSON dễ debug nhưng nặng hơn nhị phân; ~36 000 ô/biến nên chấp nhận được
+- [ ] **U3.4** `GET /api/v1/grid/{kind}/point?lat&lon&start&end`: chuỗi thời gian tại một ô (đọc theo chunk)
+- [ ] **U3.5** Test với Zarr nhỏ trong thư mục tạm
+- [ ] **U3.6** FE: `gridApi.ts` + kiểu dữ liệu
+- [ ] **U3.7** FE: lớp lưới deck.gl (bitmap từ mảng bằng `colorScale.ts` hiện có), dùng `ColorLegend`
+- [ ] **U3.8** FE: bộ chọn chế độ Sounding | Lưới ngày | Lưới tháng và chọn thời điểm
+- [ ] **U3.9** FE: tooltip ô (trung bình, độ lệch chuẩn, `n_obs`, bất định) + bấm ô thì vẽ chuỗi thời gian (ECharts)
+- [ ] **U3.10** FE: ô trống hiển thị rõ, chú thích "lưới thưa do quỹ đạo/mây" (không nội suy; bản đồ liên tục thuộc B)
+- [ ] **U3.11** **Nghiệm thu mốc demo 3:** xem lưới tháng 9/2026, so giá trị một ô với Zarr; chụp ảnh
+
+### U-4. Đã có UI nhưng **ẩn** ở giai đoạn 1 – làm ở giai đoạn sau (không bỏ)
+Mã FE của các mục này **vẫn nằm trong `web/`**, chỉ tắt bằng cờ ở `web/src/features.ts` (mỗi cờ có comment `// TODO(U4.x)`). `legacy/co2_app` và `legacy/co2_frontend` giữ lại làm tham chiếu đến khi xong U-4. Mỗi mục dưới đây phụ thuộc một quyết định chưa chốt nên chưa chia nhỏ; chia khi đến lượt.
+
+- [ ] **U4.1 Trạm** (cờ `stations`). FE: `StationsView`, `StationDetailView`, `GroundStationManager`, `StationModal`, `StationCsvImportModal`. Endpoint legacy cần làm lại ở `/api/v1`: danh sách/chi tiết/số đo/xuất của trạm, tạo/sửa trạm, nhập CSV số đo, tải mẫu CSV, xuất. Phụ thuộc **G**: nguồn dữ liệu, chỉ tiêu (tập hiện có không đo CO2), lưu GeoParquet hay bảng Postgres
+- [ ] **U4.2 Xử lý/nội suy** (cờ `processing`). FE: `ProcessingView` + các tab `DataInputs`, `Imputation`, `Co`, `Xco`, `ModelsJobs`, `Map`, `RegionPicker`, `StationPicker`, `JobPanel`. Legacy có 17 endpoint `/admin/processing/*` chạy job subprocess cục bộ. Phụ thuộc **F** (ai làm nội suy) và **B** (M5); job nên chạy qua Airflow (`dag_train_model`/`dag_extract_co2`) thay vì subprocess
+- [ ] **U4.3 Publish** (cờ `publish`). FE: `PublishModal`, `ExportMapPreview`, danh sách lớp raster nền. Legacy tạo GeoTIFF IDW tại chỗ rồi upload GeoNode bằng cookie người dùng; sẽ thay bằng luồng M5 → `products` → M7 với tài khoản dịch vụ. Phụ thuộc **B** và **C**
+- [ ] **U4.4 Cấu hình tham số** (cờ `settings`). FE: `SettingsView`, `AdminSettingsView`. Phụ thuộc quyết định **F**: lưu tham số ở đâu (DB hay DAG `params`) và cảnh báo xử lý lại khi đổi `params_hash`
+- [ ] **U4.5 Bộ lọc đã gỡ:** `observation_modes` (cần M4 giữ chế độ quan sát), `quality_flag` (cần bỏ QC cứng flag 0 ở M4), chọn GOSAT2 (cần connector GOSAT-2, đang hoãn)
+- [ ] **U4.6** *(nếu bỏ U2.6)* xuất dữ liệu sounding/trạm (CSV/GeoJSON)
+
+### Thứ tự và phụ thuộc
+U-0.x (đã chốt, chỉ còn **U1.20**: commit `legacy/` khi bạn yêu cầu) → U-1 → U-2a → U-2 → U-3 → (U-4 theo F/G/B/C). Các endpoint U-1 được bọc xác thực ở U2a.7; trước đó chỉ chạy local. Điểm bắt đầu: **U1.1**. **D (backfill) nên chạy nền ngay** để UI có nhiều tháng dữ liệu hơn (hiện chỉ 62 ngày: tháng 1 và 7–9/2026). Phần còn lại của **A** (xác nhận chuỗi Asset tự động) làm xen kẽ, không chặn UI.
+
 ## Mốc MVP: bản đồ tháng XCO2 + độ bất định trên GeoNode, sinh tự động
 
-Thứ tự đã chốt: **A → B → C** (D chạy nền song song, E nên xử lý trước hoặc cùng A).
+Thứ tự đã chốt: **A → B → C** (D chạy nền song song, E nên xử lý trước hoặc cùng A). **Từ 2026-12-06, U đứng trước B và C**; A còn lại (xác nhận chuỗi tự động) làm xen kẽ.
 
-> **Đang xem xét lại (2026-12-06):** phải tích hợp M1 + M3 + M4 vào một nền tảng quản lý có sẵn, và dữ liệu trạm trở thành việc chính. Xem **F** và **G** bên dưới. Thứ tự A → B → C giữ nguyên cho đến khi chốt các câu hỏi ở F.
+> **Đang xem xét lại (2026-12-06):** phải tích hợp M1 + M3 + M4 vào một nền tảng quản lý có sẵn, và dữ liệu trạm trở thành việc chính. Xem **F** và **G** bên dưới. Nền tảng đó rất có thể là `legacy/co2_app` + `legacy/co2_frontend` (chờ xác nhận, xem U-0.x); các việc về API và FE của F đã được chuyển thành **U**.
 
 ### A. Airflow: bọc M1 và M4 thành DAG
 Mục tiêu: pipeline tự chạy và nhìn thấy được (đồ thị DAG, lịch sử run, Asset, retry, Dask dashboard).
