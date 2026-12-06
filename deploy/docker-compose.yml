@@ -1,5 +1,41 @@
 name: co2-platform
 
+# Cấu hình chung cho các tiến trình dùng image `co2-airflow` (Airflow và Dask).
+# Trong mạng Compose, Postgres/S3 nghe ở cổng nội bộ (5432/8333), khác cổng publish ra máy host.
+x-co2-env: &co2-env
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: ${POSTGRES_USER}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  S3_ENDPOINT_URL: http://seaweedfs:8333
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+  S3_SECRET_KEY: ${S3_SECRET_KEY}
+  DASK_SCHEDULER_ADDRESS: tcp://dask-scheduler:8786
+
+x-airflow-common: &airflow-common
+  image: co2-airflow:local
+  restart: unless-stopped
+  environment:
+    <<: *co2-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/airflow
+    # Các khóa dưới đây phải GIỐNG NHAU ở mọi tiến trình Airflow, nếu không chúng không nhận token của nhau.
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_JWT_SECRET}
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    # Dev: không đăng nhập (cổng chỉ bind 127.0.0.1). Bỏ khi mở ra ngoài.
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+  volumes:
+    - ../dags:/opt/airflow/dags
+    - airflow_logs:/opt/airflow/logs
+  depends_on:
+    postgres:
+      condition: service_healthy
+    airflow-init:
+      condition: service_completed_successfully
+
 services:
   postgres:
     image: postgis/postgis:15-3.5-alpine
@@ -59,6 +95,108 @@ services:
     volumes:
       - ./init-buckets.sh:/init/init-buckets.sh:ro
 
+  # Chỉ service này có `build:` (nhiều service cùng build một tag song song sẽ lỗi "already exists");
+  # các service khác dùng lại image đã build, và đều chờ airflow-init chạy xong.
+  airflow-init:
+    <<: *airflow-common
+    build:
+      context: ..
+      dockerfile: deploy/airflow/Dockerfile
+    restart: "no"
+    entrypoint: ["/bin/bash", "/init/init.sh"]
+    # Ghi đè để không phụ thuộc chính nó.
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./airflow/init.sh:/init/init.sh:ro
+
+  airflow-apiserver:
+    <<: *airflow-common
+    command: api-server
+    ports:
+      - "127.0.0.1:${AIRFLOW_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    # Task chạy trong tiến trình con của scheduler (LocalExecutor), nên chỉ service này nhận
+    # thông tin đăng nhập Earthdata từ tệp .env ở gốc repo (không bắt buộc phải có).
+    # `environment` luôn thắng env_file nên cấu hình Postgres/S3 nội bộ không bị ghi đè.
+    env_file:
+      - path: ../.env
+        required: false
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: dag-processor
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
+
+  airflow-triggerer:
+    <<: *airflow-common
+    command: triggerer
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type TriggererJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
+
+  # Dask dạng dịch vụ: task Airflow nối bằng Client(DASK_SCHEDULER_ADDRESS); mở rộng: --scale dask-worker=N.
+  dask-scheduler:
+    image: co2-airflow:local
+    restart: unless-stopped
+    # entrypoint của image Airflow coi mọi lệnh là lệnh con của `airflow`, trừ bash/python -> bọc bằng bash.
+    command: ["bash", "-c", "exec dask scheduler --port 8786 --dashboard-address :8787"]
+    environment: *co2-env
+    ports:
+      - "127.0.0.1:${DASK_DASHBOARD_PORT:-8787}:8787"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8787/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  dask-worker:
+    image: co2-airflow:local
+    restart: unless-stopped
+    # Mỗi worker một tiến trình, một luồng (như M4.1). Cùng image với driver nên cùng phiên bản dask.
+    command:
+      - bash
+      - -c
+      - >-
+        exec dask worker tcp://dask-scheduler:8786
+        --nworkers=1 --nthreads=1 --memory-limit=${DASK_WORKER_MEMORY:-3GiB}
+        --local-directory=/opt/airflow/dask-tmp
+    environment:
+      <<: *co2-env
+      TMPDIR: /opt/airflow/dask-tmp   # RAW tải về nằm ở đây (reader dùng tempfile)
+    volumes:
+      - dask_tmp:/opt/airflow/dask-tmp
+    depends_on:
+      dask-scheduler:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   seaweedfs_data:
+  airflow_logs:
+  dask_tmp:

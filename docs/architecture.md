@@ -40,7 +40,7 @@ Kết quả cuối cần đạt: bản đồ XCO2 + độ bất định tự đ�
 | Mã | Module | Vai trò | Công nghệ | Trạng thái |
 | --- | --- | --- | --- | --- |
 | M1 | Thu nhận | Tìm, tải, kiểm tra, ghi dữ liệu thô vào RAW, đăng ký `raw_files` | Python, earthaccess | **Xong** (chỉ OCO-2; CLI) |
-| M2 | Điều phối | Lập lịch, phụ thuộc (Asset), retry, cảnh báo | Airflow 3.3.2 (`apache/airflow:3.3.2-python3.12`) | Làm – **chưa cài** |
+| M2 | Điều phối | Lập lịch, phụ thuộc (Asset), retry, cảnh báo | Airflow 3.3.2 (`apache/airflow:3.3.2-python3.12`) | Làm – **đã cài (Compose), chưa có DAG** |
 | M3 | Lưu trữ | Object storage + CSDL, lớp truy cập chung | PostgreSQL/PostGIS, S3 = SeaweedFS (TimescaleDB **[HOÃN]**) | **Xong** |
 | M4 | Xử lý song song | QC, cắt AOI, gộp lưới (ngày, tháng) | Dask, h5py, Xarray/Zarr, DuckDB | **Xong** (CLI); ERA5 và ghép trạm chưa port |
 | M5 | Chiết xuất CO2 | Huấn luyện, suy luận, sinh bản đồ + độ bất định | sklearn, XGBoost, MLflow (PyTorch **[HOÃN]**) | Làm – chưa bắt đầu |
@@ -162,7 +162,7 @@ Airflow (lịch) → dag_ingest_oco2 → RAW (bucket raw + raw_files)      [Asse
 
 - Hai stack Docker **độc lập**, chỉ nối qua REST API GeoNode. GeoNode không bị chỉnh sửa mã bởi nền tảng này.
 - Dịch vụ stack nền tảng (rút gọn): postgres (PostGIS), object-storage (**SeaweedFS** đã chọn; chỉ dùng S3 API nên đổi được), airflow-* (api-server, scheduler, dag-processor, triggerer), dask-scheduler + dask-worker, mlflow (backend Postgres, artifact bucket `models`), api (FastAPI + TiTiler). Reverse-proxy HTTPS khi công khai. **[HOÃN]**: gpu-worker, co2-app, prometheus, grafana.
-- **Hiện có trong `deploy/docker-compose.yml`:** `postgres`, `seaweedfs`, `s3-init` (tạo 5 bucket + lifecycle `tmp`). Các dịch vụ còn lại thêm khi làm từng module (Airflow trước). Cổng chỉ bind `127.0.0.1`; Postgres dev dùng cổng 5433.
+- **Hiện có trong `deploy/docker-compose.yml`:** `postgres`, `seaweedfs`, `s3-init` (tạo 5 bucket + lifecycle `tmp`), `airflow-init` (tạo CSDL `airflow`, `db migrate`), `airflow-apiserver`/`scheduler`/`dag-processor`/`triggerer` (LocalExecutor), `dask-scheduler` + `dask-worker`. Airflow và Dask dùng **chung một image** `co2-airflow` (`deploy/airflow/Dockerfile`: Airflow 3.3.2 + `co2` + bokeh) nên cùng phiên bản Python/dask; sửa code `co2` thì phải build lại image và khởi động lại worker. Chỉ `airflow-init` có khối `build:`. Địa chỉ Dask cho task: biến `DASK_SCHEDULER_ADDRESS`. Dev: Airflow không đăng nhập (`SIMPLE_AUTH_MANAGER_ALL_ADMINS`). Các dịch vụ còn lại (mlflow, api) thêm khi làm từng module. Cổng chỉ bind `127.0.0.1`; Postgres dev dùng cổng 5433.
 - Môi trường tham khảo: dev 8 vCPU / 32 GB / SSD 500 GB (Docker Compose); Python 3.12.
 - Bảo mật: secrets qua env / Docker secrets, không commit; DB, object storage, Dask chỉ mở mạng nội bộ.
 - Sao lưu: `pg_dump` bằng cron + một lần diễn tập khôi phục; sao lưu bucket `products`, `models`.

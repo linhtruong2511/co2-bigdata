@@ -1,0 +1,30 @@
+#!/bin/sh
+# Chạy mỗi lần `docker compose up` (service airflow-init). Idempotent:
+# 1) tạo CSDL `airflow` trong cùng Postgres nếu chưa có (volume cũ không chạy lại initdb.d)
+# 2) airflow db migrate
+set -eu
+
+python - <<'PY'
+import os
+
+import psycopg2
+
+conn = psycopg2.connect(
+    host=os.environ["POSTGRES_HOST"],
+    port=os.environ["POSTGRES_PORT"],
+    user=os.environ["POSTGRES_USER"],
+    password=os.environ["POSTGRES_PASSWORD"],
+    dbname="postgres",
+)
+conn.autocommit = True
+with conn.cursor() as cur:
+    cur.execute("SELECT 1 FROM pg_database WHERE datname = 'airflow'")
+    if cur.fetchone():
+        print("CSDL 'airflow' đã tồn tại")
+    else:
+        cur.execute("CREATE DATABASE airflow")
+        print("đã tạo CSDL 'airflow'")
+conn.close()
+PY
+
+exec airflow db migrate

@@ -1,0 +1,15 @@
+# Ngữ cảnh build Docker chỉ cần pyproject.toml, src/, docs/architecture.md (readme của package)
+.venv/
+.git/
+legacy/
+stations/
+tests/
+scripts/
+migrations/
+dask-worker-space/
+**/__pycache__/
+*.egg-info/
+.env
+.env.*
+.pytest_cache/
+.ruff_cache/

@@ -17,7 +17,7 @@ src/co2/        package cài được: storage/ ingestion/ processing/ (+ domain
 tests/          test theo từng package; test `integration` cần Postgres + S3 thật
 migrations/     Alembic (alembic.ini ở gốc)
 scripts/        script chạy một lần / đo đạc (migrate_legacy_oco2, verify_legacy_oco2, bench_m4_scaling)
-deploy/         Docker Compose: Postgres+PostGIS, SeaweedFS (S3), tạo bucket
+deploy/         Docker Compose: Postgres+PostGIS, SeaweedFS (S3), tạo bucket, Airflow, Dask
 dags/           DAG Airflow (chưa có)
 stations/       CSV trạm gốc (nhập một lần, chưa dùng)
 legacy/         prototype M1/M4 cũ, chỉ để tham chiếu (xem legacy/README.md)
@@ -35,6 +35,9 @@ py -3.12 -m venv .venv
 cd deploy
 copy .env.example .env        # rồi điền mật khẩu / khóa S3
 docker compose up -d          # Postgres, SeaweedFS, 5 bucket (đặt POSTGRES_PORT/S3_PORT trong .env nếu trùng cổng)
+                              # + Airflow và Dask (lần đầu build image co2-airflow ~8 phút; cần AIRFLOW_FERNET_KEY/AIRFLOW_JWT_SECRET trong .env, xem .env.example)
+                              # Airflow UI http://127.0.0.1:8080, Dask dashboard http://127.0.0.1:8787
+                              # docker compose up -d --scale dask-worker=4   để thêm worker
 cd ..
 .venv\Scripts\alembic upgrade head
 ```
