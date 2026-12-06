@@ -24,7 +24,7 @@ from co2 import domain
 from co2.processing import Params
 from co2.processing.pipeline import run
 from co2.storage import list_raw_files, register_raw_file, zarr_io
-from co2.storage.parquet_io import read_geoparquet
+from co2.storage.parquet_io import read_geoparquet, read_geoparquet_dir
 
 pytestmark = pytest.mark.integration
 
@@ -104,7 +104,6 @@ def test_pipeline_matches_prototype_exactly_and_is_idempotent(seeded, migrated, 
     assert s.download_s > 0 and s.compute_s > 0
 
     ds = zarr_io.open_grid(layout.grid_zarr(p.res_deg))
-    new_snd = read_geoparquet(layout.soundings("oco2", 2026, 1))
     try:
         for d in seeded:
             old, new = _old_grid(d), ds.sel(time=pd.Timestamp(d)).load()
@@ -118,10 +117,9 @@ def test_pipeline_matches_prototype_exactly_and_is_idempotent(seeded, migrated, 
 
     for d in seeded:
         old = _old_soundings(d).sort_values("time").reset_index(drop=True)
-        month = (
-            new_snd if d.month == 1 else read_geoparquet(layout.soundings("oco2", d.year, d.month))
-        )
-        new = month[month["file_day"] == d.isoformat()].sort_values("time").reset_index(drop=True)
+        new = read_geoparquet(layout.soundings("oco2", d))
+        new = new.sort_values("time").reset_index(drop=True)
+        assert set(new["file_day"]) == {d.isoformat()}
         assert len(new) == len(old) > 0, d
         np.testing.assert_array_equal(new["xco2"].values, old["xco2"].values)
         np.testing.assert_array_equal(
@@ -136,15 +134,15 @@ def test_pipeline_matches_prototype_exactly_and_is_idempotent(seeded, migrated, 
         np.testing.assert_array_equal(new.geometry.y.values, old.geometry.y.values)
 
     # Idempotent ở tầng ứng dụng: chạy lại cùng tham số → bỏ qua hết, không đổi dữ liệu
-    before = read_geoparquet(layout.soundings("oco2", 2026, 1))
+    before = read_geoparquet_dir(layout.soundings_month("oco2", 2026, 1))
     s2 = run(seeded[0], seeded[-1], p, **kw)
     assert (s2.skipped, s2.ok) == (len(seeded), 0)
-    after = read_geoparquet(layout.soundings("oco2", 2026, 1))
+    after = read_geoparquet_dir(layout.soundings_month("oco2", 2026, 1))
     assert len(after) == len(before)
 
     # --force: làm lại, kết quả y hệt, không nhân đôi sounding
     s3 = run(seeded[0], seeded[-1], p, force=True, **kw)
     assert s3.ok == len(seeded)
-    again = read_geoparquet(layout.soundings("oco2", 2026, 1))
+    again = read_geoparquet_dir(layout.soundings_month("oco2", 2026, 1))
     assert len(again) == len(before)
     assert again["xco2"].tolist() == before["xco2"].tolist()

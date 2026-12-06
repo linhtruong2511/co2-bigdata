@@ -18,10 +18,15 @@ D = date(2024, 1, 5)
         (paths.raw_era5(D, "t2m"), "raw/era5/2024/01/05/era5_t2m.nc"),
         (paths.raw_station("batch_001", "hanoi.csv"), "raw/stations/batch_001/hanoi.csv"),
         (paths.grid_xco2_zarr(), "processed/grid/xco2_daily_0p1deg.zarr"),
+        (paths.grid_xco2_monthly_zarr(), "processed/grid/xco2_monthly_0p1deg.zarr"),
         (paths.grid_aux_zarr(), "processed/grid/aux_daily_0p1deg.zarr"),
         (
-            paths.soundings_parquet("oco2", 2024, 1),
-            "processed/soundings/source=oco2/year=2024/month=01/part-0.parquet",
+            paths.soundings_month_dir("oco2", 2024, 1),
+            "processed/soundings/source=oco2/year=2024/month=01",
+        ),
+        (
+            paths.soundings_parquet("oco2", D),
+            "processed/soundings/source=oco2/year=2024/month=01/part-20240105.parquet",
         ),
         (paths.stations_parquet(), "processed/stations/stations.parquet"),
         (paths.station_measurements_parquet(), "processed/stations/measurements/part-0.parquet"),
@@ -82,7 +87,7 @@ def test_rejects_bad_model(bad):
 @pytest.mark.parametrize("month", [0, 13])
 def test_rejects_bad_month(month):
     with pytest.raises(ValueError):
-        paths.soundings_parquet("oco2", 2024, month)
+        paths.soundings_month_dir("oco2", 2024, month)
     with pytest.raises(ValueError):
         paths.xco2_monthly_cog(2024, month, "idw")
 

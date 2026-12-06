@@ -7,13 +7,14 @@ Luồng của ``run()``:
 2. Bỏ tệp đã có dòng ``OK`` cùng ``params_hash`` ở ``processing_runs`` (``force=True`` để làm lại).
 3. Mỗi tệp còn lại chạy ``process_raw_file`` (trên worker Dask, hoặc tuần tự nếu ``client=None``):
    tải RAW về thư mục tạm → cắt AOI → QC → gộp lưới. Worker **chỉ trả dữ liệu về**, không ghi gì.
-4. Driver nhận từng kết quả: ghi lưới ngày (Zarr) và sounding (Parquet tháng), rồi ghi
+4. Driver nhận từng kết quả: ghi lưới ngày (Zarr) và sounding (Parquet, mỗi ngày một tệp), rồi ghi
    ``processing_runs`` (``OK`` chỉ sau khi ghi xong cả hai).
 
 Cách ly lỗi: tệp lỗi (hỏng, thiếu biến, checksum lệch, worker chết, lỗi ghi) được ghi ``ERROR`` rồi
-chạy tiếp; lần chạy sau tự thử lại đúng các tệp đó. Chống ghi đè đồng thời: chỉ driver ghi; nhưng
-**hai lần ``run()`` cùng lúc** vẫn có thể đụng nhau (cùng đọc-sửa-ghi tệp tháng), nên DAG phải đặt
-``max_active_runs=1``.
+chạy tiếp; lần chạy sau tự thử lại đúng các tệp đó. Chống ghi đè đồng thời: chỉ driver ghi. Mỗi ngày
+là một tệp Parquet và một chunk Zarr riêng nên hai lần ``run()`` khác ngày không đụng nhau; cùng
+ngày thì ghi đè nhau (kết quả y hệt nếu cùng tham số, nhưng ``processing_runs`` có thể ghi trùng),
+nên DAG vẫn nên đặt ``max_active_runs=1``.
 """
 
 from __future__ import annotations

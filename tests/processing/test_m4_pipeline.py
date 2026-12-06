@@ -17,7 +17,7 @@ from co2.processing.discover import discover
 from co2.processing.pipeline import process_raw_file, run
 from co2.storage import get_filesystem, zarr_io
 from co2.storage.models import ProcessingRun
-from co2.storage.parquet_io import read_geoparquet
+from co2.storage.parquet_io import read_geoparquet_dir
 
 pytestmark = pytest.mark.integration
 
@@ -68,7 +68,7 @@ def env(migrated, raw_version, layout, tmp_path, make_lite_file):
                 ds.close()
 
         def soundings(self, month=1):
-            return read_geoparquet(layout.soundings("oco2", 2026, month))
+            return read_geoparquet_dir(layout.soundings_month("oco2", 2026, month))
 
     e = Env()
     e.tmp.mkdir()
@@ -213,7 +213,7 @@ def test_record_runs_false_leaves_history_untouched(env):
 def test_write_soundings_false_skips_parquet(env):
     s = env.run(write_soundings=False)
     assert s.ok == 3
-    assert not get_filesystem().exists(env.lay.soundings("oco2", 2026, 1))
+    assert not get_filesystem().exists(env.lay.soundings_month("oco2", 2026, 1))
     assert int(env.grid(D1)["n_obs"].sum()) == 4
 
 

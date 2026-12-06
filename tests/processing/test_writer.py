@@ -1,4 +1,4 @@
-"""Writer: Zarr lưới ngày + GeoParquet sounding theo tháng, trên S3 thật (tiền tố tạm)."""
+"""Writer: Zarr lưới ngày + GeoParquet sounding mỗi ngày một tệp, trên S3 thật (tiền tố tạm)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from co2.processing.writer import (
     write_soundings_day,
 )
 from co2.storage import get_filesystem, paths, zarr_io
-from co2.storage.parquet_io import read_geoparquet
+from co2.storage.parquet_io import read_geoparquet, read_geoparquet_dir
 
 P = Params(aoi=(100.0, 5.0, 102.0, 7.0), res_deg=0.5)  # lưới 4x4 cho nhanh
 
@@ -37,8 +37,14 @@ def soundings(n=3, *, t0="2026-01-05 03:00", base=420.0):
     )
 
 
-def _read(layout, year=2026, month=1):
-    return read_geoparquet(layout.soundings("oco2", year, month))
+def _read(layout, day=date(2026, 1, 5)):
+    """Tệp sounding của một ngày."""
+    return read_geoparquet(layout.soundings("oco2", day))
+
+
+def _read_month(layout, year=2026, month=1):
+    """Gộp mọi tệp ngày của một tháng."""
+    return read_geoparquet_dir(layout.soundings_month("oco2", year, month))
 
 
 def _exists(path):
@@ -52,14 +58,21 @@ def _exists(path):
 
 def test_default_layout_equals_storage_paths():
     assert DEFAULT_LAYOUT.grid_zarr(0.1) == paths.grid_xco2_zarr(0.1)
-    assert DEFAULT_LAYOUT.soundings("oco2", 2026, 1) == paths.soundings_parquet("oco2", 2026, 1)
+    d = date(2026, 1, 5)
+    assert DEFAULT_LAYOUT.soundings("oco2", d) == paths.soundings_parquet("oco2", d)
+    assert DEFAULT_LAYOUT.soundings_month("oco2", 2026, 1) == (
+        paths.soundings_month_dir("oco2", 2026, 1)
+    )
 
 
 def test_custom_layout_rebases_only_the_prefix():
     lo = Layout(prefix="processed/_x")
     assert lo.grid_zarr(0.1) == "processed/_x/grid/xco2_daily_0p1deg.zarr"
-    assert lo.soundings("oco2", 2026, 1) == (
-        "processed/_x/soundings/source=oco2/year=2026/month=01/part-0.parquet"
+    assert lo.soundings("oco2", date(2026, 1, 5)) == (
+        "processed/_x/soundings/source=oco2/year=2026/month=01/part-20260105.parquet"
+    )
+    assert lo.soundings_month("oco2", 2026, 1) == (
+        "processed/_x/soundings/source=oco2/year=2026/month=01"
     )
 
 
@@ -130,7 +143,7 @@ def test_write_grid_day_outside_time_axis_raises(layout):
         write_grid_day(P, date(2010, 1, 1), grid_day(soundings(), P), layout=layout)
 
 
-# --- GeoParquet theo tháng -------------------------------------------------------------------------
+# --- GeoParquet mỗi ngày một tệp ---------------------------------------------------------------------
 
 pq = pytest.mark.integration
 
@@ -148,36 +161,41 @@ def test_soundings_written_with_geometry_and_trace_columns(layout):
 
 
 @pq
-def test_two_days_same_month_share_one_file_and_rerun_is_idempotent(layout):
-    write_soundings_day(soundings(3), day=date(2026, 1, 5), params=P, layout=layout)
-    write_soundings_day(
-        soundings(4, t0="2026-01-06 03:00"), day=date(2026, 1, 6), params=P, layout=layout
-    )
-    assert _read(layout)["file_day"].value_counts().to_dict() == {"2026-01-05": 3, "2026-01-06": 4}
-
-    # chạy lại ngày 5 với dữ liệu khác: chỉ thay phần của ngày 5
-    write_soundings_day(soundings(2, base=400.0), day=date(2026, 1, 5), params=P, layout=layout)
-    g = _read(layout)
-    assert g["file_day"].value_counts().to_dict() == {"2026-01-05": 2, "2026-01-06": 4}
-    assert g[g["file_day"] == "2026-01-05"]["xco2"].min() == pytest.approx(400.0)
-
-    # chạy lại y hệt: không đổi gì, không sinh dòng trùng
-    before = _read(layout)
-    write_soundings_day(soundings(2, base=400.0), day=date(2026, 1, 5), params=P, layout=layout)
-    after = _read(layout)
-    assert len(after) == len(before) and after["time"].tolist() == before["time"].tolist()
+def test_each_day_is_its_own_file_and_rerun_is_idempotent(layout):
+    d5, d6 = date(2026, 1, 5), date(2026, 1, 6)
+    write_soundings_day(soundings(3), day=d5, params=P, layout=layout)
+    write_soundings_day(soundings(4, t0="2026-01-06 03:00"), day=d6, params=P, layout=layout)
+    assert len(_read(layout, d5)) == 3 and len(_read(layout, d6)) == 4
     fs = get_filesystem()
     fs.invalidate_cache()
-    assert len([f for f in fs.find(layout.prefix) if f.endswith(".parquet")]) == 1
+    files = sorted(f for f in fs.find(layout.prefix) if f.endswith(".parquet"))
+    assert [f.rsplit("/", 1)[1] for f in files] == [
+        "part-20260105.parquet",
+        "part-20260106.parquet",
+    ]
+
+    # chạy lại ngày 5 với dữ liệu khác: chỉ thay tệp của ngày 5, ngày 6 không đổi
+    before6 = _read(layout, d6)
+    write_soundings_day(soundings(2, base=400.0), day=d5, params=P, layout=layout)
+    g5 = _read(layout, d5)
+    assert len(g5) == 2 and g5["xco2"].min() == pytest.approx(400.0)
+    assert _read(layout, d6)["time"].tolist() == before6["time"].tolist()
+
+    # chạy lại y hệt: không đổi gì, không sinh dòng/tệp trùng
+    write_soundings_day(soundings(2, base=400.0), day=d5, params=P, layout=layout)
+    again = _read(layout, d5)
+    assert len(again) == 2 and again["time"].tolist() == g5["time"].tolist()
+    fs.invalidate_cache()
+    assert len([f for f in fs.find(layout.prefix) if f.endswith(".parquet")]) == 2
 
 
 @pq
-def test_months_go_to_separate_files(layout):
+def test_months_go_to_separate_directories(layout):
     write_soundings_day(soundings(2), day=date(2026, 1, 31), params=P, layout=layout)
     write_soundings_day(
         soundings(2, t0="2026-02-01 03:00"), day=date(2026, 2, 1), params=P, layout=layout
     )
-    assert len(_read(layout, 2026, 1)) == 2 and len(_read(layout, 2026, 2)) == 2
+    assert len(_read_month(layout, 2026, 1)) == 2 and len(_read_month(layout, 2026, 2)) == 2
 
 
 @pq
@@ -185,31 +203,31 @@ def test_month_follows_file_day_not_sounding_time(layout):
     # Tệp ngày 01-02-2026 có sounding 23:59:59 ngày 31-01: phải nằm ở tháng 2, file_day 2026-02-01
     df = soundings(2, t0="2026-01-31 23:59:59")
     write_soundings_day(df, day=date(2026, 2, 1), params=P, layout=layout)
-    assert len(_read(layout, 2026, 2)) == 2
-    assert not _exists(layout.soundings("oco2", 2026, 1))
-    # chạy lại ngày đó: các dòng mang thời gian ngày 31-01 cũng được thay, không nhân đôi
+    assert len(_read_month(layout, 2026, 2)) == 2
+    assert not _exists(layout.soundings("oco2", date(2026, 1, 31)))
+    # chạy lại ngày đó: ghi đè tệp, không nhân đôi
     write_soundings_day(df, day=date(2026, 2, 1), params=P, layout=layout)
-    assert len(_read(layout, 2026, 2)) == 2
+    assert len(_read_month(layout, 2026, 2)) == 2
 
 
 @pq
-def test_empty_day_removes_only_that_days_rows_and_deletes_empty_month(layout):
-    write_soundings_day(soundings(3), day=date(2026, 1, 5), params=P, layout=layout)
-    write_soundings_day(
-        soundings(2, t0="2026-01-06 03:00"), day=date(2026, 1, 6), params=P, layout=layout
-    )
+def test_empty_day_removes_only_that_days_file(layout):
+    d5, d6 = date(2026, 1, 5), date(2026, 1, 6)
+    write_soundings_day(soundings(3), day=d5, params=P, layout=layout)
+    write_soundings_day(soundings(2, t0="2026-01-06 03:00"), day=d6, params=P, layout=layout)
 
-    assert write_soundings_day(soundings(0), day=date(2026, 1, 5), params=P, layout=layout) == 0
-    assert set(_read(layout)["file_day"]) == {"2026-01-06"}
+    assert write_soundings_day(soundings(0), day=d5, params=P, layout=layout) == 0
+    assert not _exists(layout.soundings("oco2", d5))
+    assert set(_read_month(layout)["file_day"]) == {"2026-01-06"}  # ngày 6 còn nguyên
 
-    write_soundings_day(soundings(0), day=date(2026, 1, 6), params=P, layout=layout)
-    assert not _exists(layout.soundings("oco2", 2026, 1))  # tháng rỗng → xóa tệp
+    write_soundings_day(soundings(0), day=d6, params=P, layout=layout)
+    assert not _exists(layout.soundings("oco2", d6))
 
 
 @pq
 def test_empty_day_with_no_existing_file_writes_nothing(layout):
     assert write_soundings_day(soundings(0), day=date(2026, 1, 5), params=P, layout=layout) == 0
-    assert not _exists(layout.soundings("oco2", 2026, 1))
+    assert not _exists(layout.soundings("oco2", date(2026, 1, 5)))
 
 
 @pq
@@ -220,17 +238,14 @@ def test_optional_sounding_id_column_mixes_with_files_without_it(layout):
     write_soundings_day(
         soundings(2, t0="2026-01-06 03:00"), day=date(2026, 1, 6), params=P, layout=layout
     )
-    g = _read(layout)
+    g = _read_month(layout)
     assert len(g) == 4 and "sounding_id" in g.columns
 
 
 @pq
-def test_rows_sorted_by_file_day_then_time(layout):
-    write_soundings_day(
-        soundings(3, t0="2026-01-06 03:00"), day=date(2026, 1, 6), params=P, layout=layout
-    )
-    write_soundings_day(soundings(3), day=date(2026, 1, 5), params=P, layout=layout)
+def test_rows_sorted_by_time_within_a_day(layout):
+    df = soundings(3).iloc[::-1].reset_index(drop=True)  # đảo thứ tự đầu vào
+    write_soundings_day(df, day=date(2026, 1, 5), params=P, layout=layout)
     g = _read(layout)
-    assert g["file_day"].is_monotonic_increasing
-    assert g[g["file_day"] == "2026-01-05"]["time"].is_monotonic_increasing
+    assert g["time"].is_monotonic_increasing
     assert g["time"].iloc[0] == datetime(2026, 1, 5, 3, 0, tzinfo=UTC)

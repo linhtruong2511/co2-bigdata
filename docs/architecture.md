@@ -165,7 +165,7 @@ raw/stations/<batch_id>/<tên tệp gốc>
 processed/grid/xco2_daily_0p1deg.zarr
 processed/grid/xco2_monthly_0p1deg.zarr
 processed/grid/aux_daily_0p1deg.zarr
-processed/soundings/source=oco2/year=YYYY/month=MM/part-0.parquet
+processed/soundings/source=oco2/year=YYYY/month=MM/part-YYYYMMDD.parquet
 processed/stations/stations.parquet
 processed/stations/measurements/part-0.parquet
 processed/training/collocated_v1/part-0.parquet

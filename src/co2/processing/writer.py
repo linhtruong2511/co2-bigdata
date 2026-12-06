@@ -1,8 +1,9 @@
-"""M4.8 Writer: ghi lưới ngày vào Zarr và sounding vào GeoParquet **theo tháng** (qua ``storage``).
+"""M4.8 Writer: ghi lưới ngày vào Zarr và sounding vào GeoParquet **mỗi ngày một tệp** (qua
+``storage``): ``soundings/source=…/year=…/month=…/part-YYYYMMDD.parquet``.
 
-**Chỉ driver được gọi các hàm ghi ở đây** (worker trả dữ liệu về driver). Lý do: sounding gộp theo
-tháng nên mỗi lần ghi một ngày là đọc-sửa-ghi cả tệp tháng; hai tiến trình cùng làm sẽ ghi đè
-nhau. Zarr thì mỗi ngày một chunk nên an toàn hơn, nhưng vẫn theo quy ước một nơi ghi.
+**Chỉ driver được gọi các hàm ghi ở đây** (worker trả dữ liệu về driver): theo quy ước một nơi ghi.
+Mỗi ngày là một tệp Parquet riêng và một chunk Zarr riêng nên về kỹ thuật các ngày ghi độc lập, không
+đọc-sửa-ghi; chuyển việc ghi sang worker là khả thi nhưng chưa làm.
 
 ``Layout`` cho phép đổi gốc đường dẫn (mặc định ``processed/``) để test/benchmark ghi vào một
 tiền tố tạm mà không đụng dữ liệu thật.
@@ -21,7 +22,7 @@ from co2 import domain
 from co2.processing import gridding
 from co2.processing.params import Params
 from co2.storage import paths, zarr_io
-from co2.storage.parquet_io import read_geoparquet, write_geoparquet
+from co2.storage.parquet_io import write_geoparquet
 from co2.storage.s3 import get_filesystem
 
 GRID_VARIABLES = {
@@ -53,8 +54,13 @@ class Layout:
     def grid_monthly_zarr(self, resolution_deg: float) -> str:
         return self._rebase(paths.grid_xco2_monthly_zarr(resolution_deg))
 
-    def soundings(self, source: str, year: int, month: int) -> str:
-        return self._rebase(paths.soundings_parquet(source, year, month))
+    def soundings(self, source: str, day: date) -> str:
+        """Tệp sounding của một ngày."""
+        return self._rebase(paths.soundings_parquet(source, day))
+
+    def soundings_month(self, source: str, year: int, month: int) -> str:
+        """Thư mục chứa các tệp ngày của một tháng."""
+        return self._rebase(paths.soundings_month_dir(source, year, month))
 
 
 DEFAULT_LAYOUT = Layout()
@@ -184,33 +190,22 @@ def write_soundings_day(
     version: str = domain.OCO2_VERSION,
     layout: Layout = DEFAULT_LAYOUT,
 ) -> int:
-    """Ghi sounding đã QC của một ngày vào tệp **tháng** ``part-0``; trả về số dòng của ngày.
+    """Ghi sounding đã QC của một ngày vào **tệp riêng của ngày** ``part-YYYYMMDD.parquet`` (trong
+    thư mục tháng của ``day``); trả về số dòng đã ghi.
 
-    Chạy lại một ngày: đọc tệp tháng, bỏ các dòng có ``file_day`` = ngày đó, thêm dòng mới, ghi lại
-    (ghi đè nguyên tử trên S3) → idempotent, không ảnh hưởng ngày khác. Tháng của tệp tính theo
-    **ngày của tệp** (không theo ``time``), nên sounding 23:59:59 của ngày D-1 trong tệp ngày D
-    nằm ở tháng của D. ``df`` rỗng thì chỉ xóa phần của ngày đó (tệp tháng rỗng bị xóa hẳn).
+    Ghi đè trọn tệp (nguyên tử trên S3) → chạy lại một ngày là idempotent và không đọc/động tới
+    ngày khác. Tháng của tệp tính theo **ngày của tệp** (không theo ``time``), nên sounding
+    23:59:59 của ngày D-1 trong tệp ngày D nằm ở tháng của D. ``df`` rỗng thì xóa tệp cũ của ngày
+    đó (nếu có) và không tạo tệp rỗng.
     """
-    path = layout.soundings(source, day.year, day.month)
-    fs = get_filesystem()
-    fs.invalidate_cache(path)
-
-    parts = []
-    removed = 0
-    if fs.exists(path):
-        old = read_geoparquet(path)
-        keep = old["file_day"] != day.isoformat()
-        removed = int((~keep).sum())
-        if keep.any():
-            parts.append(old[keep])
-    if len(df):
-        parts.append(_to_geodataframe(df, source=source, version=version, day=day, params=params))
-
-    if not parts:
-        if removed:  # tháng không còn dòng nào
+    path = layout.soundings(source, day)
+    if not len(df):
+        fs = get_filesystem()
+        fs.invalidate_cache(path)
+        if fs.exists(path):
             fs.rm(path)
         return 0
-    out = gpd.GeoDataFrame(pd.concat(parts, ignore_index=True), crs="EPSG:4326")
-    out = out.sort_values(["file_day", "time"], kind="stable").reset_index(drop=True)
-    write_geoparquet(out, path)
+    gdf = _to_geodataframe(df, source=source, version=version, day=day, params=params)
+    gdf = gdf.sort_values("time", kind="stable").reset_index(drop=True)
+    write_geoparquet(gdf, path)
     return len(df)

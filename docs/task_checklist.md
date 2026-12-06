@@ -43,7 +43,7 @@ Quyết định: dựng hạ tầng trước (Postgres/PostGIS + S3 + package `s
 
 Quyết định đã chốt (2026-12-06, chi tiết ở session.md):
 - [x] Phiên bản OCO-2 là **11.3r** (đã sửa `architecture.md` và tài liệu thiết kế); dữ liệu cũ trên đĩa chỉ có 11.3r (121 tệp, ~7 GB)
-- [x] Sounding Parquet **gộp theo tháng** (`paths.soundings_parquet`, `part-0`); **chỉ driver ghi**, worker trả DataFrame về driver (tránh nhiều worker đọc-sửa-ghi cùng một tệp tháng)
+- [x] ~~Sounding Parquet gộp theo tháng (`part-0`)~~ → **ĐỔI (2026-12-06, sau 4.9b): mỗi ngày một tệp** `…/month=MM/part-YYYYMMDD.parquet` (`paths.soundings_parquet(source, day)`, thư mục tháng: `paths.soundings_month_dir`), giống prototype; lý do: đọc-sửa-ghi tệp tháng là điểm nghẽn tuần tự của driver (85% thời gian ở chế độ stress). **Chỉ driver ghi** vẫn giữ (một nơi ghi); worker trả DataFrame về driver
 - [x] Dấu vết xử lý (`params_hash`) lưu ở **bảng mới `processing_runs`** (tạm vượt phạm vi `scope-mvp`: thiết kế gốc chỉ có `raw_files` và `products`)
 - [x] M4 **tải RAW về thư mục tạm trên worker** rồi mới đọc; xử lý trực tiếp trên S3 để sau
 - [x] Di chuyển dữ liệu cũ lên S3 **trước** khi viết phần thu nhận mới
@@ -79,7 +79,7 @@ Quy ước chống ghi đè đồng thời (rút từ phiên 2026-12-06): đọc
 - [ ] Port từ prototype các phần chưa làm ở Bước 4: ERA5 (connector + `aux_regrid`), lệnh nhập trạm một lần, `collocation` (M4.7); xử lý RAW trực tiếp trên S3 không tải tạm
 - [ ] M5 baseline: IDW/Kriging → độ bất định → COG (mốc MVP T9–T10)
 - [ ] Bọc DAG Airflow: `dag_ingest_oco2`, `dag_process_xco2` (sau `run()` phải gọi thêm `monthly.run_monthly()` cho các tháng bị ảnh hưởng, vì lưới tháng không tự cập nhật), `dag_extract_co2`, `dag_publish_geonode`
-- [ ] Quyết định cách ghi sounding Parquet (giữ tháng / một tệp mỗi ngày / gom ngày rồi ghi một lần mỗi tháng): ghi tháng kiểu đọc-sửa-ghi là điểm nghẽn tuần tự của driver (85% thời gian ở chế độ stress, xem 4.9)
+- [x] Cách ghi sounding Parquet: đã chọn **mỗi ngày một tệp** (2026-12-06). Còn lại: đo lại benchmark (`scripts/bench_m4_scaling.py`, chế độ stress) để xác nhận hết điểm nghẽn ghi; cân nhắc chuyển việc ghi sounding sang worker; **xóa `part-0.parquet` cũ** trong `processed/soundings/.../month=01/` (nếu không, đọc cả thư mục tháng sẽ trùng dòng)
 - [ ] ERA5 + XGBoost/RF, MLflow, `dag_train_model`
 - [ ] M6 API tối thiểu, M7 publish GeoNode
 - [ ] Thông tin dữ liệu trạm (khoảng thời gian, số trạm, độ phủ so với OCO-2) để quyết định nhập hay bỏ
