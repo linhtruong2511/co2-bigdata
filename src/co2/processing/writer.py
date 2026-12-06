@@ -50,6 +50,9 @@ class Layout:
     def grid_zarr(self, resolution_deg: float) -> str:
         return self._rebase(paths.grid_xco2_zarr(resolution_deg))
 
+    def grid_monthly_zarr(self, resolution_deg: float) -> str:
+        return self._rebase(paths.grid_xco2_monthly_zarr(resolution_deg))
+
     def soundings(self, source: str, year: int, month: int) -> str:
         return self._rebase(paths.soundings_parquet(source, year, month))
 
@@ -99,6 +102,62 @@ def write_grid_day(
 ) -> None:
     """Ghi (hoặc ghi đè) đúng một ngày của Zarr lưới."""
     zarr_io.write_grid_day(layout.grid_zarr(params.res_deg), day, grids)
+
+
+MONTHLY_VARIABLES = {**GRID_VARIABLES, "n_days": np.int32}
+_MONTHLY_VAR_ATTRS = {
+    **_VAR_ATTRS,
+    "xco2_mean": {"units": "ppm", "long_name": "n_obs-weighted mean XCO2 over the month"},
+    "xco2_std": {"units": "ppm", "long_name": "Std of XCO2 pooled over the month (ddof=0)"},
+    "xco2_unc_mean": {"units": "ppm", "long_name": "n_obs-weighted mean XCO2 uncertainty"},
+    "n_obs": {"long_name": "Total soundings in the cell over the month (0 = no data)"},
+    "n_days": {"long_name": "Number of days with at least one sounding in the cell"},
+}
+
+
+def init_monthly_store(
+    params: Params,
+    *,
+    source: str = domain.OCO2_SOURCE,
+    version: str = domain.OCO2_VERSION,
+    layout: Layout = DEFAULT_LAYOUT,
+) -> str:
+    """Tạo (nếu chưa có) Zarr lưới **tháng**; trục ``time`` là ngày đầu mỗi tháng. Trả đường dẫn.
+
+    Cùng lưới ``lat/lon`` với lưới ngày. Mỗi tháng là một chunk nên ghi lại một tháng chỉ ghi đè
+    đúng tháng đó (giống lưới ngày).
+    """
+    path = layout.grid_monthly_zarr(params.res_deg)
+    lat, lon = gridding.coords(params)
+    zarr_io.create_grid_store(
+        path,
+        time=pd.date_range(domain.TIME_START, domain.TIME_END, freq="MS"),
+        lat=lat,
+        lon=lon,
+        variables=MONTHLY_VARIABLES,
+        attrs={
+            "source": source,
+            "product_version": version,
+            "aoi_west_south_east_north": list(params.aoi),
+            "resolution_deg": params.res_deg,
+            "aggregation": "n_obs-weighted mean and pooled std (ddof=0) of the daily grids",
+            "created_at": datetime.now(UTC).isoformat(),
+        },
+        var_attrs=_MONTHLY_VAR_ATTRS,
+    )
+    return path
+
+
+def write_grid_month(
+    params: Params,
+    year: int,
+    month: int,
+    grids: dict[str, np.ndarray],
+    *,
+    layout: Layout = DEFAULT_LAYOUT,
+) -> None:
+    """Ghi (hoặc ghi đè) đúng một tháng của Zarr lưới tháng."""
+    zarr_io.write_grid_day(layout.grid_monthly_zarr(params.res_deg), date(year, month, 1), grids)
 
 
 def _to_geodataframe(

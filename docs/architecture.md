@@ -111,6 +111,7 @@ TimescaleDB (hypertable, nén, continuous aggregate) **[HOÃN]**: dữ liệu nh
 - Lưới mặc định **0,1°** (cấu hình được). Zarr chunk: time = 1 ngày, lat/lon ≈ 256×256.
 - Vector hóa (Xarray/Dask), tránh vòng lặp Python trên sounding. Dask = tính toán mảng; DuckDB = truy vấn phân tích GeoParquet (không thay Dask).
 - Ghi Zarr theo `region` của ngày → chạy lại chỉ ghi đè đúng ngày. Ghi `attrs` truy vết.
+- **Lưới tháng** `xco2_monthly_0p1deg.zarr` (`time` = ngày đầu tháng, một chunk mỗi tháng; thêm biến `n_days`) được **tổng hợp từ lưới ngày**, không đọc lại RAW: `python -m co2.processing.monthly --start --end` / `monthly.run_monthly()`. Chạy tách khỏi `pipeline.run()` và không ghi `processing_runs`, nên không tự cập nhật khi lưới ngày đổi (cần gọi lại). Zarr bỏ qua chunk rỗng, nên "ngày đã xử lý nhưng không có dữ liệu" chỉ phân biệt được qua `processing_runs`.
 - Dask giữ để đo scaling (1/2/4/8 worker), dù dữ liệu có thể vừa một máy.
 - Lưới sau M4 **vẫn thưa** (quỹ đạo, mây) – đây là bài toán của M5.
 
@@ -162,6 +163,7 @@ raw/oco2/v11.3r/YYYY/MM/DD/<tên tệp gốc>.nc4
 raw/era5/YYYY/MM/DD/era5_<biến>.nc
 raw/stations/<batch_id>/<tên tệp gốc>
 processed/grid/xco2_daily_0p1deg.zarr
+processed/grid/xco2_monthly_0p1deg.zarr
 processed/grid/aux_daily_0p1deg.zarr
 processed/soundings/source=oco2/year=YYYY/month=MM/part-0.parquet
 processed/stations/stations.parquet

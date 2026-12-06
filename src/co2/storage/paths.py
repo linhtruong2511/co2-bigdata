@@ -82,6 +82,11 @@ def grid_xco2_zarr(resolution_deg: float = 0.1) -> str:
     return f"{PROCESSED}/grid/xco2_daily_{res_tag(resolution_deg)}.zarr"
 
 
+def grid_xco2_monthly_zarr(resolution_deg: float = 0.1) -> str:
+    """processed/grid/xco2_monthly_<độ phân giải>.zarr (một store, chiều time = ngày đầu tháng)"""
+    return f"{PROCESSED}/grid/xco2_monthly_{res_tag(resolution_deg)}.zarr"
+
+
 def grid_aux_zarr(resolution_deg: float = 0.1) -> str:
     """processed/grid/aux_daily_<độ phân giải>.zarr"""
     return f"{PROCESSED}/grid/aux_daily_{res_tag(resolution_deg)}.zarr"
