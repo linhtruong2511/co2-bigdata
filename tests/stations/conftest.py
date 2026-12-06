@@ -53,13 +53,13 @@ def write_catalog_csv(tmp_path):
     """``make(name, rows, lon_column="longtitude") -> Path``; ``row`` là dict theo cột nguồn."""
 
     def make(name: str, rows: list[dict], lon_column: str = "longtitude") -> Path:
-        cols = [lon_column if c == "longtitude" else c for c in CATALOG_COLUMNS_RAW]
+        header = [lon_column if c == "longtitude" else c for c in CATALOG_COLUMNS_RAW]
         path = tmp_path / name
         with open(path, "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f, lineterminator="\n")
-            w.writerow(cols)
+            w.writerow(header)
             for r in rows:
-                w.writerow([r.get(c, "") for c in cols])
+                w.writerow([r.get(c, "") for c in CATALOG_COLUMNS_RAW])
         return path
 
     return make
