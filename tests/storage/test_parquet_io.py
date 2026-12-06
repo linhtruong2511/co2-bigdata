@@ -148,3 +148,11 @@ def test_read_parquet_missing_raises(prefix):
 def test_write_parquet_rejects_bad_suffix(prefix):
     with pytest.raises(ValueError):
         parquet_io.write_parquet(_table(), f"{prefix}/t.csv")
+
+
+def test_parquet_metadata_roundtrip(prefix):
+    path = f"{prefix}/meta.parquet"
+    assert parquet_io.read_parquet_metadata(path) is None  # chưa có tệp
+    parquet_io.write_parquet(_table(), path, metadata={"owner": "7"})
+    assert parquet_io.read_parquet_metadata(path)["owner"] == "7"
+    assert list(parquet_io.read_parquet(path)["value"]) == list(_table()["value"])

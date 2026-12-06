@@ -160,3 +160,16 @@ def test_empty_file_returns_empty_frame(write_measurement_csv):
     assert list(df.columns) == MEASUREMENT_COLUMNS
     assert len(df) == 0
     assert st.n_rows == 0
+
+
+def test_co_ambiguous_day_is_flagged_suspect(write_measurement_csv):
+    """Ngày trung vị ngay trên ngưỡng 20 (không quy đổi) → giá trị ~21 µg/m³ là phi thực tế."""
+    rows = [{"getTime": f"2025-04-11T0{h}:00:00", "CO": "21.3"} for h in range(1, 6)]
+    df, st = _norm(write_measurement_csv, rows)
+    assert st.n_unit_fixed == 0 and set(df["qc_flag"]) == {1}
+
+
+def test_co_plausible_values_keep_flag_zero(write_measurement_csv):
+    rows = [{"getTime": f"2025-01-01T0{h}:00:00", "CO": "850"} for h in range(1, 4)]
+    df, _ = _norm(write_measurement_csv, rows)
+    assert set(df["qc_flag"]) == {0}

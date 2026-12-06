@@ -90,14 +90,18 @@ class StationParams:
     # (port từ co2_app.processing.conversion.qc_station_co).
     co_unit_threshold: float = 20.0
     co_unit_factor: float = 1000.0
+    # CO sau quy đổi dưới mức này (µg/m³) coi là nghi ngờ (qc_flag 1): ngày có trung vị ngay trên
+    # ngưỡng đơn vị (vd 21,3) không được quy đổi nhưng cũng không thể là nồng độ thật.
+    co_suspect_below: float = 200.0
     # Tăng khi đổi logic code mà các tham số trên không đổi.
-    rules_version: str = "1"
+    rules_version: str = "2"
 
     def to_dict(self) -> dict:
         return {
             "tz": self.tz,
             "co_unit_threshold": self.co_unit_threshold,
             "co_unit_factor": self.co_unit_factor,
+            "co_suspect_below": self.co_suspect_below,
             "rules_version": self.rules_version,
             "parameter_columns": PARAMETER_COLUMNS,
             "qc_ranges": {k: [v[0], list(v[1]), list(v[2])] for k, v in QC_RANGES.items()},
@@ -112,3 +116,12 @@ class StationParams:
 
 
 DEFAULT_PARAMS = StationParams()
+
+# Danh mục trạm có băm RIÊNG (không phụ thuộc StationParams): đổi quy tắc số đo hoặc `--force`
+# không được nạp lại danh mục, vì sẽ ghi đè chỉnh sửa tay trên UI. Tăng khi đổi `parse_catalog`.
+CATALOG_RULES_VERSION = "1"
+
+
+def catalog_hash() -> str:
+    payload = json.dumps({"catalog_rules_version": CATALOG_RULES_VERSION}, sort_keys=True)
+    return hashlib.sha1(payload.encode()).hexdigest()[:12]

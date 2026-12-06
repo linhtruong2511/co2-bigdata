@@ -115,3 +115,26 @@ def test_sanitized_name_collision_reports_error(
 def test_missing_source_dir_raises(tmp_path):
     with pytest.raises(NotADirectoryError):
         ingest_stations(tmp_path / "khong_co", batch="v1")
+
+
+def test_header_ok_but_body_not_utf8_is_ingested_not_skipped(tmp_path):
+    """Tiêu đề ASCII + thân hỏng byte (tệp nhỏ) vẫn là tệp số đo; lỗi để bước process báo."""
+    f = tmp_path / "X_KHIXQU.csv"
+    f.write_bytes(b"stationId,stationCode,stationName,getTime,NO2\n1,X,x,\xff\xfe,1\n")
+    assert classify_csv(f) == PRODUCT_MEASUREMENTS
+
+
+def test_strict_classify_raises_on_undecodable_header(tmp_path):
+    f = tmp_path / "u16.csv"
+    f.write_bytes("stationCode,getTime\n".encode("utf-16"))
+    assert classify_csv(f) is None
+    with pytest.raises(UnicodeDecodeError):
+        classify_csv(f, strict=True)
+
+
+@pytest.mark.integration
+def test_undecodable_header_is_error_not_silent_skip(tmp_path, station_batch, migrated):
+    (tmp_path / "u16.csv").write_bytes("stationCode,getTime\n".encode("utf-16"))
+    s = ingest_stations(tmp_path, batch=station_batch, engine=migrated)
+    assert s.exit_code == 1 and s.n_errors == 1 and s.skipped == ()
+    assert "UTF-8" in s.results[0].error

@@ -143,6 +143,9 @@ def normalize_measurements(
     m["value"] = m["value_raw"].where(~fixed, m["value_raw"] * params.co_unit_factor)
     m["unit"] = m["parameter"].map({k: v[0] for k, v in QC_RANGES.items()})
     m["qc_flag"] = _qc_flags(m)
+    # CO còn quá thấp sau quy đổi (vd ngày trung vị ~21 không bị coi là mg/m³): nghi ngờ, không loại.
+    suspect = is_co & (m["value"] < params.co_suspect_below) & (m["qc_flag"] == 0)
+    m.loc[suspect, "qc_flag"] = 1
 
     m = m.sort_values(["time", "parameter"]).reset_index(drop=True)
     m["time"] = m["time"].astype("datetime64[ns, UTC]")

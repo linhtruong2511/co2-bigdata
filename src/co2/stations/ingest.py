@@ -41,12 +41,22 @@ def sanitize_file_name(name: str) -> str:
     return out
 
 
-def classify_csv(path: str | Path) -> str | None:
-    """``"measurements"``, ``"catalog"`` hoặc ``None`` (CSV lạ / không đọc được), theo dòng tiêu đề."""
+def classify_csv(path: str | Path, *, strict: bool = False) -> str | None:
+    """``"measurements"``, ``"catalog"`` hoặc ``None`` (CSV lạ / không đọc được), theo dòng tiêu đề.
+
+    Chỉ giải mã **dòng tiêu đề** (không phải cả khối đệm đầu), nên tệp có thân hỏng byte vẫn được
+    nhận dạng và để bước ``process`` báo lỗi. ``strict=True``: tiêu đề không phải UTF-8 thì ném
+    ``UnicodeDecodeError`` thay vì trả ``None`` (``ingest`` dùng để báo lỗi chứ không bỏ qua lặng lẽ).
+    """
     try:
-        with open(path, newline="", encoding="utf-8-sig") as f:
-            header = next(csv.reader(f), None)
-    except (OSError, UnicodeDecodeError, csv.Error):
+        with open(path, "rb") as f:
+            first = f.readline()
+        header = next(csv.reader([first.decode("utf-8-sig")]), None)
+    except UnicodeDecodeError:
+        if strict:
+            raise
+        return None
+    except (OSError, csv.Error):
         return None
     cols = {c.strip() for c in header or []}
     if {"stationCode", "getTime"} <= cols:
@@ -111,7 +121,16 @@ def ingest_stations(
     skipped: list[str] = []
     used: dict[str, str] = {}
     for f in sorted(src.glob("*.csv")):
-        kind = classify_csv(f)
+        try:
+            kind = classify_csv(f, strict=True)
+        except UnicodeDecodeError:
+            results.append(
+                IngestFileResult(
+                    f.name, f.name, None, None, False, False,
+                    f"{f.name}: dòng tiêu đề không phải UTF-8 (lưu lại CSV dạng UTF-8)",
+                )
+            )  # fmt: skip
+            continue
         if kind is None:
             skipped.append(f.name)
             continue

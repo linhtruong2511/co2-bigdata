@@ -20,7 +20,7 @@ def test_hash_changes_with_tz_and_threshold():
 
 
 def test_hash_covers_rules_version():
-    assert StationParams(rules_version="2").hash() != StationParams().hash()
+    assert StationParams(rules_version="9").hash() != StationParams().hash()
 
 
 def test_to_dict_includes_tables():
@@ -29,3 +29,14 @@ def test_to_dict_includes_tables():
     assert {"parameter_columns", "qc_ranges", "met_group", "missing_tokens"} <= d.keys()
     assert d["parameter_columns"]["RH"] == "humidity"
     assert d["qc_ranges"]["co"][0] == "ug/m3"
+
+
+def test_hash_covers_co_suspect_threshold():
+    assert StationParams(co_suspect_below=50.0).hash() != StationParams().hash()
+
+
+def test_catalog_hash_independent_of_measurement_params():
+    from co2.stations.params import catalog_hash
+
+    assert catalog_hash() == catalog_hash()
+    assert len(catalog_hash()) == 12 and catalog_hash() != StationParams().hash()
