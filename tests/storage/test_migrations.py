@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[2]
-TABLES = {"raw_files", "products", "processing_runs"}
+TABLES = {"raw_files", "products", "processing_runs", "stations"}
 
 
 def test_single_head():
@@ -54,6 +54,7 @@ def test_geometry_columns_are_srid_4326(migrated):
     assert got == {
         ("raw_files", "footprint"): ("POLYGON", 4326),
         ("products", "bbox"): ("POLYGON", 4326),
+        ("stations", "geom"): ("POINT", 4326),
     }
 
 
@@ -64,9 +65,9 @@ def test_spatial_indexes_are_gist(migrated):
                 text("SELECT indexdef FROM pg_indexes WHERE schemaname = 'public'")
             ).scalars()
         )
-    for idx in ("idx_raw_files_footprint", "idx_products_bbox"):
+    for idx in ("idx_raw_files_footprint", "idx_products_bbox", "idx_stations_geom"):
         assert f"{idx} ON public." in defs
-    assert defs.count("USING gist") == 2
+    assert defs.count("USING gist") == 3
 
 
 def test_models_match_migrations(migrated):

@@ -15,6 +15,7 @@ from co2.storage.db import check_postgres, get_engine, make_engine
 from co2.storage.raw_io import ChecksumMismatch, download_file, file_sha256, upload_file
 from co2.storage.runs import filter_needing_processing, needs_processing, record_processing_run
 from co2.storage.s3 import BUCKETS, check_s3, get_filesystem, make_filesystem
+from co2.storage.station_catalog import mark_has_measurements, upsert_stations
 
 __all__ = [
     "BUCKETS",
@@ -34,6 +35,7 @@ __all__ = [
     "list_raw_files",
     "make_engine",
     "make_filesystem",
+    "mark_has_measurements",
     "needs_processing",
     "paths",
     "record_processing_run",
@@ -41,4 +43,5 @@ __all__ = [
     "replace_rejected_raw_file",
     "upload_file",
     "upsert_product",
+    "upsert_stations",
 ]

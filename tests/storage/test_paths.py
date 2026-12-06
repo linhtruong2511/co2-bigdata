@@ -109,3 +109,16 @@ def test_split_bucket_and_to_url():
     for bad in ["raw", "raw/", "/x"]:
         with pytest.raises(ValueError):
             paths.split_bucket(bad)
+
+
+def test_station_measurements_of():
+    assert (
+        paths.station_measurements_of("QN_TNMT_KHICLN")
+        == "processed/stations/measurements/station_id=QN_TNMT_KHICLN/part-0.parquet"
+    )
+
+
+@pytest.mark.parametrize("bad", ["../x", "a b", "", "a/b"])
+def test_station_measurements_of_rejects_bad_id(bad):
+    with pytest.raises(ValueError):
+        paths.station_measurements_of(bad)

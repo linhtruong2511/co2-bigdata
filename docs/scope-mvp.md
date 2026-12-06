@@ -37,7 +37,7 @@ Mọi mục cắt dưới đây đã được kiểm tra là không làm mất k
 | --- | --- | --- | --- |
 | M8 CO2 App (React) | Xem trên GeoNode; tùy chọn 1 trang HTML tĩnh MapLibre + tile TiTiler có slider ngày | Mất giao diện chuyên biệt, so sánh hai thời điểm, biểu đồ điểm | Sau MVP, nếu còn thời gian hoặc thầy yêu cầu |
 | TimescaleDB | Postgres thường; chỉ mục (time) và GiST | Không nén, không continuous aggregate tự động; không ảnh hưởng ở quy mô này | Khi dữ liệu tăng nhiều bậc |
-| Dữ liệu trạm: DAG hằng giờ, connector API, bảng `stations`/`measurements`, endpoint `/stations` | Nhập một lần (mục 4) | Không hiện trạm trên API và bản đồ | Nếu có nguồn kết nối thực |
+| Dữ liệu trạm: DAG hằng giờ, connector API, bảng `measurements`, endpoint `/stations` | Nhập một lần, bảng `stations` + Parquet (mục 4) | Không hiện trạm trên API và bản đồ | Nếu có nguồn kết nối thực |
 | GOSAT, GOSAT-2 | Chỉ OCO-2 | Ít nguồn; kiến trúc connector plugin giữ nguyên để thêm sau | Sau khi luồng OCO-2 ổn định |
 | U-Net, ConvLSTM, GPU worker | RF/XGBoost | Không có deep learning; chỉ cần champion thắng baseline | Nếu RF/XGBoost đã tối ưu mà không vượt baseline và còn thời gian |
 | JWT/OAuth2, Redis, rate limit | API key cho `/admin`; endpoint đọc mở trong mạng nội bộ | Kém an toàn nếu công khai ra internet | Trước khi công khai |
@@ -46,38 +46,22 @@ Mọi mục cắt dưới đây đã được kiểm tra là không làm mất k
 | Sao lưu tự động | `pg_dump` bằng cron + một lần diễn tập khôi phục | Đủ cho tiêu chí khôi phục CSDL | — |
 | Celery/Kubernetes executor | LocalExecutor | — | Khi cần mở rộng |
 
-## 4. Dữ liệu trạm: phương án B (nhập một lần, không có kết nối)
+## 4. Dữ liệu trạm: nhập một lần, lưu lai (đã làm, 2026-12-07)
 
-> **Đang xem xét lại (2026-12-06):** nền tảng quản lý có sẵn nội suy từ dữ liệu trạm và sẽ lấy dữ liệu qua API của ta, nên trạm có thể không còn là "chỉ để thí nghiệm". Nội dung dưới đây chưa sửa cho đến khi chốt mục G của [task_checklist.md](task_checklist.md) (nguồn, chỉ tiêu, nơi lưu).
+**Bối cảnh:** chỉ có tập trạm thu thập sẵn (10 CSV số đo + 1 danh mục, đến 31/03/2026), không có nguồn kết nối. Nền tảng quản lý có sẵn nội suy từ dữ liệu trạm và lấy dữ liệu qua API của ta, nên trạm là dữ liệu chính thức chứ không chỉ để thí nghiệm.
 
-**Bối cảnh:** hiện chỉ có dữ liệu trạm thu thập sẵn, chưa có nguồn kết nối.
+**Quyết định (người dùng chốt):**
 
-**Quyết định:**
+- Nguồn: **chỉ 10 tệp trong `stations/`** → nhập một lần bằng CLI `python -m co2.stations`; **không** DAG hằng giờ, Asset `raw_station`, watermark.
+- **Lưu lai:** danh mục trạm ở Postgres (bảng `stations`, sửa được từ UI sau này); số đo ở Parquet `processed/stations/measurements/station_id=<mã>/part-0.parquet` (DuckDB đọc trực tiếp). Không tạo bảng `measurements`.
+- **Hai bước:** `ingest` (RAW bất biến + `raw_files`) và `process` (chuẩn hóa, Parquet, `stations`, `processing_runs` có `params_hash`), để đổi quy tắc thì chạy lại từ RAW.
+- Nội suy từ trạm là việc của nền tảng (`legacy/co2_app/processing`), không thuộc mục này.
 
-- Bỏ `dag_ingest_station` chạy hằng giờ, Asset `raw_station`, watermark, khóa API.
-- Nhập một lần bằng script/CLI (ví dụ `import_stations`):
-  1. Tệp gốc → `raw/stations/<batch_id>/<tên tệp gốc>` (bất biến), đăng ký vào `raw_files` với `source = 'station'`.
-  2. Chuẩn hóa mã trạm, tên chỉ tiêu, đơn vị, thời gian về UTC, khử trùng, gắn `qc_flag` (0/1/2).
-  3. Ghi GeoParquet: `processed/stations/stations.parquet` và `processed/stations/measurements/part-0.parquet`.
-- **Idempotent:** khóa duy nhất `(station_id, parameter, time)`; nhập lại không sinh bản ghi trùng.
-- Không tạo bảng `stations`, `measurements` trong Postgres; DuckDB đọc trực tiếp GeoParquet.
-- Dùng ở M4.7 (Collocator) để ghép sounding với trạm gần nhất (bán kính R km, ±T giờ).
+**Kết quả:** 817 673 dòng số đo của 10 trạm (2024-12-31 18:00Z → 2026-03-31 16:00Z); `stations` 121 dòng. Chi tiết quy tắc chuẩn hóa: `architecture.md`, mục "Dữ liệu trạm".
 
-**Ràng buộc quan trọng:** dữ liệu trạm dừng ở một mốc thời gian nên **pipeline suy luận hằng ngày không có đặc trưng trạm cho ngày mới**. Vì vậy:
+**Chưa xác nhận (chờ nhà cung cấp):** đơn vị (CO trộn mg/m³ và µg/m³ trong cùng tệp, hiện tự nhận theo ngày) và múi giờ (hiện coi `getTime` là UTC+7). Dữ liệu trạm (CO, NO, NO2, NOx, O3, SO2, PM, khí tượng) không đo CO2, **không** dùng làm nhãn kiểm định XCO2.
 
-- Champion **không được phụ thuộc** vào đặc trưng trạm.
-- Dữ liệu trạm chỉ dùng cho **thí nghiệm phân tích** (ablation) trên giai đoạn có dữ liệu: thêm đặc trưng trạm có làm RMSE giảm không. Kết quả đưa vào báo cáo.
-- Dữ liệu trạm (CO, NO, NO2, NOx, O3, SO2, PM) không đo CO2, **không** dùng làm nhãn kiểm định XCO2.
-
-**Hiện trạng:** dữ liệu trạm đã có trong thư mục `stations/` (11 tệp CSV); bước chuẩn hóa và thử ghép (M4.7) mới chỉ có ở prototype trong `legacy/`, chưa port vào package `co2`.
-
-**Cần kiểm tra trước khi làm (chưa có thông tin):**
-
-1. Khoảng thời gian của dữ liệu trạm; có trùng giai đoạn OCO-2 đang xử lý không?
-2. Số trạm và vị trí; có gần quỹ đạo OCO-2 qua Việt Nam không? (OCO-2 lặp 16 ngày, dải quét hẹp, số cặp sounding–trạm có thể rất ít.)
-3. ~~Định dạng tệp~~ – đã biết: CSV.
-
-Nếu kết quả kiểm tra cho thấy số cặp ghép quá ít, bỏ hẳn dữ liệu trạm và ghi vào hướng phát triển.
+**Còn hoãn:** ghép sounding ↔ trạm (M4.7) và thí nghiệm ablation; DAG trạm; endpoint `/stations`. Ràng buộc "champion không phụ thuộc đặc trưng trạm" vẫn đúng vì dữ liệu dừng ở 31/03/2026 và không có đặc trưng trạm cho ngày mới khi suy luận.
 
 ## 5. Chỉ tiêu nghiệm thu sau khi rút gọn
 
@@ -99,6 +83,6 @@ Khoảng 21 tuần, MVP ở tuần 10, ước lượng thô chưa điều chỉn
 ## 7. Việc còn mở
 
 - [ ] Xác nhận với thầy hướng dẫn: CO2 App, nhiều nguồn vệ tinh, deep learning có bắt buộc không. Nếu có, đảo lại mục tương ứng ở mục 3.
-- [ ] Cung cấp thông tin dữ liệu trạm (mục 4) để chốt có nhập hay bỏ.
+- [x] Dữ liệu trạm (mục 4): đã chốt nhập một lần từ 10 CSV (2026-12-06), đã nhập (2026-12-07).
 - [ ] Quyết định có làm trang demo MapLibre không (sau MVP).
 - [x] Chốt cấu trúc mã nguồn: package `co2`, src layout, đặt trong thư mục AirFlow (đã xác nhận, xem mục 7 của `architecture.md`).

@@ -107,3 +107,52 @@ def test_read_dir_rejects_mixed_crs(prefix):
     parquet_io.write_geoparquet(soundings().to_crs(3857), f"{prefix}/b.parquet")
     with pytest.raises(ValueError, match="CRS"):
         parquet_io.read_geoparquet_dir(prefix)
+
+
+def _table() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "time": pd.date_range("2025-01-01", periods=3, freq="h", tz="UTC"),
+            "station_id": "A_KHI",
+            "parameter": ["co", "no2", "o3"],
+            "value": [1.5, 2.5, 3.5],
+            "qc_flag": np.array([0, 1, 2], dtype="int8"),
+        }
+    )
+
+
+def test_write_read_parquet_roundtrip_keeps_dtypes(prefix):
+    path = f"{prefix}/t.parquet"
+    n = parquet_io.write_parquet(_table(), path)
+    assert n > 0
+    back = parquet_io.read_parquet(path)
+    pd.testing.assert_frame_equal(back, _table())
+    assert str(back["qc_flag"].dtype) == "int8"
+    only = parquet_io.read_parquet(path, columns=["time", "value"])
+    assert list(only.columns) == ["time", "value"]
+
+
+def test_write_parquet_overwrites(prefix):
+    path = f"{prefix}/t.parquet"
+    parquet_io.write_parquet(_table(), path)
+    other = _table().assign(value=[9.0, 9.0, 9.0])
+    parquet_io.write_parquet(other, path)
+    assert list(parquet_io.read_parquet(path)["value"]) == [9.0, 9.0, 9.0]
+
+
+def test_read_parquet_missing_raises(prefix):
+    with pytest.raises(FileNotFoundError):
+        parquet_io.read_parquet(f"{prefix}/khong_co.parquet")
+
+
+def test_write_parquet_rejects_bad_suffix(prefix):
+    with pytest.raises(ValueError):
+        parquet_io.write_parquet(_table(), f"{prefix}/t.csv")
+
+
+def test_parquet_metadata_roundtrip(prefix):
+    path = f"{prefix}/meta.parquet"
+    assert parquet_io.read_parquet_metadata(path) is None  # chưa có tệp
+    parquet_io.write_parquet(_table(), path, metadata={"owner": "7"})
+    assert parquet_io.read_parquet_metadata(path)["owner"] == "7"
+    assert list(parquet_io.read_parquet(path)["value"]) == list(_table()["value"])

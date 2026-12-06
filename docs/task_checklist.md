@@ -24,7 +24,7 @@ Hạ tầng Docker Compose (Postgres/PostGIS + SeaweedFS, 5 bucket), package `co
 | Điều khiển ingest | Thread nền trong API (`/ingest/start`, `/ingest/status`) | Airflow DAG | Admin phải gọi **Airflow REST**, không để trình duyệt gọi thẳng |
 | Thống kê kho | Đếm tệp trên đĩa | `raw_files`, `processing_runs` (Postgres) | Viết lại endpoint |
 | Metrics máy chủ | `psutil` của chính container API | Dask dashboard, Airflow health | Số liệu trong container vô nghĩa; thay bằng trạng thái dịch vụ |
-| Trạm | Postgres `co2_ground_stations`, `co2_station_measurements` (bảng rộng) + Alembic riêng | Chưa có (mục G) | Hoãn đến khi chốt G |
+| Trạm | Postgres `co2_ground_stations`, `co2_station_measurements` (bảng rộng) + Alembic riêng | Có bảng `stations` + Parquet số đo (mục G, xong) | Dùng `stations`; số đo qua DuckDB/API, không có bảng rộng |
 | Nội suy (tab Processing) | Job subprocess cục bộ (imputation, CO↔CO2, XCO2), tải CSV lên | Không có tương đương | Ngoài giai đoạn 1 |
 | Publish | Tạo GeoTIFF IDW **tại chỗ** từ điểm rồi upload GeoNode bằng cookie người dùng | M5 → COG → `products` → M7 (tài khoản dịch vụ) | `PublishModal` (1056 dòng) trùng vai M5/M7; để sau |
 | Xác thực | Cookie `sessionid` → GeoNode `/api/v2/userinfo/` | Chưa có | Cần quyết (U-0.4); chạy dev cần chế độ bỏ qua |
@@ -241,23 +241,27 @@ Việc:
 - [ ] **Cấu hình tham số:** quyết định lưu ở đâu (DB hay DAG `params`) và kiểm tra hợp lệ; lưu ý đổi tham số QC/AOI/độ phân giải đổi `params_hash` nên các tệp bị xử lý lại (cần cảnh báo trên FE)
 - [ ] FE trong nền tảng đó: màn hình kích hoạt/theo dõi pipeline, màn hình dữ liệu đã thu nhận/xử lý, màn hình cấu hình tham số
 
-### G. M1 bổ sung: ingest + process dữ liệu trạm (mới, 2026-12-06)
-**Đổi so với phạm vi cũ:** `scope-mvp.md` mục 4 coi trạm là "nhập một lần, chỉ để ablation, hoãn DAG trạm và bảng Postgres". Nay nền tảng kia nội suy từ trạm nên trạm là dữ liệu chính thức của pipeline.
+### G. M1 bổ sung: ingest + process dữ liệu trạm (mới, 2026-12-06; **phần chính xong 2026-12-07**)
+**Đổi so với phạm vi cũ:** `scope-mvp.md` mục 4 coi trạm là "nhập một lần, chỉ để ablation". Nay nền tảng kia nội suy từ trạm nên trạm là dữ liệu chính thức. **Đã chốt (người dùng):** nguồn chỉ 10 CSV trong `stations/` (cố định đến 31/03/2026) → nhập một lần; lưu lai (danh mục ở Postgres, số đo ở Parquet); tách hai bước `ingest`/`process`. Thiết kế: `docs/superpowers/specs/2026-12-06-station-data-design.md`; kế hoạch: `docs/superpowers/plans/2026-12-06-station-data-import.md`.
 
-Cần chốt trước:
-- [ ] **Nguồn dữ liệu trạm:** vẫn chỉ là tập CSV có sẵn (`stations/`, 11 tệp) hay có nguồn cập nhật định kỳ (API/tệp từ nền tảng kia)? Quyết định nhập một lần hay DAG định kỳ (`dag_ingest_station`, Asset `raw_station`, watermark, từng bị hoãn)
-- [ ] **Chỉ tiêu:** tập hiện có là CO, NO, NO2, NOx, O3, SO2, PM, **không đo CO2**. Xác nhận nền tảng kia nội suy chỉ tiêu nào và có dữ liệu CO2 trạm không
-- [ ] **Nơi lưu:** GeoParquet (như đã định, DuckDB đọc) hay bảng Postgres `stations`/`measurements` (thiết kế gốc, từng hoãn). Bảng Postgres dễ phục vụ API hơn; đổi lại thêm migration và mất tính tái tạo từ raw
-- [ ] Khoảng thời gian, số trạm, độ phủ so với OCO-2 (việc cũ, nay thành điều kiện để chốt các mục trên)
+Đã chốt:
+- [x] **Nguồn:** chỉ tập CSV có sẵn → nhập một lần, không DAG
+- [x] **Nơi lưu:** lai (bảng `stations` + Parquet số đo)
+- [x] **Chỉ tiêu:** nhập đủ mọi cột; nội suy của nền tảng chỉ dùng CO, NO2, O3, SO2 (CO2 trạm không có trong repo). Việc nội suy thuộc nền tảng, không thuộc G
+- [x] Khoảng thời gian, số trạm: 10 trạm số đo, 2024-12-31 18:00Z → 2026-03-31 16:00Z, 817 673 dòng (độ phủ so với OCO-2 sẽ biết khi làm ghép)
 
-Việc (sau khi chốt):
-- [ ] Port từ `legacy/`: `connectors/station_local.py`, `normalizers/station.py` vào `src/co2/ingestion/` (chuẩn hóa mã trạm, tên chỉ tiêu, đơn vị, UTC, khử trùng, `qc_flag` 0/1/2); idempotent theo `(station_id, parameter, time)`
-- [ ] Đăng ký RAW trạm vào `raw_files` (`source='station'`, `raw/stations/<batch_id>/...`); CLI/lệnh nhập (và `run_ingest`-tương đương cho DAG nếu định kỳ)
-- [ ] Xử lý trạm (`src/co2/processing/`): kiểm định, tổng hợp theo thời gian, ghi `processed/stations/`; ghi `processing_runs` cho trạm nếu cùng cơ chế
-- [ ] Nếu định kỳ: `dag_ingest_station`, `dag_process_station`, Asset `raw_station`
-- [ ] Endpoint M6 cho trạm: `/stations`, `/stations/{id}/measurements` (trước đây hoãn)
+Việc đã làm (`src/co2/stations/`, CLI `python -m co2.stations`):
+- [x] Chuẩn hóa (`normalize`, `params`): UTC (giờ địa phương UTC+7), đơn vị CO tự nhận theo ngày, `qc_flag` 0/1/2, khử trùng, báo cột lạ; cấu hình và băm bằng `StationParams`
+- [x] `ingest`: RAW bất biến + `raw_files` (`source='station'`), idempotent, đổi nội dung cùng tên là lỗi
+- [x] `process`: Parquet theo trạm + bảng `stations` (migration `d2f5bd2df266`) + `processing_runs` (`stage='station'`); chạy lại bỏ qua, `--force` xử lý lại
+- [x] Chạy thật: 11 tệp, 121 trạm trong danh mục (10 có số đo), lần hai 11 SKIPPED
+
+Còn lại / hoãn:
+- [ ] **Nhà cung cấp xác nhận đơn vị và múi giờ** (hiện suy từ dữ liệu); nếu khác thì đổi `StationParams` rồi `process --force`
+- [ ] Endpoint `/stations`, `/stations/{id}/measurements` (chờ khung API, thuộc U4.1)
 - [ ] Ghép sounding ↔ trạm (`collocation`, M4.7, port từ `legacy/`) nếu còn cần cho ablation
-- [ ] Xem lại ràng buộc "champion không phụ thuộc đặc trưng trạm": chỉ còn đúng nếu trạm không có dữ liệu cho ngày mới khi suy luận; nếu có ingest định kỳ thì ràng buộc này có thể nới
+- [ ] DAG trạm (`dag_ingest_station`, `dag_process_station`, Asset `raw_station`): chỉ làm nếu về sau có nguồn cập nhật định kỳ
+- [ ] Nới ràng buộc "champion không phụ thuộc đặc trưng trạm": chỉ khi có dữ liệu trạm cho ngày mới
 
 ## Sau MVP
 

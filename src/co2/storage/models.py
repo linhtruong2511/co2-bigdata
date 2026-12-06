@@ -24,9 +24,11 @@ from geoalchemy2 import Geometry
 from sqlalchemy import (
     REAL,
     BigInteger,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
+    Double,
     ForeignKey,
     Index,
     Integer,
@@ -43,6 +45,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 RAW_FILE_STATUSES = ("REGISTERED", "REJECTED")
 PROCESSING_STATUSES = ("OK", "ERROR")
 PUBLISH_STATUSES = ("NOT_SELECTED", "PENDING", "PUBLISHED", "FAILED")
+STATION_COORD_STATUSES = ("ok", "missing", "out_of_bounds")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -154,5 +157,35 @@ class ProcessingRun(Base):
     n_cells: Mapped[int | None] = mapped_column(Integer)
     elapsed_s: Mapped[float | None] = mapped_column(REAL)
     processed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Station(Base):
+    """Danh mục trạm mặt đất (mục G). Một dòng = một trạm; khóa là `stationCode` của nguồn.
+
+    Số đo **không** nằm ở đây mà ở Parquet (`processed/stations/measurements/...`). Bảng ở Postgres
+    để giao diện sửa/tạo trạm được. `latitude/longitude/geom` chỉ có khi `coord_status = 'ok'`
+    (tọa độ trong AOI); `has_measurements` do bước `process` đặt.
+    """
+
+    __tablename__ = "stations"
+    __table_args__ = (
+        CheckConstraint(_in("coord_status", STATION_COORD_STATUSES), name="ck_stations_coord_status"),
+    )
+
+    station_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    province: Mapped[str | None] = mapped_column(Text)
+    station_type: Mapped[str | None] = mapped_column(Text)
+    address: Mapped[str | None] = mapped_column(Text)
+    latitude: Mapped[float | None] = mapped_column(Double)
+    longitude: Mapped[float | None] = mapped_column(Double)
+    geom: Mapped[Any | None] = mapped_column(Geometry("POINT", srid=4326))
+    coord_status: Mapped[str] = mapped_column(Text)
+    active: Mapped[bool] = mapped_column(Boolean)
+    status_raw: Mapped[str | None] = mapped_column(Text)
+    has_measurements: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
