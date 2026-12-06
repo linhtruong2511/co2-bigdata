@@ -55,3 +55,22 @@ def test_lite_vars_are_the_six_required():
         "longitude",
         "time",
     }
+
+
+def test_oco2_day_from_name():
+    from datetime import date
+
+    from co2.domain import oco2_day_from_name
+
+    assert oco2_day_from_name("oco2_LtCO2_260101_B11300Ar_260529211516s.nc4") == date(2026, 1, 1)
+    for bad in (
+        "foo.nc4",
+        "oco2_LtCO2_261301_x.nc4",
+        "oco3_LtCO2_260101_x.nc4",
+        "oco2_LtCO2_260230_x.nc4",
+    ):
+        try:
+            oco2_day_from_name(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"{bad} phải bị từ chối")

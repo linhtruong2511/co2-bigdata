@@ -20,9 +20,9 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from co2 import domain
+from co2.domain import oco2_day_from_name
 from co2.ingestion.base import RemoteFile, SourceConnector
 from co2.ingestion.errors import AuthenticationError, DownloadError, TransientDownloadError
-from co2.ingestion.registrar import oco2_day_from_name
 from co2.ingestion.validator import Validation, validate_lite
 
 log = logging.getLogger(__name__)

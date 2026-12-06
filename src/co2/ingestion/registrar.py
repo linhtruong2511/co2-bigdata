@@ -19,19 +19,15 @@ Kết quả theo từng trường hợp (khóa = `source, product, version, file
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 
 from co2 import domain
+from co2.domain import oco2_day_from_name
 from co2.ingestion.validator import LiteInfo, validate_lite
 from co2.storage import paths
 from co2.storage.catalog import get_raw_file, register_raw_file, replace_rejected_raw_file
 from co2.storage.raw_io import upload_file
-
-# oco2_LtCO2_260101_B11300Ar_260529211516s.nc4 → ngày 2026-01-01
-_OCO2_NAME = re.compile(r"^oco2_LtCO2_(\d{2})(\d{2})(\d{2})_")
 
 
 @dataclass(frozen=True)
@@ -52,18 +48,6 @@ class IngestResult:
     checksum: str | None
     reject_reason: str | None = None
     info: LiteInfo | None = None
-
-
-def oco2_day_from_name(file_name: str) -> date:
-    """Ngày UTC ghi trong tên tệp OCO-2 Lite. Tên không đúng mẫu → ``ValueError``."""
-    m = _OCO2_NAME.match(file_name)
-    if not m:
-        raise ValueError(f"không phải tên tệp OCO-2 Lite (oco2_LtCO2_YYMMDD_...): {file_name!r}")
-    yy, mm, dd = (int(g) for g in m.groups())
-    try:
-        return date(2000 + yy, mm, dd)
-    except ValueError:
-        raise ValueError(f"ngày không hợp lệ trong tên tệp: {file_name!r}") from None
 
 
 def ingest_local_file(

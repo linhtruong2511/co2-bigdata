@@ -9,6 +9,7 @@ Hàm thuần, không I/O. Chỉ chứa phần của OCO-2; ERA5, trạm, GOSAT-2
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 # AOI Việt Nam + vùng đệm: (west, south, east, north), độ, EPSG:4326.
@@ -37,6 +38,24 @@ LITE_VARS: dict[str, str] = {
     "longitude": "longitude",
     "time": "time",
 }
+
+# oco2_LtCO2_260101_B11300Ar_260529211516s.nc4 → ngày 2026-01-01 (ngày UTC của dữ liệu)
+_OCO2_NAME = re.compile(r"^oco2_LtCO2_(\d{2})(\d{2})(\d{2})_")
+
+
+def oco2_day_from_name(file_name: str) -> date:
+    """Ngày UTC ghi trong tên tệp OCO-2 Lite. Tên không đúng mẫu → ``ValueError``.
+
+    Là nguồn duy nhất của "ngày của tệp" cho cả M1 (đường dẫn RAW) và M4 (chọn tệp theo ngày).
+    """
+    m = _OCO2_NAME.match(file_name)
+    if not m:
+        raise ValueError(f"không phải tên tệp OCO-2 Lite (oco2_LtCO2_YYMMDD_...): {file_name!r}")
+    yy, mm, dd = (int(g) for g in m.groups())
+    try:
+        return date(2000 + yy, mm, dd)
+    except ValueError:
+        raise ValueError(f"ngày không hợp lệ trong tên tệp: {file_name!r}") from None
 
 
 def grid_shape(

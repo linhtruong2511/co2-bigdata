@@ -104,3 +104,31 @@ def make_lite_file():
         return path
 
     return make
+
+
+@pytest.fixture
+def raw_version():
+    """Phiên bản ngẫu nhiên cho tệp RAW của test: object nằm dưới ``raw/oco2/<version>/`` riêng
+    và bị xóa sau test (không đụng dữ liệu thật trong bucket raw)."""
+    from co2.storage import get_filesystem
+
+    v = f"vtest{uuid.uuid4().hex[:8]}"
+    yield v
+    fs = get_filesystem()
+    fs.invalidate_cache()
+    if fs.exists(f"raw/oco2/{v}"):
+        fs.rm(f"raw/oco2/{v}", recursive=True)
+
+
+@pytest.fixture
+def layout():
+    """``Layout`` ghi vào tiền tố ``processed/_test_<id>/`` (xóa sau test)."""
+    from co2.processing.writer import Layout
+    from co2.storage import get_filesystem
+
+    prefix = f"processed/_test_{uuid.uuid4().hex[:10]}"
+    yield Layout(prefix=prefix)
+    fs = get_filesystem()
+    fs.invalidate_cache()
+    if fs.exists(prefix):
+        fs.rm(prefix, recursive=True)
