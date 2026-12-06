@@ -10,6 +10,8 @@ Hạ tầng Docker Compose (Postgres/PostGIS + SeaweedFS, 5 bucket), package `co
 
 Thứ tự đã chốt: **A → B → C** (D chạy nền song song, E nên xử lý trước hoặc cùng A).
 
+> **Đang xem xét lại (2026-12-06):** phải tích hợp M1 + M3 + M4 vào một nền tảng quản lý có sẵn, và dữ liệu trạm trở thành việc chính. Xem **F** và **G** bên dưới. Thứ tự A → B → C giữ nguyên cho đến khi chốt các câu hỏi ở F.
+
 ### A. Airflow: bọc M1 và M4 thành DAG
 Mục tiêu: pipeline tự chạy và nhìn thấy được (đồ thị DAG, lịch sử run, Asset, retry, Dask dashboard).
 
@@ -27,6 +29,7 @@ Việc:
 - [ ] Khi không có tệp mới (NASA trễ ~2 tháng): run phải kết thúc thành công, không báo lỗi
 
 ### B. M5 baseline: nội suy → độ bất định → COG → `products`
+Nền tảng có sẵn **chưa** nội suy từ XCO2 vệ tinh (chỉ nội suy từ dữ liệu trạm), nên phần này vẫn cần. Còn phải chốt (mục F) việc nội suy XCO2 nằm ở phía nào và đầu ra có cần là COG hay chỉ là dữ liệu qua API.
 - [ ] Chốt tên mô hình trong COG (`m<model>`: có kèm phiên bản không) và `model_name/model_version` ở `products`
 - [ ] `src/co2/ml/`: IDW làm baseline trước (Kriging sau); đầu vào lưới tháng (rồi lưới ngày); đầu ra bản đồ liên tục + bản đồ độ bất định
 - [ ] Ghi COG (`storage.cog_io.write_cog`) + `catalog.upsert_product` (`xco2_monthly`, `unc_monthly`); CLI `python -m co2.ml ...`
@@ -34,7 +37,7 @@ Việc:
 - [ ] `dags/dag_extract_co2.py` (Asset `processed_grid` → `product_xco2`)
 
 ### C. M7 publish sang GeoNode
-Người dùng đã có project chạy trên nền GeoNode.
+Người dùng đã có project chạy trên nền GeoNode. **Cần xác nhận (mục F)** project/nền tảng quản lý có sẵn có chính là hệ thống này không; nếu bản đồ do nền tảng đó tạo và hiển thị thì C có thể giảm hoặc bỏ.
 - [ ] Xác nhận phiên bản GeoNode, địa chỉ, tài khoản dịch vụ quyền tối thiểu; thử tay upload một COG (UI và `POST /api/v2/uploads/upload`) để kiểm tra đường dẫn API trong `architecture.md` mục M7
 - [ ] `src/co2/publisher/`: chính sách chọn (bản đồ tháng + ngày gần nhất) → upload → chờ import → metadata → quyền → ghi `geonode_id`, `publish_status`; GeoNode lỗi thì giữ `PENDING`, upload lỗi thì `FAILED` và xóa tài nguyên dở dang
 - [ ] `dags/dag_publish_geonode.py` (Asset `product_xco2`)
@@ -50,17 +53,52 @@ Người dùng đã có project chạy trên nền GeoNode.
 - [ ] Gộp hai tệp `.env` (gốc và `deploy/`) thành một nguồn, hoặc ghi rõ biến nào ở đâu (Airflow sẽ thêm nhiều biến)
 - [ ] Hàm mở rộng trục thời gian Zarr (hiện cố định đến 2030-12-31; chưa cấp bách)
 
+### F. Tích hợp vào nền tảng quản lý có sẵn (mới, 2026-12-06)
+Bối cảnh (người dùng cung cấp): nền tảng đang lưu tệp raw, nội suy dựa trên dữ liệu trạm, **chưa** có nội suy từ XCO2 vệ tinh. Cần tích hợp **M1 + M3 + M4** vào đó. Nền tảng đó **lấy dữ liệu qua API do ta cung cấp**. Giao diện (FE) viết trong nền tảng đó để: (1) kích hoạt và theo dõi pipeline, (2) xem dữ liệu đã thu nhận/xử lý, (3) cấu hình tham số.
+
+Cần tìm hiểu/chốt (chưa biết, không tự quyết):
+- [ ] Công nghệ của nền tảng đó (backend, frontend, cách triển khai, cùng mạng Docker với stack này không) và cách xác thực khi gọi API của ta
+- [ ] **Hợp đồng dữ liệu:** nền tảng cần gì từ API (lưới ngày/tháng, sounding theo bbox/thời gian, danh mục `raw_files`, trạng thái xử lý, dữ liệu trạm)? định dạng, đơn vị, độ phân giải thời gian
+- [ ] **Ai làm nội suy XCO2 → CO2:** ta (M5, mục B) hay nền tảng đó (ta chỉ cấp lưới)? Đầu ra bản đồ nằm ở đâu (COG trong `products`, GeoNode, hay do nền tảng tự dựng)
+- [ ] **Trùng lưu trữ:** nền tảng đang lưu raw ở đâu (S3 nào, cấu trúc nào) so với M3 của ta; dùng chung hay tách, tránh hai nguồn sự thật
+- [ ] Quan hệ với Airflow: đề xuất FE → API của ta (M6) → Airflow REST (`/api/v2`), không để trình duyệt gọi thẳng Airflow; DAG khai báo `params` (`start`, `end`, `force`)
+
+Việc:
+- [ ] Thiết kế **hợp đồng API** (OpenAPI) trước khi code: dữ liệu, danh mục/trạng thái, admin (kích hoạt/xem run), tham số. M6 từ "tối thiểu, sau MVP" nâng lên **thuộc đường găng** vì nền tảng kia gọi vào đây
+- [ ] M6: endpoint đọc dữ liệu/danh mục/trạng thái (SQLAlchemy async + asyncpg), giới hạn bbox/thời gian/số bản ghi + phân trang, không trả raster lớn qua JSON
+- [ ] M6 admin: kích hoạt DAG và xem run qua Airflow REST (tài khoản dịch vụ, JWT), API key cho `/admin`
+- [ ] **Cấu hình tham số:** quyết định lưu ở đâu (DB hay DAG `params`) và kiểm tra hợp lệ; lưu ý đổi tham số QC/AOI/độ phân giải đổi `params_hash` nên các tệp bị xử lý lại (cần cảnh báo trên FE)
+- [ ] FE trong nền tảng đó: màn hình kích hoạt/theo dõi pipeline, màn hình dữ liệu đã thu nhận/xử lý, màn hình cấu hình tham số
+
+### G. M1 bổ sung: ingest + process dữ liệu trạm (mới, 2026-12-06)
+**Đổi so với phạm vi cũ:** `scope-mvp.md` mục 4 coi trạm là "nhập một lần, chỉ để ablation, hoãn DAG trạm và bảng Postgres". Nay nền tảng kia nội suy từ trạm nên trạm là dữ liệu chính thức của pipeline.
+
+Cần chốt trước:
+- [ ] **Nguồn dữ liệu trạm:** vẫn chỉ là tập CSV có sẵn (`stations/`, 11 tệp) hay có nguồn cập nhật định kỳ (API/tệp từ nền tảng kia)? Quyết định nhập một lần hay DAG định kỳ (`dag_ingest_station`, Asset `raw_station`, watermark, từng bị hoãn)
+- [ ] **Chỉ tiêu:** tập hiện có là CO, NO, NO2, NOx, O3, SO2, PM, **không đo CO2**. Xác nhận nền tảng kia nội suy chỉ tiêu nào và có dữ liệu CO2 trạm không
+- [ ] **Nơi lưu:** GeoParquet (như đã định, DuckDB đọc) hay bảng Postgres `stations`/`measurements` (thiết kế gốc, từng hoãn). Bảng Postgres dễ phục vụ API hơn; đổi lại thêm migration và mất tính tái tạo từ raw
+- [ ] Khoảng thời gian, số trạm, độ phủ so với OCO-2 (việc cũ, nay thành điều kiện để chốt các mục trên)
+
+Việc (sau khi chốt):
+- [ ] Port từ `legacy/`: `connectors/station_local.py`, `normalizers/station.py` vào `src/co2/ingestion/` (chuẩn hóa mã trạm, tên chỉ tiêu, đơn vị, UTC, khử trùng, `qc_flag` 0/1/2); idempotent theo `(station_id, parameter, time)`
+- [ ] Đăng ký RAW trạm vào `raw_files` (`source='station'`, `raw/stations/<batch_id>/...`); CLI/lệnh nhập (và `run_ingest`-tương đương cho DAG nếu định kỳ)
+- [ ] Xử lý trạm (`src/co2/processing/`): kiểm định, tổng hợp theo thời gian, ghi `processed/stations/`; ghi `processing_runs` cho trạm nếu cùng cơ chế
+- [ ] Nếu định kỳ: `dag_ingest_station`, `dag_process_station`, Asset `raw_station`
+- [ ] Endpoint M6 cho trạm: `/stations`, `/stations/{id}/measurements` (trước đây hoãn)
+- [ ] Ghép sounding ↔ trạm (`collocation`, M4.7, port từ `legacy/`) nếu còn cần cho ablation
+- [ ] Xem lại ràng buộc "champion không phụ thuộc đặc trưng trạm": chỉ còn đúng nếu trạm không có dữ liệu cho ngày mới khi suy luận; nếu có ingest định kỳ thì ràng buộc này có thể nới
+
 ## Sau MVP
 
 ### AI + MLOps (T11–T15)
 - [ ] ERA5: connector + đưa về lưới 0,1° (regrid; tham chiếu `legacy/m1-thu-nhận/connectors/cds_era5.py`, `legacy/m4-xu-ly-song-song/aux_regrid.py`); quyết định gộp vào `dag_ingest_oco2` hay script riêng
 - [ ] XGBoost/RF + độ bất định (quantile/ensemble), chia theo khối không gian–thời gian; champion phải thắng baseline nội suy theo RMSE trên tập kiểm tra cố định
 - [ ] MLflow (CSDL `mlflow`, artifact bucket `models`), `dag_train_model`
-- [ ] (Tùy chọn) dữ liệu trạm: kiểm tra khoảng thời gian, số trạm, độ phủ so với OCO-2 → nhập một lần + `collocation` + ablation, hoặc bỏ và ghi vào hướng phát triển
+- [ ] Thí nghiệm ablation đặc trưng trạm (phụ thuộc mục G)
 
 ### Hoàn thiện
 - [ ] **Cảnh báo lỗi DAG qua email** (hoãn từ bước A): `on_failure_callback`/SMTP cho các DAG; chọn máy chủ SMTP (hoặc Telegram thay thế), đặt thông tin xác thực qua env. Cần thiết để đạt chỉ tiêu vận hành, không chặn MVP
-- [ ] M6 API tối thiểu (`/products`, `/point`, `/timeseries`, tile qua TiTiler, `/admin/*` với API key); p95 ≤ 500 ms (danh mục), ≤ 2 s (chuỗi thời gian 1 năm tại một điểm)
+- [ ] M6 phần còn lại sau mục F (`/point`, `/timeseries`, tile qua TiTiler); p95 ≤ 500 ms (danh mục), ≤ 2 s (chuỗi thời gian 1 năm tại một điểm)
 - [ ] (Tùy chọn) trang HTML MapLibre + TiTiler có slider ngày
 - [ ] Xử lý RAW trực tiếp trên S3 (không tải tạm) nếu muốn bớt I/O
 - [ ] Đo lại benchmark scaling ở chế độ stress sau khi đổi cách ghi Parquet; cân nhắc chuyển việc ghi sounding sang worker

@@ -48,6 +48,8 @@ Mọi mục cắt dưới đây đã được kiểm tra là không làm mất k
 
 ## 4. Dữ liệu trạm: phương án B (nhập một lần, không có kết nối)
 
+> **Đang xem xét lại (2026-12-06):** nền tảng quản lý có sẵn nội suy từ dữ liệu trạm và sẽ lấy dữ liệu qua API của ta, nên trạm có thể không còn là "chỉ để thí nghiệm". Nội dung dưới đây chưa sửa cho đến khi chốt mục G của [task_checklist.md](task_checklist.md) (nguồn, chỉ tiêu, nơi lưu).
+
 **Bối cảnh:** hiện chỉ có dữ liệu trạm thu thập sẵn, chưa có nguồn kết nối.
 
 **Quyết định:**

@@ -57,6 +57,8 @@ Kết quả cuối cần đạt: bản đồ XCO2 + độ bất định tự đ�
 - Thêm nguồn mới = thêm một connector, không sửa module sau.
 
 ### Dữ liệu trạm (phương án B – nhập một lần)
+> **Đang xem xét lại (2026-12-06):** dự án phải tích hợp vào một nền tảng quản lý có sẵn nội suy từ dữ liệu trạm, nên trạm có thể trở thành dữ liệu chính thức (ingest + process, có thể định kỳ, có thể cần bảng Postgres và endpoint `/stations`). Mục này giữ nguyên cho đến khi chốt mục G của [task_checklist.md](task_checklist.md); xem [session.md](session.md).
+
 Chỉ có tập trạm thu thập sẵn, **không có nguồn kết nối**.
 - Không có DAG hằng giờ, Asset `raw_station`, watermark hay bảng Postgres `stations`/`measurements`.
 - Lệnh nhập một lần (script/CLI): tệp gốc → `raw/stations/<batch_id>/...` (đăng ký `raw_files`, `source='station'`) → chuẩn hóa (mã trạm, đơn vị, UTC, khử trùng, `qc_flag` 0/1/2) → GeoParquet `processed/stations/`. Idempotent theo `(station_id, parameter, time)`.
