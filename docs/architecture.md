@@ -50,21 +50,20 @@ Kết quả cuối cần đạt: bản đồ XCO2 + độ bất định tự đ�
 | X | Xuyên suốt | Giám sát, bảo mật, sao lưu, CI/CD | Docker, `pg_dump` (Prometheus/Grafana **[HOÃN]**) | Rút gọn |
 
 ### M1 – Thu nhận
-- Thành phần: M1.1 Source Connector (plugin cùng giao diện `search()/download()/validate()`), M1.2 Downloader (retry, kiểm kích thước, resume ở mức tệp), M1.3 Validator (biến bắt buộc: `xco2, xco2_uncertainty, xco2_quality_flag, latitude, longitude, time`; checksum SHA-256 tính khi thu nhận, nguồn NASA không cung cấp checksum nên so kích thước), M1.4 Station Normalizer (chuẩn hóa mã/đơn vị, UTC, khử trùng – dùng cho lệnh nhập trạm một lần; **chưa port**, còn ở `legacy/`), M1.5 Raw Writer & Registrar (tải lên S3 rồi mới đăng ký).
+- Thành phần: M1.1 Source Connector (plugin cùng giao diện `search()/download()/validate()`), M1.2 Downloader (retry, kiểm kích thước, resume ở mức tệp), M1.3 Validator (biến bắt buộc: `xco2, xco2_uncertainty, xco2_quality_flag, latitude, longitude, time`; checksum SHA-256 tính khi thu nhận, nguồn NASA không cung cấp checksum nên so kích thước), M1.4 Station Normalizer (chuẩn hóa mã/đơn vị, UTC, khử trùng – dùng cho lệnh nhập trạm một lần; **xong**, `co2.stations`), M1.5 Raw Writer & Registrar (tải lên S3 rồi mới đăng ký).
 - Thu nhận **tăng dần**: mặc định tìm từ `max(time_end) − 7 ngày` của `raw_files`, bỏ tệp đã có trước khi tải; cùng đường đó dùng cho backfill (`--start/--end`). Điểm vào cho DAG: `run_ingest()`. Chỉ connector OCO-2; connector GOSAT/GOSAT-2 **[HOÃN]** nhưng giao diện plugin vẫn giữ để thêm sau.
 - Phiên bản sản phẩm (OCO-2 Lite **v11.3r**, luôn chuẩn hóa dạng `v…` qua `paths.normalize_version`) là một phần của khóa và đường dẫn.
 - Lỗi: mạng/5xx → retry 3 lần giãn cách tăng dần (1s/4s/16s); tệp hỏng → `REJECTED` + lý do (không tải lên RAW), không chặn tệp khác; sai xác thực → dừng cả lượt, không retry.
 - Thêm nguồn mới = thêm một connector, không sửa module sau.
 
-### Dữ liệu trạm (phương án B – nhập một lần)
-> **Đang xem xét lại (2026-12-06):** dự án phải tích hợp vào một nền tảng quản lý có sẵn nội suy từ dữ liệu trạm, nên trạm có thể trở thành dữ liệu chính thức (ingest + process, có thể định kỳ, có thể cần bảng Postgres và endpoint `/stations`). Mục này giữ nguyên cho đến khi chốt mục G của [task_checklist.md](task_checklist.md); xem [session.md](session.md).
-
-Chỉ có tập trạm thu thập sẵn, **không có nguồn kết nối**.
-- Không có DAG hằng giờ, Asset `raw_station`, watermark hay bảng Postgres `stations`/`measurements`.
-- Lệnh nhập một lần (script/CLI): tệp gốc → `raw/stations/<batch_id>/...` (đăng ký `raw_files`, `source='station'`) → chuẩn hóa (mã trạm, đơn vị, UTC, khử trùng, `qc_flag` 0/1/2) → GeoParquet `processed/stations/`. Idempotent theo `(station_id, parameter, time)`.
-- DuckDB đọc trực tiếp GeoParquet; M4.7 dùng để ghép sounding ↔ trạm.
-- **Champion không được phụ thuộc đặc trưng trạm** (không có dữ liệu cho ngày mới khi suy luận). Chỉ dùng cho thí nghiệm ablation trên giai đoạn có dữ liệu. Không dùng làm nhãn kiểm định XCO2.
-- Tệp gốc là CSV, nằm ở `stations/`; chưa biết khoảng thời gian và số trạm; có thể bỏ hẳn nếu số cặp ghép quá ít. Chi tiết: `scope-mvp.md` mục 4.
+### Dữ liệu trạm (nhập một lần, lưu lai, hai bước)
+Nguồn: **đúng 10 tệp CSV số đo + 1 tệp danh mục** trong `stations/` (tập cố định, đến 31/03/2026, **không có nguồn kết nối**) → nhập một lần, không DAG/Asset/watermark. Hai bước độc lập, chạy bằng CLI `python -m co2.stations`:
+- **`ingest --src stations`:** CSV → `raw/stations/<batch>/<tên đã làm sạch>` (bất biến) + đăng ký `raw_files` (`source='station'`, `product='measurements'|'catalog'`, phân loại theo tiêu đề cột). Đổi nội dung cùng tên tệp là lỗi, không ghi đè.
+- **`process`:** RAW → Parquet số đo `processed/stations/measurements/station_id=<mã>/part-0.parquet` (dạng dọc `time, station_id, parameter, value_raw, value, unit, qc_flag`; ghi đè nguyên tệp nên idempotent) + bảng Postgres `stations` (danh mục) + `processing_runs` (`stage='station'`, `params_hash` của `StationParams`). Đổi quy tắc/tham số → băm đổi → chạy lại từ RAW; `--force` khi đổi code. Lỗi một tệp không chặn tệp khác.
+- **Quy tắc chuẩn hóa** (`co2.stations.params.StationParams`): giờ địa phương `Asia/Ho_Chi_Minh` → UTC; **đơn vị CO tự nhận theo từng ngày địa phương** (trung vị trong (0, 20) coi là mg/m³, nhân 1000 thành µg/m³, vì CO trộn đơn vị trong cùng tệp); `qc_flag` 0/1/2 theo khoảng hợp lệ/tuyệt đối (+ luật lỗi áp suất cho nhóm khí tượng); khử trùng `(time, parameter)` giữ dòng cuối; cột lạ (ví dụ "Wind Spd (sai)") bị bỏ và được báo. `has_measurements` của `stations` được đặt theo thư mục Parquet đang có.
+- **Chưa được nhà cung cấp xác nhận:** đơn vị và múi giờ (suy từ dữ liệu: bức xạ cho thấy `getTime` là UTC+7). Nếu sai: đổi `StationParams` rồi `process` lại.
+- **Số liệu thực (2026-12-07):** 817 673 dòng số đo, 10 trạm, 2024-12-31 18:00Z → 2026-03-31 16:00Z; `stations` 121 dòng (120 có tọa độ hợp lệ, 1 `coord_status='missing'`), 10 dòng `has_measurements`. CO của `QN_TNMT_KHICLN` sau chuẩn hóa: trung vị 3 482 (01/2025), 1 061 (06/2025) µg/m³ – cùng bậc độ lớn.
+- **Việc hoãn:** DAG trạm, ghép sounding ↔ trạm (M4.7), endpoint `/stations`. **Champion không được phụ thuộc đặc trưng trạm** chừng nào dữ liệu còn dừng ở 31/03/2026. Không dùng làm nhãn kiểm định XCO2. Chi tiết: `scope-mvp.md` mục 4.
 
 ### M2 – Điều phối (Airflow)
 DAG nối nhau bằng **Asset** (`raw_xco2`, `processed_grid`, `product_xco2`; `raw_aux` nếu tách ERA5):
@@ -109,7 +108,8 @@ DAG nối nhau bằng **Asset** (`raw_xco2`, `processed_grid`, `product_xco2`; `
 | `processing_runs` | **Thêm ngoài thiết kế gốc.** Lịch sử xử lý, chỉ thêm dòng: `id, raw_file_id (FK), stage (grid…), params_hash, status(OK/ERROR), error, n_total/n_aoi/n_qc/n_cells, elapsed_s, processed_at`. Dùng để quyết định tệp nào cần xử lý lại (chưa có dòng `OK` cùng `params_hash`). Trạng thái xử lý **không** nằm ở `raw_files.status`. Băm chỉ phủ tham số, không phủ thay đổi code (dùng `--force`) | Xong |
 | `xco2_soundings` | Thiết kế gốc: `time, geom, xco2, xco2_uncertainty, quality_flag, source, version`. Sounding đã lọc chỉ lưu ở GeoParquet `processed/soundings/`; truy vấn bằng DuckDB/geopandas | **[HOÃN]** – bỏ khỏi MVP |
 | `products` | `product_type(xco2_daily/monthly/unc_daily…), time, resolution_deg, model_name/version, object_key, bbox, stats(jsonb), geonode_id, publish_status(NOT_SELECTED/PENDING/PUBLISHED/FAILED), created_at`. Khóa duy nhất `(product_type, time, model_name, model_version)`; `model_name/version` NOT NULL | Bảng xong; chưa có dữ liệu |
-| `stations`, `measurements` | Thiết kế gốc: `station_id`, `parameter`, `value`, `unit`, `qc_flag`… | **[HOÃN]** – dữ liệu trạm nằm ở GeoParquet |
+| `stations` | **Danh mục trạm** (mô hình lai, FE sửa được sau này): PK `station_code`, `name, province, station_type, address, latitude, longitude, geom(Point 4326), coord_status(ok/missing/out_of_bounds), active, status_raw, has_measurements, updated_at`. Nạp bằng `co2.stations process` (upsert, giữ `has_measurements`) | Xong |
+| `measurements` | Thiết kế gốc: `station_id`, `parameter`, `value`, `unit`, `qc_flag`… | **[HOÃN]** – số đo trạm nằm ở Parquet (không cần bảng) |
 
 TimescaleDB (hypertable, nén, continuous aggregate) **[HOÃN]**: dữ liệu nhỏ, Postgres thường là đủ.
 
@@ -180,8 +180,7 @@ processed/grid/xco2_daily_0p1deg.zarr
 processed/grid/xco2_monthly_0p1deg.zarr
 processed/grid/aux_daily_0p1deg.zarr
 processed/soundings/source=oco2/year=YYYY/month=MM/part-YYYYMMDD.parquet
-processed/stations/stations.parquet
-processed/stations/measurements/part-0.parquet
+processed/stations/measurements/station_id=<mã>/part-0.parquet
 processed/training/collocated_v1/part-0.parquet
 products/xco2/daily/YYYY/MM/xco2_YYYYMMDD_m<model>.tif
 products/xco2/daily/YYYY/MM/xco2unc_YYYYMMDD_m<model>.tif
@@ -202,9 +201,10 @@ models/<mlflow experiment>/<run id>/artifacts/...
 - `src/co2/orchestration.py` – lớp keo cho DAG (`ingest_step`, `process_step`, `monthly_step`, `FatalError`, `IngestIncomplete`): import cả `ingestion` lẫn `processing` (hai module đó không import nó), không phụ thuộc Airflow.
 - `src/co2/processing/` – M4: hàm thuần `qc`/`subset`/`gridding`/`params`, `discover`, `reader`, `writer`, `pipeline.run()` (Dask, driver là nơi duy nhất ghi), `monthly.run_monthly()`, `cluster`; CLI `python -m co2.processing[.monthly]`.
 - `tests/`, `migrations/` (Alembic), `scripts/` (di chuyển dữ liệu cũ, benchmark), `deploy/` (Docker Compose: Postgres/PostGIS + SeaweedFS), `dags/` (`dag_ingest_oco2.py`, `dag_process_xco2.py`, `co2_assets.py` chứa Asset dùng chung), `stations/` (CSV trạm gốc, xem mục "Dữ liệu trạm"), `docs/`.
-- `legacy/` – prototype cũ `m1-thu-nhận/`, `m4-xu-ly-song-song/` (kèm `data/` ~7 GB bị `.gitignore`), **chỉ để tham chiếu**; còn chứa phần chưa port: ERA5, nhập/chuẩn hóa trạm, `aux_regrid`, `collocation`. Dữ liệu trong đó là chuẩn so sánh của golden test. Xem [../legacy/README.md](../legacy/README.md).
+- `legacy/` – prototype cũ `m1-thu-nhận/`, `m4-xu-ly-song-song/` (kèm `data/` ~7 GB bị `.gitignore`), **chỉ để tham chiếu**; còn chứa phần chưa port: ERA5, `aux_regrid`, `collocation` (phần trạm đã port sang `co2.stations`). Dữ liệu trong đó là chuẩn so sánh của golden test. Xem [../legacy/README.md](../legacy/README.md).
+- `src/co2/stations/` – dữ liệu trạm (xem mục "Dữ liệu trạm"): `params` (`StationParams`, băm), `normalize` (hàm thuần), `catalog_file`, `ingest`, `process`; CLI `python -m co2.stations <ingest|process>`. Dùng `co2.storage` (`station_catalog`, `parquet_io`); **không import** `ingestion/processing/orchestration/api` (có test).
 - `src/co2/api/` – M6 (**mới bắt đầu**, 2026-12-06): `app.create_app()` (route dưới `/api/v1`), `config.ApiSettings` (biến `API_*`), `db` (Postgres bất đồng bộ qua asyncpg; pipeline vẫn psycopg), `health` (`GET /api/v1/health`); chạy `python -m co2.api`; cần extra `api`. Quy ước: `co2.api` được import `co2.storage`/`co2.domain`, **không module nào khác import `co2.api`** (có test). Chưa có endpoint dữ liệu, đăng nhập, Airflow REST; chưa có `web/`.
-- **Chưa có:** M5, M7; ERA5/trạm/ghép trong package `co2`; `ml/`, `publisher/`; endpoint dữ liệu của M6.
+- **Chưa có:** M5, M7; ERA5/ghép sounding↔trạm trong package `co2`; `ml/`, `publisher/`; endpoint dữ liệu của M6.
 
 Hướng dẫn cài đặt và chạy: [../README.md](../README.md). Kế hoạch: [task_checklist.md](task_checklist.md).
 
