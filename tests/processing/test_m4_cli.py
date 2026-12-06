@@ -1,0 +1,92 @@
+"""CLI `python -m co2.processing`: tham số, mã thoát, và dọn cluster (run/Dask được thay bằng giả)."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from datetime import date
+
+import pytest
+
+from co2.processing import __main__ as cli
+from co2.processing import cluster, pipeline
+from co2.processing.pipeline import RunSummary
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    calls = {"run": [], "closed": [], "made": []}
+    summary = RunSummary(date(2026, 1, 1), date(2026, 1, 3), "abc")
+
+    def run(start, end, params, **kw):
+        calls["run"].append((start, end, params, kw))
+        return summary
+
+    monkeypatch.setattr(pipeline, "run", run)
+    monkeypatch.setattr(
+        cluster, "make_client", lambda n, **kw: calls["made"].append((n, kw)) or "C"
+    )
+    monkeypatch.setattr(cluster, "close_client", lambda c: calls["closed"].append(c))
+    monkeypatch.setattr(cli, "_load_env", lambda files: None)
+    return calls, summary
+
+
+def test_sequential_run_without_dask(fake):
+    calls, _ = fake
+    assert cli.main(["--start", "2026-01-01", "--end", "2026-01-03", "--workers", "0"]) == 0
+    (start, end, params, kw) = calls["run"][0]
+    assert (start, end) == (date(2026, 1, 1), date(2026, 1, 3)) and params.res_deg == 0.1
+    assert kw == {"client": None, "force": False, "write_soundings": True}
+    assert calls["made"] == [] and calls["closed"] == []
+
+
+def test_workers_create_and_always_close_cluster(fake):
+    calls, _ = fake
+    cli.main(["--start", "2026-01-01", "--end", "2026-01-03", "--workers", "3", "--force",
+              "--no-soundings", "--res", "0.5"])  # fmt: skip
+    assert calls["made"][0][0] == 3 and calls["closed"] == ["C"]
+    kw = calls["run"][0][3]
+    assert kw["client"] == "C" and kw["force"] and not kw["write_soundings"]
+    assert calls["run"][0][2].res_deg == 0.5
+
+
+def test_cluster_closed_even_when_run_raises(fake, monkeypatch):
+    calls, _ = fake
+
+    def boom(*a, **k):
+        raise RuntimeError("hỏng")
+
+    monkeypatch.setattr(pipeline, "run", boom)
+    with pytest.raises(RuntimeError):
+        cli.main(["--start", "2026-01-01", "--end", "2026-01-03", "--workers", "2"])
+    assert calls["closed"] == ["C"]
+
+
+def test_exit_code_is_1_when_any_file_failed(fake):
+    _, summary = fake
+    summary.errors.append(("a.nc4", "lỗi"))
+    assert cli.main(["--start", "2026-01-01", "--end", "2026-01-03", "--workers", "0"]) == 1
+
+
+def test_start_and_end_are_required():
+    with pytest.raises(SystemExit) as e:
+        cli.main(["--start", "2026-01-01"])
+    assert e.value.code == 2
+
+
+def test_module_runs_and_shows_help():
+    r = subprocess.run(
+        [sys.executable, "-m", "co2.processing", "--help"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert r.returncode == 0 and "--workers" in r.stdout
+
+
+def test_run_summary_format_lists_errors():
+    s = RunSummary(date(2026, 1, 1), date(2026, 1, 3), "abc", n_files=3, ok=2, skipped=0)
+    s.errors.append(("x.nc4", "ChecksumMismatch: lệch"))
+    text = s.format()
+    assert "3 tệp" in text and "OK 2" in text and "x.nc4" in text and "ChecksumMismatch" in text
