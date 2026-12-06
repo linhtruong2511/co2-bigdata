@@ -2,23 +2,23 @@
 
 Nền tảng xử lý dữ liệu lớn để thu nhận XCO2 vệ tinh OCO-2, xử lý song song thành lưới 0,1° (ngày/tháng), sau đó nội suy/ML để sinh bản đồ XCO2 và độ bất định, publish sang GeoNode.
 
-Đọc trước: [docs/architecture.md](docs/architecture.md) (kiến trúc, quy ước), [docs/scope-mvp.md](docs/scope-mvp.md) (phạm vi thực hiện), [docs/task_checklist.md](docs/task_checklist.md) (tiến độ), [docs/session.md](docs/session.md) (nhật ký quyết định).
+Đọc trước: [docs/architecture.md](docs/architecture.md) (kiến trúc, quy ước), [docs/huong_dan_van_hanh_pipeline.md](docs/huong_dan_van_hanh_pipeline.md) (chạy pipeline ingest + process trên Airflow, kiểm tra dữ liệu trong các bucket), [docs/scope-mvp.md](docs/scope-mvp.md) (phạm vi thực hiện), [docs/task_checklist.md](docs/task_checklist.md) (tiến độ), [docs/session.md](docs/session.md) (nhật ký quyết định).
 
 ## Hiện trạng
 
 | Làm xong | Chưa làm |
 | --- | --- |
-| M3 lưu trữ (Postgres/PostGIS, S3, package `co2.storage`, Alembic) · M1 thu nhận OCO-2 (`co2.ingestion`) · M4 xử lý (`co2.processing`: QC → cắt AOI → lưới ngày/tháng, Dask) | Airflow và DAG · M5 (nội suy/ML, COG) · M6 API · M7 publish GeoNode · ERA5 · dữ liệu trạm |
+| M3 lưu trữ (Postgres/PostGIS, S3, package `co2.storage`, Alembic) · M1 thu nhận OCO-2 (`co2.ingestion`) · M4 xử lý (`co2.processing`: QC → cắt AOI → lưới ngày/tháng, Dask) · Airflow + Dask service + 2 DAG (`dag_ingest_oco2`, `dag_process_xco2`) | M5 (nội suy/ML, COG) · M6 API · M7 publish GeoNode · ERA5 · dữ liệu trạm |
 
 ## Cấu trúc thư mục
 
 ```
-src/co2/        package cài được: storage/ ingestion/ processing/ (+ domain.py: AOI, lưới, hằng số chung)
+src/co2/        package cài được: storage/ ingestion/ processing/ (+ domain.py: AOI, lưới, hằng số chung; orchestration.py: các bước của DAG)
 tests/          test theo từng package; test `integration` cần Postgres + S3 thật
 migrations/     Alembic (alembic.ini ở gốc)
 scripts/        script chạy một lần / đo đạc (migrate_legacy_oco2, verify_legacy_oco2, bench_m4_scaling)
 deploy/         Docker Compose: Postgres+PostGIS, SeaweedFS (S3), tạo bucket, Airflow, Dask
-dags/           DAG Airflow (chưa có)
+dags/           DAG Airflow: dag_ingest_oco2, dag_process_xco2 (+ co2_assets.py: Asset dùng chung)
 stations/       CSV trạm gốc (nhập một lần, chưa dùng)
 legacy/         prototype M1/M4 cũ, chỉ để tham chiếu (xem legacy/README.md)
 docs/           tài liệu
@@ -58,6 +58,12 @@ Thu nhận từ NASA cần tài khoản Earthdata: đặt `EARTHDATA_USERNAME` +
 .venv\Scripts\python -m co2.processing.monthly --start 2026-09-01 --end 2026-09-30
 ```
 
+Chạy bằng Airflow (hai DAG ở trạng thái paused; bỏ pause trong UI): xem [docs/huong_dan_van_hanh_pipeline.md](docs/huong_dan_van_hanh_pipeline.md).
+
+```
+docker compose -f deploy/docker-compose.yml exec airflow-scheduler airflow dags trigger dag_process_xco2 --conf '{"start":"2026-09-01","end":"2026-09-13"}'
+```
+
 Tiếng Việt ra console Windows có thể lỗi `UnicodeEncodeError`: đặt `PYTHONIOENCODING=utf-8`.
 
 ## Kiểm thử
@@ -72,7 +78,7 @@ Tiếng Việt ra console Windows có thể lỗi `UnicodeEncodeError`: đặt `
 
 ## Quy ước chính
 
-- Logic nằm trong package `co2`; DAG (sau này) chỉ gọi hàm như `run_ingest()`, `processing.run()`.
+- Logic nằm trong package `co2`; DAG chỉ gọi hàm trong `co2.orchestration` (→ `run_ingest()`, `processing.run()`), nên test không cần Airflow. Sửa code `co2` phải build lại image (`docker compose build airflow-init`).
 - RAW bất biến; chạy lại cùng tham số không sinh bản ghi trùng.
 - Chỉ giao tiếp object storage qua S3 API; đường dẫn theo `co2.storage.paths`.
 - Driver là nơi duy nhất ghi Zarr/Parquet/`processing_runs`; worker Dask chỉ tính.

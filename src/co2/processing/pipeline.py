@@ -57,6 +57,7 @@ class RunSummary:
     n_files: int = 0  # tệp trong khoảng ngày
     skipped: int = 0  # đã xử lý với cùng tham số
     ok: int = 0
+    ok_days: list[date] = field(default_factory=list)  # ngày của các tệp OK (để gộp lưới tháng)
     errors: list[tuple[str, str]] = field(default_factory=list)  # (tên tệp, lỗi)
     wall_s: float = 0.0
     download_s: float = 0.0  # tải RAW từ S3 (worker)
@@ -244,6 +245,7 @@ def _handle(
 
     if status == "OK":
         summary.ok += 1
+        summary.ok_days.append(task.day)
         summary.n_soundings += res["n_qc"]
         log.info(
             "OK  %s aoi=%d qc=%d cells=%d (%.2fs)",

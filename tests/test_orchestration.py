@@ -1,0 +1,236 @@
+"""Các bước DAG (`co2.orchestration`): không cần Airflow.
+
+Phần đầu là test thuần (thay `run_ingest` bằng bản giả). Phần `integration` chạy trên Postgres
+tạm + S3 thật: RAW tổng hợp → `process_step` → `monthly_step`, dùng `layout`/`raw_version` tạm.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from co2 import ingestion
+from co2 import orchestration as orch
+from co2.ingestion import NoWatermarkError, ingest_local_file
+from co2.ingestion.pipeline import IngestSummary
+from co2.processing import Params
+from co2.storage import zarr_io
+
+# --- parse_day -----------------------------------------------------------------------------
+
+
+def test_parse_day():
+    assert orch.parse_day(None, "start") is None
+    assert orch.parse_day("", "start") is None
+    assert orch.parse_day("2026-01-05", "start") == date(2026, 1, 5)
+    assert orch.parse_day(date(2026, 1, 5), "start") == date(2026, 1, 5)
+
+
+@pytest.mark.parametrize("bad", ["05/01/2026", "2026-13-01", "abc"])
+def test_parse_day_invalid_is_fatal(bad):
+    with pytest.raises(orch.FatalError, match="start"):
+        orch.parse_day(bad, "start")
+
+
+# --- ingest_step (run_ingest giả) ---------------------------------------------------------
+
+
+def _summary(**kw) -> IngestSummary:
+    s = IngestSummary(date(2026, 1, 1), date(2026, 1, 3), "incremental", found=3)
+    for k, v in kw.items():
+        setattr(s, k, v)
+    return s
+
+
+@pytest.fixture
+def fake_ingest(monkeypatch):
+    """Thay `run_ingest`; trả về danh sách tham số nhận được."""
+    calls: list[dict] = []
+    box: dict = {"result": _summary(skipped=3)}
+
+    def fake(**kw):
+        calls.append(kw)
+        if isinstance(box["result"], Exception):
+            raise box["result"]
+        return box["result"]
+
+    monkeypatch.setattr(ingestion, "run_ingest", fake)
+    return calls, box
+
+
+def test_ingest_no_new_files_is_success_with_zero_registered(fake_ingest):
+    calls, _ = fake_ingest
+    out = orch.ingest_step()
+    assert out["registered"] == 0 and out["skipped"] == 3 and out["mode"] == "incremental"
+    # mặc định: tăng dần (không start), lookback 7 ngày
+    assert calls[0]["start"] is None and calls[0]["lookback_days"] == 7
+
+
+def test_ingest_passes_params_and_returns_json_types(fake_ingest):
+    calls, box = fake_ingest
+    box["result"] = _summary(registered=2, skipped=1, rejected=[("a.nc4", "hỏng")])
+    out = orch.ingest_step(
+        start="2026-01-01", end="2026-01-03", lookback_days=3, retry_rejected=True
+    )
+    assert calls[0]["start"] == date(2026, 1, 1) and calls[0]["end"] == date(2026, 1, 3)
+    assert calls[0]["lookback_days"] == 3 and calls[0]["retry_rejected"] is True
+    assert out["registered"] == 2 and out["rejected"] == [["a.nc4", "hỏng"]]
+    assert out["start"] == "2026-01-01"  # str, đi qua XCom được
+
+
+def test_ingest_rejected_files_do_not_fail_the_run(fake_ingest):
+    _, box = fake_ingest
+    box["result"] = _summary(rejected=[("a.nc4", "thiếu biến")])
+    assert orch.ingest_step()["registered"] == 0  # không ném lỗi
+
+
+def test_ingest_failed_files_raise_incomplete_for_retry(fake_ingest):
+    _, box = fake_ingest
+    box["result"] = _summary(registered=1, failed=[("b.nc4", "TransientDownloadError: timeout")])
+    with pytest.raises(orch.IngestIncomplete, match="1/3 tệp lỗi"):
+        orch.ingest_step()
+
+
+def test_ingest_auth_error_is_fatal_not_retried(fake_ingest):
+    _, box = fake_ingest
+    box["result"] = _summary(auth_error="Token does not exist")
+    with pytest.raises(orch.FatalError, match="xác thực"):
+        orch.ingest_step()
+
+
+def test_ingest_without_watermark_is_fatal(fake_ingest):
+    _, box = fake_ingest
+    box["result"] = NoWatermarkError("danh mục rỗng")
+    with pytest.raises(orch.FatalError, match="danh mục rỗng"):
+        orch.ingest_step()
+
+
+def test_ingest_search_failure_propagates_so_airflow_retries(fake_ingest):
+    _, box = fake_ingest
+    box["result"] = ingestion.TransientDownloadError("tìm kiếm: hết retry")
+    with pytest.raises(ingestion.TransientDownloadError):
+        orch.ingest_step()
+
+
+def test_ingest_start_after_end_is_fatal(fake_ingest):
+    _, box = fake_ingest
+    box["result"] = ValueError("start 2026-02-01 sau end 2026-01-01")
+    with pytest.raises(orch.FatalError, match="sau end"):
+        orch.ingest_step(start="2026-02-01", end="2026-01-01")
+
+
+# --- process_step: kiểm tra đầu vào (không cần hạ tầng) -----------------------------------
+
+
+def test_process_force_without_start_is_fatal():
+    with pytest.raises(orch.FatalError, match="force"):
+        orch.process_step(force=True)
+
+
+def test_process_start_after_end_is_fatal():
+    with pytest.raises(orch.FatalError, match="sau end"):
+        orch.process_step(start="2026-02-01", end="2026-01-01")
+
+
+# --- process_step + monthly_step trên hạ tầng thật ----------------------------------------
+
+P = Params(res_deg=0.5)  # lưới 40 x 36 cho nhanh
+D1, D2, D3 = date(2026, 1, 1), date(2026, 1, 2), date(2026, 2, 1)
+
+
+def fname(day: date) -> str:
+    return f"oco2_LtCO2_{day:%y%m%d}_B11300Ar_260529211516s.nc4"
+
+
+@pytest.fixture
+def env(migrated, raw_version, layout, tmp_path, make_lite_file):
+    class Env:
+        engine = migrated
+        src = tmp_path / "src"
+        tmp = tmp_path / "tmp"
+
+        def add(self, day):
+            p = make_lite_file(self.src / fname(day), day=day)
+            ingest_local_file(p, version=raw_version, engine=migrated)
+
+        def process(self, **kw):
+            return orch.process_step(
+                params=P,
+                version=raw_version,
+                layout=layout,
+                engine=migrated,
+                tmp_root=self.tmp,
+                today=date(2026, 3, 1),
+                **kw,
+            )
+
+        def monthly(self, ok_days):
+            return orch.monthly_step(ok_days, params=P, version=raw_version, layout=layout)
+
+    e = Env()
+    e.tmp.mkdir()
+    for d in (D1, D2, D3):
+        e.add(d)
+    return e
+
+
+@pytest.mark.integration
+def test_process_default_window_handles_everything_pending_then_nothing(env):
+    out = env.process()  # không start/end: mọi tệp chưa xử lý
+    assert out["n_files"] == 3 and out["ok"] == 3 and out["errors"] == []
+    assert out["ok_days"] == ["2026-01-01", "2026-01-02", "2026-02-01"]  # str, sắp tăng
+
+    again = env.process()  # idempotent: không còn gì để làm, vẫn thành công
+    assert again["n_files"] == 3 and again["skipped"] == 3 and again["ok"] == 0
+    assert again["ok_days"] == []
+
+
+@pytest.mark.integration
+def test_process_explicit_window_and_force(env):
+    env.process()
+    only_jan = env.process(start="2026-01-01", end="2026-01-31", force=True)
+    assert only_jan["ok"] == 2 and only_jan["ok_days"] == ["2026-01-01", "2026-01-02"]
+
+
+@pytest.mark.integration
+def test_process_error_is_reported_not_raised_then_retried(env, monkeypatch):
+    """Một tệp lỗi → vẫn trả kết quả (DAG quyết định); lần sau xử lý lại đúng tệp đó."""
+    from co2.processing import pipeline
+
+    real = pipeline.process_raw_file
+
+    def flaky(task, params, tmp_root=None, fs=None):
+        if task.day == D2:
+            return {"status": "ERROR", "error": "hỏng giả lập", "elapsed_s": 0.0}
+        return real(task, params, tmp_root, fs)
+
+    monkeypatch.setattr(pipeline, "process_raw_file", flaky)
+    out = env.process()
+    assert out["ok"] == 2 and len(out["errors"]) == 1 and out["errors"][0][0] == fname(D2)
+    assert out["ok_days"] == ["2026-01-01", "2026-02-01"]
+
+    monkeypatch.setattr(pipeline, "process_raw_file", real)
+    retry = env.process()
+    assert retry["ok"] == 1 and retry["skipped"] == 2 and retry["ok_days"] == ["2026-01-02"]
+
+
+@pytest.mark.integration
+def test_monthly_aggregates_only_affected_months(env, layout):
+    ok_days = env.process()["ok_days"]
+    out = env.monthly(ok_days)
+    assert out["months"] == ["2026-01", "2026-02"] and out["written"] == ["2026-01", "2026-02"]
+    ds = zarr_io.open_grid(layout.grid_monthly_zarr(P.res_deg))
+    try:
+        assert int(ds["n_days"].sel(time="2026-01-01").max()) == 2  # 2 ngày trong tháng 1
+        assert int(ds["n_days"].sel(time="2026-02-01").max()) == 1
+    finally:
+        ds.close()
+
+    # chỉ ngày của tháng 2 → chỉ tháng 2 được gộp lại
+    assert env.monthly(["2026-02-01"]) == {"months": ["2026-02"], "written": ["2026-02"]}
+
+
+@pytest.mark.integration
+def test_monthly_with_no_new_days_does_nothing(env):
+    assert env.monthly([]) == {"months": [], "written": []}

@@ -4,7 +4,7 @@
 >
 > **Phạm vi thực hiện là bản rút gọn, xem [scope-mvp.md](scope-mvp.md).** Khi tài liệu thiết kế chi tiết và `scope-mvp.md` khác nhau, lấy `scope-mvp.md`. Các mục đánh dấu **[HOÃN]** trong tài liệu này là thành phần có trong thiết kế nhưng **chưa làm**, không tự ý triển khai.
 >
-> **Tiến độ (2026-12-06):** xong M3, M1, M4 (chạy bằng CLI). Chưa có: Airflow/DAG, M5, M6, M7. Thứ tự đến MVP: Airflow (DAG cho M1/M4) → M5 baseline IDW → COG → publish GeoNode. Kế hoạch chi tiết: [task_checklist.md](task_checklist.md); lý do các quyết định: [session.md](session.md).
+> **Tiến độ (2026-12-06):** xong M3, M1, M4 (CLI) và hai DAG `dag_ingest_oco2`, `dag_process_xco2` (Airflow + Dask service). Chưa có: M5, M6, M7. Thứ tự đến MVP: M5 baseline IDW → COG → publish GeoNode. Hướng dẫn vận hành pipeline: [huong_dan_van_hanh_pipeline.md](huong_dan_van_hanh_pipeline.md). Kế hoạch chi tiết: [task_checklist.md](task_checklist.md); lý do các quyết định: [session.md](session.md).
 
 ## 1. Mục tiêu
 
@@ -40,7 +40,7 @@ Kết quả cuối cần đạt: bản đồ XCO2 + độ bất định tự đ�
 | Mã | Module | Vai trò | Công nghệ | Trạng thái |
 | --- | --- | --- | --- | --- |
 | M1 | Thu nhận | Tìm, tải, kiểm tra, ghi dữ liệu thô vào RAW, đăng ký `raw_files` | Python, earthaccess | **Xong** (chỉ OCO-2; CLI) |
-| M2 | Điều phối | Lập lịch, phụ thuộc (Asset), retry, cảnh báo | Airflow 3.3.2 (`apache/airflow:3.3.2-python3.12`) | Làm – **đã cài (Compose), chưa có DAG** |
+| M2 | Điều phối | Lập lịch, phụ thuộc (Asset), retry, cảnh báo | Airflow 3.3.2 (`apache/airflow:3.3.2-python3.12`) | Làm – **đã cài (Compose), 2 DAG (ingest, process) xong**; cảnh báo lỗi hoãn |
 | M3 | Lưu trữ | Object storage + CSDL, lớp truy cập chung | PostgreSQL/PostGIS, S3 = SeaweedFS (TimescaleDB **[HOÃN]**) | **Xong** |
 | M4 | Xử lý song song | QC, cắt AOI, gộp lưới (ngày, tháng) | Dask, h5py, Xarray/Zarr, DuckDB | **Xong** (CLI); ERA5 và ghép trạm chưa port |
 | M5 | Chiết xuất CO2 | Huấn luyện, suy luận, sinh bản đồ + độ bất định | sklearn, XGBoost, MLflow (PyTorch **[HOÃN]**) | Làm – chưa bắt đầu |
@@ -71,8 +71,8 @@ DAG nối nhau bằng **Asset** (`raw_xco2`, `processed_grid`, `product_xco2`; `
 
 | DAG | Kích hoạt | Các bước | Đầu ra | Trạng thái |
 | --- | --- | --- | --- | --- |
-| dag_ingest_oco2 | Hằng ngày | gọi `run_ingest()` (search → download → validate → register; + ERA5, chốt ở giai đoạn AI) | raw_xco2 | Làm (bước đầu của MVP) |
-| dag_process_xco2 | Asset raw_xco2 | gọi `processing.run()` (qc → subset → grid → write) rồi `monthly.run_monthly()` | processed_grid | Làm (bước đầu của MVP) |
+| dag_ingest_oco2 | Hằng ngày | `ingest` (gọi `run_ingest()`: search → download → validate → register) → `announce_new_raw` (+ ERA5, chốt ở giai đoạn AI) | raw_xco2 (chỉ khi có tệp mới) | **Xong** |
+| dag_process_xco2 | Asset raw_xco2 | `process_daily` (`processing.run()` trên Dask) → `aggregate_monthly` (`run_monthly()` cho tháng bị ảnh hưởng) → `announce_new_grid`; song song `check_errors` | processed_grid (chỉ khi có lưới mới) | **Xong** |
 | dag_extract_co2 | Asset processed_grid | build_features → inference → postprocess → register | product_xco2 | Làm |
 | dag_publish_geonode | Asset product_xco2 | select → upload → wait → metadata → permissions | tài nguyên GeoNode | Làm |
 | dag_train_model | Thủ công / hằng tháng | build_dataset → train → evaluate → register → promote | model mới | Làm (giai đoạn AI) |
@@ -85,7 +85,9 @@ DAG nối nhau bằng **Asset** (`raw_xco2`, `processed_grid`, `product_xco2`; `
 - `retries=3`, backoff tăng dần; dùng **pool** giới hạn kết nối NASA và job gửi Dask; callback lỗi → email/Telegram **[HOÃN]**, tạm dựa vào log và Airflow UI. Lỗi xác thực NASA → fail ngay, không retry.
 - **Dask là dịch vụ trong Compose** (`dask-scheduler` + `dask-worker`); task Airflow kết nối bằng `Client(address)` (địa chỉ qua biến môi trường). Image Airflow và image worker phải cùng Python và cùng phiên bản dask/distributed.
 - **`dag_process_xco2` đặt `max_active_runs=1`:** chưa có khóa chống hai `run()` ghi đồng thời (Zarr/Parquet/`processing_runs`); lưới tháng không tự cập nhật nên DAG phải gọi `run_monthly()` cho các tháng bị ảnh hưởng.
-- Khi không có tệp mới (NASA đăng trễ), run phải kết thúc thành công.
+- Khi không có tệp mới (NASA đăng trễ), run phải kết thúc thành công; Asset **chỉ phát khi có dữ liệu mới** (task `announce_*` bị skip thì không phát).
+- **Phân loại lỗi** (logic ở `co2.orchestration`, tệp DAG đổi sang ngữ nghĩa Airflow): `FatalError` (xác thực NASA, thiếu watermark, sai tham số, `force` không kèm `start`) → `AirflowFailException`, không retry; tệp thu nhận lỗi tạm thời → `IngestIncomplete` → retry (chỉ tải phần thiếu); tệp `REJECTED` chỉ cảnh báo; lỗi từng tệp ở M4 **không** làm `process_daily` fail mà do `check_errors` làm run failed, phần xử lý được vẫn gộp tháng và phát Asset.
+- `dag_process_xco2` mặc định xử lý **mọi tệp RAW chưa xử lý** (theo `processing_runs`), không theo cửa sổ ngày của sự kiện: tự thử lại tệp lỗi cũ, không phụ thuộc DAG nào phát sự kiện. Pool `nasa_earthdata` và `dask_jobs` (1 slot, tạo trong `deploy/airflow/init.sh`). Cả hai DAG tạo ra ở trạng thái paused.
 - LocalExecutor. Metadata DB riêng (`airflow`, tạo khi cài Airflow).
 
 ### M3 – Lưu trữ
@@ -197,10 +199,11 @@ models/<mlflow experiment>/<run id>/artifacts/...
 - `src/co2/domain.py` – hằng số miền bài toán dùng chung (AOI, lưới 0,1°, trục thời gian, biến Lite, mặc định OCO-2).
 - `src/co2/storage/` – điểm truy cập duy nhất tới S3 + Postgres: `config`, `db`, `s3`, `paths` (quy ước mục 6), `zarr_io`, `parquet_io`, `cog_io`, `raw_io`, `models` (SQLAlchemy, nguồn sự thật của schema), `catalog` (`raw_files`, `products`), `runs` (`processing_runs`).
 - `src/co2/ingestion/` – M1 chỉ OCO-2: `connectors/earthdata`, `downloader` (retry, kiểm kích thước), `validator`, `registrar`, `pipeline.run_ingest()`; CLI `python -m co2.ingestion`.
+- `src/co2/orchestration.py` – lớp keo cho DAG (`ingest_step`, `process_step`, `monthly_step`, `FatalError`, `IngestIncomplete`): import cả `ingestion` lẫn `processing` (hai module đó không import nó), không phụ thuộc Airflow.
 - `src/co2/processing/` – M4: hàm thuần `qc`/`subset`/`gridding`/`params`, `discover`, `reader`, `writer`, `pipeline.run()` (Dask, driver là nơi duy nhất ghi), `monthly.run_monthly()`, `cluster`; CLI `python -m co2.processing[.monthly]`.
-- `tests/`, `migrations/` (Alembic), `scripts/` (di chuyển dữ liệu cũ, benchmark), `deploy/` (Docker Compose: Postgres/PostGIS + SeaweedFS), `dags/` (rỗng), `stations/` (CSV trạm gốc, xem mục "Dữ liệu trạm"), `docs/`.
+- `tests/`, `migrations/` (Alembic), `scripts/` (di chuyển dữ liệu cũ, benchmark), `deploy/` (Docker Compose: Postgres/PostGIS + SeaweedFS), `dags/` (`dag_ingest_oco2.py`, `dag_process_xco2.py`, `co2_assets.py` chứa Asset dùng chung), `stations/` (CSV trạm gốc, xem mục "Dữ liệu trạm"), `docs/`.
 - `legacy/` – prototype cũ `m1-thu-nhận/`, `m4-xu-ly-song-song/` (kèm `data/` ~7 GB bị `.gitignore`), **chỉ để tham chiếu**; còn chứa phần chưa port: ERA5, nhập/chuẩn hóa trạm, `aux_regrid`, `collocation`. Dữ liệu trong đó là chuẩn so sánh của golden test. Xem [../legacy/README.md](../legacy/README.md).
-- **Chưa có:** Airflow và DAG, M5, M6, M7; ERA5/trạm/ghép trong package `co2`; `ml/`, `publisher/`, `api/`.
+- **Chưa có:** M5, M6, M7; ERA5/trạm/ghép trong package `co2`; `ml/`, `publisher/`, `api/`.
 
 Hướng dẫn cài đặt và chạy: [../README.md](../README.md). Kế hoạch: [task_checklist.md](task_checklist.md).
 
@@ -217,7 +220,7 @@ Hướng dẫn cài đặt và chạy: [../README.md](../README.md). Kế hoạc
 | Hoàn thiện API + trang demo (tùy chọn) | T16–T17 | Endpoint còn lại, API key admin, trang MapLibre | API đạt chỉ tiêu hiệu năng |
 | Đo kiểm, báo cáo | T18–T21 | Thu số liệu, kiểm thử cô lập lỗi, diễn tập khôi phục, báo cáo | Số liệu định lượng cho các chỉ tiêu |
 
-**Tiến độ so với lộ trình (2026-12-06):** phần mã của T1–T8 xong, trừ Airflow/DAG; còn thiếu DAG, backfill 1 năm và lưới 1 năm (hiện 124 tệp, mới xử lý 62 ngày); đã có số liệu scaling. Thứ tự MVP đã chốt: Airflow → M5 (IDW → COG) → publish GeoNode; API tối thiểu (M6) chưa xếp vào chuỗi này. Ước lượng tuần chưa được điều chỉnh theo thời gian thực tế.
+**Tiến độ so với lộ trình (2026-12-06):** phần mã của T1–T8 xong, gồm hai DAG; còn thiếu backfill 1 năm và lưới 1 năm (hiện 124 tệp, mới xử lý 62 ngày); đã có số liệu scaling. Thứ tự MVP đã chốt: Airflow → M5 (IDW → COG) → publish GeoNode; API tối thiểu (M6) chưa xếp vào chuỗi này. Ước lượng tuần chưa được điều chỉnh theo thời gian thực tế.
 
 Lộ trình gốc 26 tuần (MVP tuần 11) ở mục 7 của tài liệu thiết kế chi tiết.
 

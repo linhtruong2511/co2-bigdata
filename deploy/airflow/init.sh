@@ -27,4 +27,8 @@ with conn.cursor() as cur:
 conn.close()
 PY
 
-exec airflow db migrate
+airflow db migrate
+
+# Pool giới hạn đồng thời (ghi đè nếu đã có, nên chạy lại an toàn). DAG tham chiếu theo tên.
+airflow pools set nasa_earthdata 1 "Kết nối tới NASA Earthdata (nguồn chậm, tránh bị giới hạn)"
+airflow pools set dask_jobs 1 "Tác vụ gửi việc sang Dask (chưa có khóa chống ghi đồng thời)"
