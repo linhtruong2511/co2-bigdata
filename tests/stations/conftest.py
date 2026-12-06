@@ -63,3 +63,19 @@ def write_catalog_csv(tmp_path):
         return path
 
     return make
+
+
+@pytest.fixture
+def station_batch():
+    """Mã batch ngẫu nhiên; xóa mọi object S3 của test (RAW và Parquet) sau khi chạy."""
+    import uuid
+
+    from co2.storage import get_filesystem
+
+    batch = f"vtest{uuid.uuid4().hex[:8]}"
+    yield batch
+    fs = get_filesystem()
+    fs.invalidate_cache()
+    for p in (f"raw/stations/{batch}", f"processed/_test_{batch}"):
+        if fs.exists(p):
+            fs.rm(p, recursive=True)
