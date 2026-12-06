@@ -116,6 +116,11 @@ def station_measurements_parquet(part: int = 0) -> str:
     return f"{PROCESSED}/stations/measurements/part-{part}.parquet"
 
 
+def station_measurements_of(station_id: str) -> str:
+    """processed/stations/measurements/station_id=<mã trạm>/part-0.parquet (mỗi trạm một tệp)"""
+    return f"{PROCESSED}/stations/measurements/station_id={_segment(station_id, 'station_id')}/part-0.parquet"
+
+
 def training_collocated_parquet(version: str = "v1", part: int = 0) -> str:
     """processed/training/collocated_<version>/part-<n>.parquet"""
     if part < 0:

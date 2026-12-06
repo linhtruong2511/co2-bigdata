@@ -60,3 +60,27 @@ def read_geoparquet_dir(prefix: str, *, columns: list[str] | None = None) -> gpd
     if len(crs) != 1:
         raise ValueError(f"các tệp dưới {prefix} có CRS khác nhau: {crs}")
     return gpd.GeoDataFrame(pd.concat(parts, ignore_index=True), crs=crs.pop())
+
+
+def write_parquet(df: pd.DataFrame, path: str, *, compression: str = "zstd") -> int:
+    """Ghi DataFrame thường (không hình học) thành một tệp Parquet, ghi đè nếu đã có.
+
+    Cùng cách ghi nguyên tử như :func:`write_geoparquet`. Trả về số byte đã ghi.
+    """
+    if not path.endswith(_SUFFIX):
+        raise ValueError(f"đường dẫn phải kết thúc bằng {_SUFFIX}: {path!r}")
+    buf = io.BytesIO()
+    df.to_parquet(buf, compression=compression, index=False)
+    data = buf.getvalue()
+    get_filesystem().pipe_file(path, data)
+    return len(data)
+
+
+def read_parquet(path: str, *, columns: list[str] | None = None) -> pd.DataFrame:
+    """Đọc một tệp Parquet thường; thiếu tệp → ``FileNotFoundError``."""
+    fs = get_filesystem()
+    fs.invalidate_cache(path)
+    if not fs.exists(path):
+        raise FileNotFoundError(path)
+    with fs.open(path, "rb") as f:
+        return pd.read_parquet(f, columns=columns)
