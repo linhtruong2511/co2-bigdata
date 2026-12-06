@@ -1,0 +1,415 @@
+import { create } from 'zustand';
+import type {
+  IMetadataResponse,
+  ICo2FilterState,
+  ICo2Stats,
+  ITimeSeriesPoint,
+  IHistogramBin,
+  ISoundingCompactData,
+  ActiveViewType,
+  AdminTabType,
+  IGroundStationItem,
+  IStationDetail,
+  IStationMeasurementResponse,
+  IStationFilterState,
+  IStationMeasurementQueryParams,
+  IRasterLayerItem,
+} from '../types/co2.ts';
+import { co2Service } from '../services/co2Api.ts';
+
+export interface ICo2Store {
+  // Satellite & Global State
+  metadata: IMetadataResponse | null;
+  filters: ICo2FilterState;
+  stats: ICo2Stats | null;
+  timeseries: ITimeSeriesPoint[];
+  histogram: IHistogramBin[];
+  points: ISoundingCompactData | null;
+  currentUser: any;
+  isLoading: boolean;
+  activeView: ActiveViewType;
+  adminTab: AdminTabType;
+  setAdminTab: (tab: AdminTabType) => void;
+  isPublishModalOpen: boolean;
+  currentCameraBbox: { min_lat: number; max_lat: number; min_lon: number; max_lon: number } | null;
+
+  // Raster Basemap State
+  rasterLayers: IRasterLayerItem[];
+  selectedRasterLayer: IRasterLayerItem | null;
+  rasterOpacity: number;
+  isRasterLayersLoading: boolean;
+
+  // Ground Station State
+  stationsList: IGroundStationItem[];
+  isStationsLoading: boolean;
+  selectedStationCode: string | null;
+  selectedStationDetail: IStationDetail | null;
+  selectedStationMeasurements: IStationMeasurementResponse | null;
+  isStationDetailLoading: boolean;
+  stationsFilter: IStationFilterState;
+
+  // Satellite & Global Actions
+  fetchMetadata: () => Promise<void>;
+  fetchStats: () => Promise<void>;
+  fetchTimeseries: () => Promise<void>;
+  fetchHistogram: () => Promise<void>;
+  fetchPoints: () => Promise<void>;
+  refreshAll: () => Promise<void>;
+  setFilters: (partial: Partial<ICo2FilterState>) => Promise<void>;
+  setViewportBbox: (bbox: { min_lat: number; max_lat: number; min_lon: number; max_lon: number } | null) => Promise<void>;
+  setActiveView: (view: ActiveViewType) => void;
+  openPublishModal: () => void;
+  closePublishModal: () => void;
+  setCurrentCameraBbox: (bbox: { min_lat: number; max_lat: number; min_lon: number; max_lon: number } | null) => void;
+  fetchCurrentUser: () => Promise<void>;
+
+  // Raster Basemap Actions
+  fetchRasterLayers: () => Promise<void>;
+  setSelectedRasterLayer: (layer: IRasterLayerItem | null) => void;
+  setRasterOpacity: (opacity: number) => void;
+
+  // Ground Station Actions
+  fetchStations: (searchQuery?: string, status?: number, hasData?: boolean) => Promise<void>;
+  selectStation: (code: string) => Promise<void>;
+  setSelectedStationCode: (code: string | null) => void;
+  fetchStationMeasurements: (
+    code: string,
+    params?: IStationMeasurementQueryParams
+  ) => Promise<void>;
+  clearSelectedStation: () => void;
+  setStationsFilter: (filter: Partial<IStationFilterState>) => void;
+}
+
+const initialFilters: ICo2FilterState = {
+  satellites: ['OCO2'],
+  year: 2023,
+  month: '02',
+  quality_flag: 0,
+  observation_modes: ['Nadir', 'Glint', 'Target'],
+  min_lat: 20.65,
+  max_lat: 21.85,
+  min_lon: 106.4,
+  max_lon: 108.2,
+};
+
+const initialStationsFilter: IStationFilterState = {
+  q: '',
+  status: null,
+  has_data: null,
+};
+
+// Module-level sequence counter to prevent race conditions during rapid filter/scrub updates
+let latestRequestId = 0;
+
+export const useCo2Store = create<ICo2Store>((set, get) => ({
+  // Satellite Initial State
+  metadata: null,
+  filters: initialFilters,
+  stats: null,
+  timeseries: [],
+  histogram: [],
+  points: null,
+  currentUser: null,
+  isLoading: false,
+  activeView: 'explorer',
+  adminTab: 'overview',
+  setAdminTab: (tab: AdminTabType) => set({ adminTab: tab }),
+  isPublishModalOpen: false,
+  currentCameraBbox: null,
+  setCurrentCameraBbox: (bbox) => set({ currentCameraBbox: bbox }),
+
+  // Raster Basemap Initial State
+  rasterLayers: [],
+  selectedRasterLayer: null,
+  rasterOpacity: 0.8,
+  isRasterLayersLoading: false,
+
+  fetchRasterLayers: async () => {
+    set({ isRasterLayersLoading: true });
+    try {
+      const layers = await co2Service.getRasterLayers();
+      set({ rasterLayers: layers, isRasterLayersLoading: false });
+    } catch (err) {
+      console.error('Failed to fetch raster layers:', err);
+      set({ isRasterLayersLoading: false });
+    }
+  },
+
+  setSelectedRasterLayer: (layer) => set({ selectedRasterLayer: layer }),
+  setRasterOpacity: (opacity) => set({ rasterOpacity: opacity }),
+
+  // Ground Station Initial State
+  stationsList: [],
+  isStationsLoading: false,
+  selectedStationCode: null,
+  selectedStationDetail: null,
+  selectedStationMeasurements: null,
+  isStationDetailLoading: false,
+  stationsFilter: initialStationsFilter,
+
+  // Satellite Actions
+  fetchMetadata: async () => {
+    set({ isLoading: true });
+    try {
+      const metadata = await co2Service.getMetadata();
+      const defaultSel = metadata.default_selection;
+      const initialSat =
+        defaultSel?.satellite || (metadata.satellites.length > 0 ? metadata.satellites[0] : 'OCO2');
+      const initialYear =
+        defaultSel?.year ||
+        (metadata.available_years.length > 0
+          ? metadata.available_years[metadata.available_years.length - 1]
+          : 2023);
+      const initialMonth = defaultSel?.month || '02';
+
+      set((state) => ({
+        metadata,
+        filters: {
+          ...state.filters,
+          satellites: [initialSat],
+          year: initialYear,
+          month: initialMonth,
+        },
+      }));
+
+      await get().refreshAll();
+    } catch (err) {
+      console.error('Failed to fetch metadata:', err);
+      set({ isLoading: false });
+    }
+  },
+
+  fetchStats: async () => {
+    try {
+      const stats = await co2Service.getStats(get().filters);
+      set({ stats });
+    } catch (err) {
+      console.error('Failed to fetch stats:', err);
+    }
+  },
+
+  fetchTimeseries: async () => {
+    try {
+      const timeseries = await co2Service.getTimeseries(get().filters);
+      set({ timeseries });
+    } catch (err) {
+      console.error('Failed to fetch timeseries:', err);
+    }
+  },
+
+  fetchHistogram: async () => {
+    try {
+      const histogram = await co2Service.getHistogram(get().filters);
+      set({ histogram });
+    } catch (err) {
+      console.error('Failed to fetch histogram:', err);
+    }
+  },
+
+  fetchPoints: async () => {
+    try {
+      const points = await co2Service.getPoints(get().filters);
+      set({ points });
+    } catch (err) {
+      console.error('Failed to fetch points:', err);
+    }
+  },
+
+  refreshAll: async () => {
+    const requestId = ++latestRequestId;
+    set({ isLoading: true });
+    const currentFilters = get().filters;
+    try {
+      const [stats, timeseries, histogram, points] = await Promise.all([
+        co2Service.getStats(currentFilters),
+        co2Service.getTimeseries(currentFilters),
+        co2Service.getHistogram(currentFilters),
+        co2Service.getPoints(currentFilters),
+      ]);
+      // Discard stale responses if a newer request was dispatched while waiting
+      if (requestId !== latestRequestId) {
+        return;
+      }
+      set({
+        stats,
+        timeseries,
+        histogram,
+        points,
+        isLoading: false,
+      });
+    } catch (err) {
+      if (requestId === latestRequestId) {
+        console.error('Failed to refresh CO2 analytics data:', err);
+        set({ isLoading: false });
+      }
+    }
+  },
+
+  setFilters: async (partial: Partial<ICo2FilterState>) => {
+    set((state) => ({
+      filters: {
+        ...state.filters,
+        ...partial,
+      },
+    }));
+    await get().refreshAll();
+  },
+
+  setViewportBbox: async (bbox: { min_lat: number; max_lat: number; min_lon: number; max_lon: number } | null) => {
+    if (bbox) {
+      set((state) => ({
+        filters: {
+          ...state.filters,
+          min_lat: Math.round(bbox.min_lat * 10000) / 10000,
+          max_lat: Math.round(bbox.max_lat * 10000) / 10000,
+          min_lon: Math.round(bbox.min_lon * 10000) / 10000,
+          max_lon: Math.round(bbox.max_lon * 10000) / 10000,
+        },
+      }));
+    } else {
+      set((state) => {
+        const nextFilters = { ...state.filters };
+        delete nextFilters.min_lat;
+        delete nextFilters.max_lat;
+        delete nextFilters.min_lon;
+        delete nextFilters.max_lon;
+        return { filters: nextFilters };
+      });
+    }
+    await get().refreshAll();
+  },
+
+  setActiveView: (view: ActiveViewType) => {
+    set({ activeView: view });
+  },
+
+  openPublishModal: () => {
+    set({ isPublishModalOpen: true });
+  },
+
+  closePublishModal: () => {
+    set({ isPublishModalOpen: false });
+  },
+
+  fetchCurrentUser: async () => {
+    try {
+      const res = await co2Service.getCurrentUser();
+      set({ currentUser: res.authenticated ? res.user : null });
+    } catch (err) {
+      console.error('Failed to fetch current user:', err);
+      set({ currentUser: null });
+    }
+  },
+
+  // Ground Station Actions
+  fetchStations: async (searchQuery?: string, status?: number, hasData?: boolean) => {
+    set({ isStationsLoading: true });
+    try {
+      const currentFilter = get().stationsFilter;
+      const effectiveFilter = {
+        q: searchQuery !== undefined ? searchQuery : currentFilter.q,
+        status: status !== undefined ? status : currentFilter.status,
+        has_data: hasData !== undefined ? hasData : currentFilter.has_data,
+      };
+
+      const params: { q?: string; status?: number; has_data?: boolean } = {};
+      if (effectiveFilter.q && effectiveFilter.q.trim()) {
+        params.q = effectiveFilter.q.trim();
+      }
+      if (effectiveFilter.status !== null && effectiveFilter.status !== undefined) {
+        params.status = effectiveFilter.status;
+      }
+      if (effectiveFilter.has_data !== null && effectiveFilter.has_data !== undefined) {
+        params.has_data = effectiveFilter.has_data;
+      }
+
+      const stationsList = await co2Service.getGroundStations(params);
+      set({
+        stationsList,
+        stationsFilter: effectiveFilter,
+        isStationsLoading: false,
+      });
+    } catch (err) {
+      console.error('Failed to fetch ground stations:', err);
+      set({ isStationsLoading: false });
+    }
+  },
+
+  selectStation: async (code: string) => {
+    set({
+      selectedStationCode: code,
+      selectedStationDetail: null,
+      selectedStationMeasurements: null,
+      isStationDetailLoading: true,
+    });
+    try {
+      const detail = await co2Service.getGroundStationDetail(code);
+      if (get().selectedStationCode !== code) return;
+
+      let measurements: IStationMeasurementResponse | null = null;
+      if (detail.has_data) {
+        const defaultParam =
+          detail.available_parameters && detail.available_parameters.length > 0
+            ? detail.available_parameters[0]
+            : 'co';
+        try {
+          measurements = await co2Service.getGroundStationMeasurements(code, { parameter: defaultParam });
+        } catch (measErr) {
+          console.error(`Failed to fetch initial measurements for station ${code}:`, measErr);
+        }
+      }
+      if (get().selectedStationCode !== code) return;
+
+      set({
+        selectedStationDetail: detail,
+        selectedStationMeasurements: measurements,
+        isStationDetailLoading: false,
+      });
+    } catch (err) {
+      if (get().selectedStationCode === code) {
+        console.error(`Failed to fetch station detail for ${code}:`, err);
+        set({ isStationDetailLoading: false });
+      }
+    }
+  },
+
+  setSelectedStationCode: (code: string | null) => {
+    if (code) {
+      get().selectStation(code);
+    } else {
+      get().clearSelectedStation();
+    }
+  },
+
+  fetchStationMeasurements: async (
+    code: string,
+    params?: IStationMeasurementQueryParams
+  ) => {
+    try {
+      const measurements = await co2Service.getGroundStationMeasurements(code, params);
+      if (get().selectedStationCode === code) {
+        set({ selectedStationMeasurements: measurements });
+      }
+    } catch (err) {
+      console.error(`Failed to fetch measurements for station ${code}:`, err);
+    }
+  },
+
+  clearSelectedStation: () => {
+    set({
+      selectedStationCode: null,
+      selectedStationDetail: null,
+      selectedStationMeasurements: null,
+      isStationDetailLoading: false,
+    });
+  },
+
+  setStationsFilter: (filter: Partial<IStationFilterState>) => {
+    set((state) => ({
+      stationsFilter: {
+        ...state.stationsFilter,
+        ...filter,
+      },
+    }));
+  },
+}));
