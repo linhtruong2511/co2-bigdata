@@ -92,11 +92,16 @@ def grid_aux_zarr(resolution_deg: float = 0.1) -> str:
     return f"{PROCESSED}/grid/aux_daily_{res_tag(resolution_deg)}.zarr"
 
 
+def soundings_root() -> str:
+    """processed/soundings (gốc của mọi phân vùng sounding; dùng để liệt kê)"""
+    return f"{PROCESSED}/soundings"
+
+
 def soundings_month_dir(source: str, year: int, month: int) -> str:
     """processed/soundings/source=<nguồn>/year=YYYY/month=MM (thư mục chứa các tệp ngày của tháng)"""
     if not 1 <= month <= 12:
         raise ValueError(f"month phải trong 1..12, nhận được {month!r}")
-    return f"{PROCESSED}/soundings/source={_segment(source, 'source')}/year={year:04d}/month={month:02d}"
+    return f"{soundings_root()}/source={_segment(source, 'source')}/year={year:04d}/month={month:02d}"
 
 
 def soundings_parquet(source: str, day: date) -> str:

@@ -4,7 +4,7 @@
 >
 > **Phạm vi thực hiện là bản rút gọn, xem [scope-mvp.md](scope-mvp.md).** Khi tài liệu thiết kế chi tiết và `scope-mvp.md` khác nhau, lấy `scope-mvp.md`. Các mục đánh dấu **[HOÃN]** trong tài liệu này là thành phần có trong thiết kế nhưng **chưa làm**, không tự ý triển khai.
 >
-> **Tiến độ (2026-12-06):** xong M3, M1, M4 (CLI) và hai DAG `dag_ingest_oco2`, `dag_process_xco2` (Airflow + Dask service). Chưa có: M5, M6, M7. Thứ tự đến MVP: M5 baseline IDW → COG → publish GeoNode. Hướng dẫn vận hành pipeline: [huong_dan_van_hanh_pipeline.md](huong_dan_van_hanh_pipeline.md). Kế hoạch chi tiết: [task_checklist.md](task_checklist.md); lý do các quyết định: [session.md](session.md).
+> **Tiến độ (2026-12-07):** xong M3, M1, M4 (CLI) và hai DAG `dag_ingest_oco2`, `dag_process_xco2` (Airflow + Dask service). M6 mới có `/health` và 5 endpoint sounding cho Explorer (chưa đăng nhập). Chưa có: M5, M7. Thứ tự đến MVP: M5 baseline IDW → COG → publish GeoNode. Hướng dẫn vận hành pipeline: [huong_dan_van_hanh_pipeline.md](huong_dan_van_hanh_pipeline.md). Kế hoạch chi tiết: [task_checklist.md](task_checklist.md); lý do các quyết định: [session.md](session.md).
 
 ## 1. Mục tiêu
 
@@ -44,7 +44,7 @@ Kết quả cuối cần đạt: bản đồ XCO2 + độ bất định tự đ�
 | M3 | Lưu trữ | Object storage + CSDL, lớp truy cập chung | PostgreSQL/PostGIS, S3 = SeaweedFS (TimescaleDB **[HOÃN]**) | **Xong** |
 | M4 | Xử lý song song | QC, cắt AOI, gộp lưới (ngày, tháng) | Dask, h5py, Xarray/Zarr, DuckDB | **Xong** (CLI); ERA5 và ghép trạm chưa port |
 | M5 | Chiết xuất CO2 | Huấn luyện, suy luận, sinh bản đồ + độ bất định | sklearn, XGBoost, MLflow (PyTorch **[HOÃN]**) | Làm – chưa bắt đầu |
-| M6 | API | Dữ liệu, tile, quản trị – cửa ngõ duy nhất ra ngoài | FastAPI, TiTiler | Làm (đường găng, xem task_checklist mục U) – **đã có khung + `/health`** |
+| M6 | API | Dữ liệu, tile, quản trị – cửa ngõ duy nhất ra ngoài | FastAPI, TiTiler | Làm (đường găng, xem task_checklist mục U) – **đã có khung, `/health`, 5 endpoint sounding** |
 | M7 | GeoNode Publisher | Publish sản phẩm được chọn sang GeoNode | GeoNode REST API v2 | Làm – chưa bắt đầu |
 | M8 | CO2 App | Web: time slider, chuỗi thời gian tại điểm, so sánh | React, MapLibre GL JS, ECharts | **[HOÃN]** |
 | X | Xuyên suốt | Giám sát, bảo mật, sao lưu, CI/CD | Docker, `pg_dump` (Prometheus/Grafana **[HOÃN]**) | Rút gọn |
@@ -203,7 +203,7 @@ models/<mlflow experiment>/<run id>/artifacts/...
 - `src/co2/processing/` – M4: hàm thuần `qc`/`subset`/`gridding`/`params`, `discover`, `reader`, `writer`, `pipeline.run()` (Dask, driver là nơi duy nhất ghi), `monthly.run_monthly()`, `cluster`; CLI `python -m co2.processing[.monthly]`.
 - `tests/`, `migrations/` (Alembic), `scripts/` (di chuyển dữ liệu cũ, benchmark), `deploy/` (Docker Compose: Postgres/PostGIS + SeaweedFS), `dags/` (`dag_ingest_oco2.py`, `dag_process_xco2.py`, `co2_assets.py` chứa Asset dùng chung), `stations/` (CSV trạm gốc, xem mục "Dữ liệu trạm"), `docs/`.
 - `legacy/` – prototype cũ `m1-thu-nhận/`, `m4-xu-ly-song-song/` (kèm `data/` ~7 GB bị `.gitignore`), **chỉ để tham chiếu**; còn chứa phần chưa port: ERA5, nhập/chuẩn hóa trạm, `aux_regrid`, `collocation`. Dữ liệu trong đó là chuẩn so sánh của golden test. Xem [../legacy/README.md](../legacy/README.md).
-- `src/co2/api/` – M6 (**mới bắt đầu**, 2026-12-06): `app.create_app()` (route dưới `/api/v1`), `config.ApiSettings` (biến `API_*`), `db` (Postgres bất đồng bộ qua asyncpg; pipeline vẫn psycopg), `health` (`GET /api/v1/health`); chạy `python -m co2.api`; cần extra `api`. Quy ước: `co2.api` được import `co2.storage`/`co2.domain`, **không module nào khác import `co2.api`** (có test). Chưa có endpoint dữ liệu, đăng nhập, Airflow REST; chưa có `web/`.
+- `src/co2/api/` – M6 (**mới bắt đầu**, 2026-12-06): `app.create_app()` (route dưới `/api/v1`), `config.ApiSettings` (biến `API_*`), `db` (Postgres bất đồng bộ qua asyncpg; pipeline vẫn psycopg), `health` (`GET /api/v1/health`), `lake` (DuckDB + extension `spatial`/`httpfs` đọc sounding GeoParquet trên S3; `Lake` giữ kết nối dùng chung + danh mục phân vùng cache 60 s), `analytics` (`/metadata`, `/stats`, `/timeseries`, `/histogram`, `/points`; hình dạng JSON như `legacy/co2_app`, tên vệ tinh trả chữ hoa), `deps`; chạy `python -m co2.api`; cần extra `api`; extension DuckDB phải cài sẵn bằng `lake.install_extensions()` (API không tải lúc chạy). Quy ước: `co2.api` được import `co2.storage`/`co2.domain`, **không module nào khác import `co2.api`** (có test). Chưa có đăng nhập, Airflow REST, endpoint lưới/admin; chưa có `web/`.
 - **Chưa có:** M5, M7; ERA5/trạm/ghép trong package `co2`; `ml/`, `publisher/`; endpoint dữ liệu của M6.
 
 Hướng dẫn cài đặt và chạy: [../README.md](../README.md). Kế hoạch: [task_checklist.md](task_checklist.md).

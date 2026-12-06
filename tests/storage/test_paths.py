@@ -20,6 +20,7 @@ D = date(2024, 1, 5)
         (paths.grid_xco2_zarr(), "processed/grid/xco2_daily_0p1deg.zarr"),
         (paths.grid_xco2_monthly_zarr(), "processed/grid/xco2_monthly_0p1deg.zarr"),
         (paths.grid_aux_zarr(), "processed/grid/aux_daily_0p1deg.zarr"),
+        (paths.soundings_root(), "processed/soundings"),
         (
             paths.soundings_month_dir("oco2", 2024, 1),
             "processed/soundings/source=oco2/year=2024/month=01",
