@@ -38,6 +38,12 @@ const ALL_ADMIN_TABS: AdminNavTab[] = [
     icon: Database,
   },
   {
+    path: 'pipelines',
+    label: 'Pipeline',
+    subLabel: 'Airflow: lịch, run, kích hoạt',
+    icon: Workflow,
+  },
+  {
     path: 'users',
     label: 'Người dùng',
     subLabel: 'Tài khoản & mật khẩu',

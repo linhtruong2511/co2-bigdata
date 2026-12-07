@@ -145,12 +145,12 @@ Còn mở:
 - [ ] **U2.13** `GET /api/v1/admin/services`: Postgres, S3, Airflow, Dask scheduler (thay `psutil`); kiểm cách hỏi Dask scheduler trước khi viết
 
 **2c. Frontend**
-- [ ] **U2.14** `adminApi.ts` + kiểu dữ liệu mới; bỏ các hàm legacy tương ứng khỏi `co2Api.ts`
+- [ ] **U2.14** `adminApi.ts` + kiểu dữ liệu mới; bỏ các hàm legacy tương ứng khỏi `co2Api.ts` *Làm một nửa (2026-12-07):* `services/adminApi.ts` (`pipelineService`: `list`, `listRuns`, `getRun`, `trigger`, `setPaused`, `apiError`) + `types/pipeline.ts`; `run_id` được mã hóa khi vào đường dẫn. **Còn lại:** phần kho dữ liệu (overview/raw-files/processing-runs/partitions, chờ U2.1–U2.5) và bỏ các hàm legacy tương ứng khỏi `co2Api.ts`.
 - [ ] **U2.15** Admin Overview nối `/overview` + `/services` (`SystemKpiCards`, `ServiceTopology`; bỏ `HardwareTelemetry`)
 - [ ] **U2.16** `SatelliteDataManager` + `RawFilesModal` nối `/raw-files`, `/processing-runs`
 - [ ] **U2.17** `ParquetTreeCatalog` nối `/partitions`
-- [ ] **U2.18** Màn Pipeline: danh sách DAG, bảng run (poll 5 giây), chi tiết task
-- [ ] **U2.19** Form kích hoạt run (`start`/`end`/`force`/`lookback_days`/`retry_rejected`), cảnh báo `force` phải kèm `start` và đổi tham số QC/AOI/độ phân giải sẽ xử lý lại (đổi `params_hash`)
+- [x] **U2.18** Màn Pipeline: danh sách DAG, bảng run (poll 5 giây), chi tiết task *Làm (2026-12-07):* `views/admin/PipelinesView.tsx`, route `/admin/pipelines`, tab trong `AdminLayout`. Thẻ mỗi DAG (lịch, lần tới, run gần nhất, nút tạm dừng/bật, báo "CHƯA NẠP" khi `found=false`, báo lỗi nạp DAG), bảng run có phân trang 20, bấm run để xem task. Poll 5 giây, **bỏ qua khi tab bị ẩn**, bỏ kết quả của lượt tải cũ khi đổi DAG/trang nhanh. Kiểm bằng Playwright (API thật + Airflow 3.3.2 thật + Vite): hiển thị, chọn DAG, tạo run, bật/tạm dừng. `tsc`, `build` qua, `oxlint` không thêm cảnh báo.
+- [x] **U2.19** Form kích hoạt run (`start`/`end`/`force`/`lookback_days`/`retry_rejected`), cảnh báo `force` phải kèm `start` và đổi tham số QC/AOI/độ phân giải sẽ xử lý lại (đổi `params_hash`) *Làm (2026-12-07):* form theo từng DAG (ingest: `start/end/lookback_days/retry_rejected`; process: `start/end/force`), luật báo sớm ở `utils/pipelineForm.ts` (phản chiếu `co2.run_params`; backend vẫn kiểm lại), chỉ gửi trường đã điền. Nút Chạy bị khóa khi có lỗi; cảnh báo (không chặn) + hộp xác nhận cho backfill (ước tính ~4 phút/tệp ≈ số ngày), `retry_rejected`, `force` (số ngày bị ghi đè) và ghi chú đổi `params_hash`. **Lưu ý:** form không có ô QC/AOI/độ phân giải vì chúng nằm ở mã (`co2.processing.params`), nên cảnh báo `params_hash` chỉ là ghi chú; ô cấu hình thuộc U4.4. Chưa có test tự động cho FE (repo chưa có vitest).
 - [ ] **U2.20** **Nghiệm thu mốc demo 2:** kích hoạt `dag_process_xco2` từ UI, thấy chạy xong và số liệu kho cập nhật; chụp ảnh
 
 ### U-3. Lớp lưới ngày/tháng (đầu ra chính của M4) – **làm trước U-2 theo yêu cầu 2026-12-07; code xong, còn nghiệm thu trên dữ liệu thật**

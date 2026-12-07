@@ -10,3 +10,4 @@ export * from './admin/AdminSettingsView.tsx';
 export * from './admin/processing/ProcessingView.tsx';
 export * from './LoginView.tsx';
 export * from './admin/UsersManager.tsx';
+export * from './admin/PipelinesView.tsx';
