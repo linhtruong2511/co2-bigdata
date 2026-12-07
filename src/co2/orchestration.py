@@ -14,9 +14,9 @@ import nhau và không import module này), nên được phép import cả hai.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, date, datetime
+from datetime import date
 
-from co2 import domain
+from co2 import run_params
 
 log = logging.getLogger(__name__)
 
@@ -31,14 +31,10 @@ class IngestIncomplete(Exception):
 
 def parse_day(value: str | date | None, name: str) -> date | None:
     """``None``/chuỗi rỗng → ``None``; ``YYYY-MM-DD`` → ``date``; sai định dạng → ``FatalError``."""
-    if value is None or value == "":
-        return None
-    if isinstance(value, date):
-        return value
     try:
-        return date.fromisoformat(str(value))
-    except ValueError as e:
-        raise FatalError(f"tham số {name}={value!r} không phải ngày YYYY-MM-DD") from e
+        return run_params.parse_day(value, name)
+    except run_params.ParamError as e:
+        raise FatalError(str(e)) from e
 
 
 # ---------------------------------------------------------------- M1
@@ -65,16 +61,22 @@ def ingest_step(
     from co2.ingestion.pipeline import DEFAULT_LOOKBACK_DAYS
 
     try:
+        s, e = run_params.check_ingest_window(start, end)
+        lookback = (
+            DEFAULT_LOOKBACK_DAYS
+            if lookback_days is None
+            else run_params.check_lookback_days(lookback_days)
+        )
         summary = run_ingest(
-            start=parse_day(start, "start"),
-            end=parse_day(end, "end"),
-            lookback_days=DEFAULT_LOOKBACK_DAYS if lookback_days is None else int(lookback_days),
+            start=s,
+            end=e,
+            lookback_days=lookback,
             retry_rejected=bool(retry_rejected),
             **run_kwargs,
         )
     except NoWatermarkError as e:
         raise FatalError(str(e)) from e
-    except ValueError as e:  # start sau end
+    except ValueError as e:  # ParamError (là ValueError) và start sau end từ run_ingest
         raise FatalError(str(e)) from e
     # Lỗi tìm kiếm (hết retry nội bộ) là IngestionError khác: để nó nổi lên, Airflow sẽ retry.
 
@@ -123,13 +125,10 @@ def process_step(
     """
     from co2.processing.pipeline import run
 
-    s, e = parse_day(start, "start"), parse_day(end, "end")
-    if force and s is None:
-        raise FatalError("force=true phải kèm start (và nên kèm end) để không xử lý lại cả kho")
-    s = s or domain.TIME_START
-    e = e or today or datetime.now(UTC).date()
-    if s > e:
-        raise FatalError(f"start {s} sau end {e}")
+    try:
+        s, e = run_params.resolve_process_window(start, end, force=bool(force), today=today)
+    except run_params.ParamError as exc:
+        raise FatalError(str(exc)) from exc
 
     own_client = None
     if client is None and dask_address:

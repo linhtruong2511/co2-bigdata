@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from co2 import __version__
 from co2.api import analytics, auth, grid, health, pipelines, user_admin
-from co2.api.airflow import AirflowClient, AirflowUnavailable
+from co2.api.airflow import AirflowClient, AirflowNotFound, AirflowRejected, AirflowUnavailable
 from co2.api.config import ApiSettings
 from co2.api.db import make_async_engine, make_sessionmaker
 from co2.api.grid import GridError, GridStore
@@ -105,6 +105,17 @@ def create_app(
     async def _airflow_unavailable(_: Request, exc: AirflowUnavailable) -> JSONResponse:
         # Thông báo của AirflowUnavailable không chứa địa chỉ, tài khoản hay token (xem airflow.py)
         return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+    @app.exception_handler(AirflowNotFound)
+    async def _airflow_not_found(_: Request, exc: AirflowNotFound) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+    @app.exception_handler(AirflowRejected)
+    async def _airflow_rejected(_: Request, exc: AirflowRejected) -> JSONResponse:
+        # Airflow từ chối yêu cầu hợp lệ về hình thức (ví dụ conf sai kiểu Param): chuyển lý do của nó
+        # cho người dùng; 400/409/422 giữ nguyên mã, riêng 400 đổi thành 422 cho thống nhất với kiểm tra phía ta.
+        status = 422 if exc.status_code == 400 else exc.status_code
+        return JSONResponse(status_code=status, content={"detail": exc.detail or str(exc)})
 
     @app.exception_handler(OperationalError)
     @app.exception_handler(InterfaceError)

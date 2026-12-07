@@ -21,6 +21,13 @@ def test_import_ingestion_and_processing():
         ("co2.stations", ["co2.ingestion", "co2.processing", "co2.orchestration", "co2.api"]),
         ("co2.storage", ["co2.api", "co2.ingestion", "co2.processing", "co2.orchestration"]),
         ("co2.domain", ["co2.ingestion", "co2.processing", "co2.storage", "co2.api"]),
+        # API không được kéo pipeline: luật tham số của DAG đến từ co2.run_params, không từ orchestration
+        ("co2.api.app", ["co2.ingestion", "co2.processing", "co2.orchestration"]),
+        # luật tham số dùng chung cho DAG và API: phải nhẹ, không kéo pipeline nặng vào API
+        (
+            "co2.run_params",
+            ["co2.ingestion", "co2.processing", "co2.orchestration", "co2.storage", "co2.api"],
+        ),
     ],
 )
 def test_modules_do_not_import_each_other(module, forbidden):
@@ -45,6 +52,8 @@ def test_modules_do_not_import_each_other(module, forbidden):
         "co2.orchestration",
         "co2.api",
         "co2.api.app",
+        "co2.api.pipelines",
+        "co2.run_params",
         "co2.stations",
     ],
 )

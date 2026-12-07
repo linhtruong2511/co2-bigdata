@@ -234,3 +234,12 @@ def test_monthly_aggregates_only_affected_months(env, layout):
 @pytest.mark.integration
 def test_monthly_with_no_new_days_does_nothing(env):
     assert env.monthly([]) == {"months": [], "written": []}
+
+
+# --- luật tham số dùng chung với API (co2.run_params) ------------------------------------------
+@pytest.mark.parametrize("bad", [-1, 367, True, "abc"])
+def test_ingest_lookback_out_of_range_is_fatal(fake_ingest, bad):
+    calls, _ = fake_ingest
+    with pytest.raises(orch.FatalError, match="lookback_days"):
+        orch.ingest_step(lookback_days=bad)
+    assert calls == []  # chưa gọi run_ingest: sai tham số thì không đụng NASA/S3

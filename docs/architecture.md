@@ -139,7 +139,7 @@ TimescaleDB (hypertable, nén, continuous aggregate) **[HOÃN]**: dữ liệu nh
 ### M6 – API (`/api/v1`) – tối thiểu
 - Thành phần: Routers (products, tiles, admin), Auth (**đăng nhập riêng + JWT HS256, một vai trò – xong, đảo quyết định hoãn JWT**; OAuth2/API key **[HOÃN]**), Service layer, Data access (SQLAlchemy async + asyncpg), Tile service (TiTiler đọc COG), Cache Redis **[HOÃN]**, Admin (gọi Airflow REST, publish thủ công qua M7).
 - **Đã có (U-3):** `GET /grid/times?kind=daily|monthly`, `GET /grid/{kind}/{time}` (lát cắt thưa dạng cột), `GET /grid/{kind}/point` (chuỗi tại một ô); đọc Zarr bằng `GridStore` (Dataset mở một lần, danh sách thời điểm cache 60 s).
-- **Đã có (U2.9):** `GET /admin/pipelines` (hai DAG của nền tảng + run gần nhất, qua Airflow REST; `co2/api/pipelines.py`).
+- **Đã có (U2.9–U2.12):** `GET /admin/pipelines` (hai DAG của nền tảng + run gần nhất), `GET .../{dag_id}/runs[/{run_id}]` (lịch sử, chi tiết kèm task), `POST .../{dag_id}/runs` (kích hoạt, 202; tham số kiểm bằng `co2.run_params`, cùng luật với DAG), `PATCH .../{dag_id}` (pause/unpause); qua Airflow REST, chỉ hai DAG trong whitelist (`co2/api/pipelines.py`).
 - Endpoint làm: `GET /products`, `/products/{id}`, `/products/{id}/point`, `/products/timeseries`, `/tiles/{product_id}/{z}/{x}/{y}.png`; admin: `GET /admin/pipelines`, `POST /admin/products/{id}/publish`.
 - Endpoint **[HOÃN]**: `/stations`, `/stations/{id}/measurements`; `/xco2/soundings` (làm nếu còn thời gian).
 - Quy tắc: version trong đường dẫn; giới hạn bbox/thời gian/số bản ghi + phân trang; OpenAPI tại `/docs`; **không** trả raster lớn qua JSON (dùng tile hoặc presigned URL COG).
@@ -204,6 +204,7 @@ models/<mlflow experiment>/<run id>/artifacts/...
 - `src/co2/domain.py` – hằng số miền bài toán dùng chung (AOI, lưới 0,1°, trục thời gian, biến Lite, mặc định OCO-2).
 - `src/co2/storage/` – điểm truy cập duy nhất tới S3 + Postgres: `config`, `db`, `s3`, `paths` (quy ước mục 6), `zarr_io`, `parquet_io`, `cog_io`, `raw_io`, `models` (SQLAlchemy, nguồn sự thật của schema), `catalog` (`raw_files`, `products`), `runs` (`processing_runs`).
 - `src/co2/ingestion/` – M1 chỉ OCO-2: `connectors/earthdata`, `downloader` (retry, kiểm kích thước), `validator`, `registrar`, `pipeline.run_ingest()`; CLI `python -m co2.ingestion`.
+- `src/co2/run_params.py` – luật kiểm tham số run (ngày, `force` kèm `start`, `lookback_days`) dùng chung cho `orchestration` và `co2.api.pipelines`; hàm thuần, không kéo pipeline nặng.
 - `src/co2/orchestration.py` – lớp keo cho DAG (`ingest_step`, `process_step`, `monthly_step`, `FatalError`, `IngestIncomplete`): import cả `ingestion` lẫn `processing` (hai module đó không import nó), không phụ thuộc Airflow.
 - `src/co2/processing/` – M4: hàm thuần `qc`/`subset`/`gridding`/`params`, `discover`, `reader`, `writer`, `pipeline.run()` (Dask, driver là nơi duy nhất ghi), `monthly.run_monthly()`, `cluster`; CLI `python -m co2.processing[.monthly]`.
 - `tests/`, `migrations/` (Alembic), `scripts/` (di chuyển dữ liệu cũ, benchmark), `deploy/` (Docker Compose: Postgres/PostGIS + SeaweedFS), `dags/` (`dag_ingest_oco2.py`, `dag_process_xco2.py`, `co2_assets.py` chứa Asset dùng chung), `stations/` (CSV trạm gốc, xem mục "Dữ liệu trạm"), `docs/`.
