@@ -139,6 +139,7 @@ TimescaleDB (hypertable, nén, continuous aggregate) **[HOÃN]**: dữ liệu nh
 ### M6 – API (`/api/v1`) – tối thiểu
 - Thành phần: Routers (products, tiles, admin), Auth (**đăng nhập riêng + JWT HS256, một vai trò – xong, đảo quyết định hoãn JWT**; OAuth2/API key **[HOÃN]**), Service layer, Data access (SQLAlchemy async + asyncpg), Tile service (TiTiler đọc COG), Cache Redis **[HOÃN]**, Admin (gọi Airflow REST, publish thủ công qua M7).
 - **Đã có (U-3):** `GET /grid/times?kind=daily|monthly`, `GET /grid/{kind}/{time}` (lát cắt thưa dạng cột), `GET /grid/{kind}/point` (chuỗi tại một ô); đọc Zarr bằng `GridStore` (Dataset mở một lần, danh sách thời điểm cache 60 s).
+- **Đã có (U2.9):** `GET /admin/pipelines` (hai DAG của nền tảng + run gần nhất, qua Airflow REST; `co2/api/pipelines.py`).
 - Endpoint làm: `GET /products`, `/products/{id}`, `/products/{id}/point`, `/products/timeseries`, `/tiles/{product_id}/{z}/{x}/{y}.png`; admin: `GET /admin/pipelines`, `POST /admin/products/{id}/publish`.
 - Endpoint **[HOÃN]**: `/stations`, `/stations/{id}/measurements`; `/xco2/soundings` (làm nếu còn thời gian).
 - Quy tắc: version trong đường dẫn; giới hạn bbox/thời gian/số bản ghi + phân trang; OpenAPI tại `/docs`; **không** trả raster lớn qua JSON (dùng tile hoặc presigned URL COG).

@@ -17,7 +17,7 @@ from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from co2 import __version__
-from co2.api import analytics, auth, grid, health, user_admin
+from co2.api import analytics, auth, grid, health, pipelines, user_admin
 from co2.api.airflow import AirflowClient, AirflowUnavailable
 from co2.api.config import ApiSettings
 from co2.api.db import make_async_engine, make_sessionmaker
@@ -124,5 +124,6 @@ def create_app(
     api.include_router(user_admin.router, dependencies=protected)
     api.include_router(analytics.router, dependencies=protected)
     api.include_router(grid.router, dependencies=protected)
+    api.include_router(pipelines.router, dependencies=protected)
     app.include_router(api)
     return app
