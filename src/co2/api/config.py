@@ -43,6 +43,9 @@ class ApiSettings:
     airflow_password: str = field(default="", repr=False)
     # Chờ tối đa cho mỗi lệnh gọi Airflow (giây); hết giờ thì coi là không phản hồi (503).
     airflow_timeout_s: float = 10.0
+    # Dashboard của Dask scheduler (U2.13), vd `http://dask-scheduler:8787`; chỉ để hỏi trạng thái worker.
+    # Rỗng = chưa cấu hình: trang dịch vụ báo "unconfigured", phần còn lại của API không bị ảnh hưởng.
+    dask_dashboard_url: str = ""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> ApiSettings:
@@ -114,6 +117,12 @@ class ApiSettings:
                 f"API_AIRFLOW_URL phải bắt đầu bằng http:// hoặc https://, nhận được {airflow_url!r}"
             )
 
+        dask_url = (get("API_DASK_DASHBOARD_URL") or "").rstrip("/")
+        if dask_url and not dask_url.startswith(("http://", "https://")):
+            raise ConfigError(
+                f"API_DASK_DASHBOARD_URL phải bắt đầu bằng http:// hoặc https://, nhận được {dask_url!r}"
+            )
+
         return cls(
             cors_origins=origins,
             max_limit=max_limit,
@@ -123,6 +132,7 @@ class ApiSettings:
             airflow_username=get("API_AIRFLOW_USERNAME") or default.airflow_username,
             airflow_password=get("API_AIRFLOW_PASSWORD") or "",
             airflow_timeout_s=airflow_timeout,
+            dask_dashboard_url=dask_url,
             jwt_secret=get("API_JWT_SECRET") or "",
             token_ttl_minutes=positive_int("API_TOKEN_TTL_MINUTES", default.token_ttl_minutes),
             login_max_failures=positive_int("API_LOGIN_MAX_FAILURES", default.login_max_failures),

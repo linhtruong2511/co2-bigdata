@@ -14,15 +14,10 @@ import type {
   IPublishRequest,
   IPublishResponse,
   IPublishStatusResponse,
-  IPartitionItem,
   IStationCreatePayload,
   IStationUpdatePayload,
   IImportCsvResult,
-  ISystemMetrics,
-  ILakeOverview,
   IRasterLayerItem,
-  IRawFilesResponse,
-  IPartitionTreeYear,
 } from '../types/co2.ts';
 
 import { API_BASE } from './apiBase.ts';
@@ -97,45 +92,7 @@ export const co2Service = {
   getRasterLayers: (): Promise<IRasterLayerItem[]> =>
     api.get<IRasterLayerItem[]>('/geonode/raster-layers').then((r) => r.data),
 
-  // Admin APIs
-  getSystemMetrics: (): Promise<ISystemMetrics> =>
-    api.get<ISystemMetrics>('/system/metrics').then((r) => r.data),
-
-  getLakeOverview: (): Promise<ILakeOverview> =>
-    api.get<ILakeOverview>('/ingest/overview').then((r) => r.data),
-
-  getIngestStatus: (): Promise<any> =>
-    api.get<any>('/ingest/status').then((r) => r.data),
-
-  startIngest: (payload: { satellite: string; limit: number | null; force: boolean }): Promise<any> =>
-    api.post<any>('/ingest/start', payload).then((r) => r.data),
-
-  getAdminSatellitePartitions: (): Promise<IPartitionItem[]> =>
-    api.get<IPartitionItem[]>('/admin/satellite/partitions').then((r) => r.data),
-
-  getSatelliteRawFiles: (satellite = 'OCO2', status = 'all'): Promise<IRawFilesResponse> =>
-    api.get<IRawFilesResponse>('/admin/satellite/raw-files', { params: { satellite, status } }).then((r) => r.data),
-
-  ingestSelectedFiles: (payload: { satellite: string; file_paths: string[]; force?: boolean }): Promise<any> =>
-    api.post<any>('/admin/satellite/ingest-selected', payload).then((r) => r.data),
-
-  getSatellitePartitionsTree: (satellite?: string): Promise<IPartitionTreeYear[]> =>
-    api.get<IPartitionTreeYear[]>('/admin/satellite/partitions-tree', { params: { satellite } }).then((r) => r.data),
-
-  getSatelliteExportUrl: (params: { satellite?: string; year?: number; month?: string; file_name?: string; format?: string; limit?: number }): string => {
-    const q = new URLSearchParams();
-    if (params.satellite) q.set('satellite', params.satellite);
-    if (params.year) q.set('year', String(params.year));
-    if (params.month) q.set('month', params.month);
-    if (params.file_name) q.set('file_name', params.file_name);
-    if (params.format) q.set('format', params.format);
-    if (params.limit !== undefined) q.set('limit', String(params.limit));
-    return `${API_BASE}/admin/satellite/export?${q.toString()}`;
-  },
-
-  verifySatelliteLake: (): Promise<{ status: string; total_files: number; errors: any[] }> =>
-    api.post<{ status: string; total_files: number; errors: any[] }>('/admin/satellite/verify').then((r) => r.data),
-
+  // Admin APIs (trạm mặt đất; kho/pipeline/dịch vụ ở adminApi.ts)
   createGroundStation: (payload: IStationCreatePayload): Promise<IGroundStationItem> =>
     api.post<IGroundStationItem>('/admin/stations', payload).then((r) => r.data),
 

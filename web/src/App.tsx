@@ -12,7 +12,7 @@ import {
   SettingsView,
   AdminLayout,
   AdminOverviewView,
-  SatelliteDataManager,
+  DataLakeView,
   GroundStationManager,
   AdminSettingsView,
   ProcessingView,
@@ -55,7 +55,7 @@ export default function App(): React.ReactElement {
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<Navigate to="overview" replace />} />
           <Route path="overview" element={<AdminOverviewView />} />
-          <Route path="satellite" element={<SatelliteDataManager />} />
+          <Route path="satellite" element={<DataLakeView />} />
           <Route path="pipelines" element={<PipelinesView />} />
           <Route path="users" element={<UsersManager />} />
           {FEATURES.stations && <Route path="stations" element={<GroundStationManager />} />}

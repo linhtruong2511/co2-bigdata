@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Loader2, Pause, Play, RefreshCw, Rocket } from 'lucide-react';
 import { apiError, pipelineService } from '../../services/adminApi.ts';
+import { StatusBadge } from './components/StatusBadge.tsx';
 import type { IPipeline, IPipelineRun, IPipelineRunDetail } from '../../types/pipeline.ts';
 import {
   EMPTY_FORM,
@@ -20,16 +21,8 @@ const ACTIVE = new Set(['queued', 'running']);
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN') : '—');
 const dur = (s: number | null) => (s == null ? '—' : s < 90 ? `${Math.round(s)} giây` : `${(s / 60).toFixed(1)} phút`);
 
-const STATE_STYLE: Record<string, string> = {
-  success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  failed: 'bg-rose-50 text-rose-700 border-rose-200',
-  running: 'bg-sky-50 text-sky-700 border-sky-200',
-  queued: 'bg-amber-50 text-amber-700 border-amber-200',
-};
 const StateBadge: React.FC<{ state: string | null }> = ({ state }) => (
-  <span className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold ${STATE_STYLE[state ?? ''] ?? 'bg-slate-50 text-slate-600 border-slate-200'}`}>
-    {state ?? 'chưa lập lịch'}
-  </span>
+  <StatusBadge state={state} empty="chưa lập lịch" />
 );
 
 const DAG_TITLE: Record<string, string> = {

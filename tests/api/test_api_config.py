@@ -128,3 +128,11 @@ def test_airflow_overrides_strip_trailing_slash_and_hide_password_in_repr():
 def test_airflow_invalid_values_raise(name, value):
     with pytest.raises(ConfigError, match=name):
         ApiSettings.from_env({name: value})
+
+
+def test_dask_dashboard_url():
+    assert ApiSettings.from_env({}).dask_dashboard_url == ""
+    s = ApiSettings.from_env({"API_DASK_DASHBOARD_URL": "http://dask-scheduler:8787/"})
+    assert s.dask_dashboard_url == "http://dask-scheduler:8787"
+    with pytest.raises(ConfigError, match="API_DASK_DASHBOARD_URL"):
+        ApiSettings.from_env({"API_DASK_DASHBOARD_URL": "dask-scheduler:8787"})

@@ -72,17 +72,7 @@ export interface ISoundingCompactData {
 }
 
 export type ActiveViewType = 'explorer' | 'stations' | 'settings' | 'admin';
-export type AdminTabType = 'overview' | 'satellite' | 'stations' | 'settings';
-
-export interface IPartitionItem {
-  satellite: string;
-  year: number;
-  month: string;
-  file_count: number;
-  size_mb: number;
-  soundings: number;
-  path: string;
-}
+export type AdminTabType = 'overview' | 'satellite' | 'pipelines' | 'users' | 'stations' | 'settings';
 
 export interface IStationCreatePayload {
   station_code: string;
@@ -106,49 +96,6 @@ export interface IImportCsvResult {
   status: string;
   imported_records: number;
   affected_stations: string[];
-}
-
-export interface ISystemMetrics {
-  cpu: {
-    percent: number;
-    cores_logical: number;
-    cores_physical: number;
-  };
-  memory: {
-    percent: number;
-    used_gb: number;
-    total_gb: number;
-  };
-  disk: {
-    percent: number;
-    free_gb: number;
-    total_gb: number;
-  };
-  host: {
-    os: string;
-    release: string;
-    architecture: string;
-    python_version: string;
-  };
-  engine: {
-    duckdb_version: string;
-  };
-  uptime_seconds: number;
-}
-
-export interface ILakeOverview {
-  raw_files: {
-    total: number;
-    OCO2: number;
-    GOSAT2: number;
-  };
-  parquet_files: {
-    total: number;
-  };
-  data_lake: {
-    total_size_mb: number;
-    total_soundings: number;
-  };
 }
 
 export interface IGroundStationItem {
@@ -248,46 +195,4 @@ export interface IPublishStatusResponse {
   dataset_url?: string;
   wms_url?: string;
   error?: string | null;
-}
-
-export interface IRawFileItem {
-  filename: string;
-  full_path: string;
-  size_mb: number;
-  year: number;
-  month: string;
-  status: 'unprocessed' | 'imported';
-  modified_time: string;
-}
-
-export interface IRawFilesResponse {
-  satellite: string;
-  total_raw: number;
-  unprocessed_count: number;
-  imported_count: number;
-  files: IRawFileItem[];
-}
-
-export interface IPartitionTreeFile {
-  filename: string;
-  satellite: string;
-  size_mb: number;
-  soundings: number;
-  path: string;
-}
-
-export interface IPartitionTreeMonth {
-  month: string;
-  file_count: number;
-  size_mb: number;
-  soundings: number;
-  files: IPartitionTreeFile[];
-}
-
-export interface IPartitionTreeYear {
-  year: number;
-  total_files: number;
-  total_size_mb: number;
-  total_soundings: number;
-  months: IPartitionTreeMonth[];
 }

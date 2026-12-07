@@ -1,6 +1,15 @@
 // API quản trị (backend: co2.api.pipelines). Trình duyệt không gọi thẳng Airflow: mọi thứ đi qua API của ta.
 import axios from 'axios';
 import type {
+  IOverview,
+  IPage,
+  IProcessingRun,
+  IRawFile,
+  IRawFilesQuery,
+  IRunsQuery,
+  IServiceStatus,
+} from '../types/admin.ts';
+import type {
   IPipeline,
   IPipelineRun,
   IPipelineRunDetail,
@@ -46,6 +55,21 @@ export const pipelineService = {
       is_paused: paused,
     });
     return data;
+  },
+};
+
+export const adminService = {
+  async overview(): Promise<IOverview> {
+    return (await api.get<IOverview>('/admin/overview')).data;
+  },
+  async services(): Promise<IServiceStatus[]> {
+    return (await api.get<IServiceStatus[]>('/admin/services')).data;
+  },
+  async rawFiles(params: IRawFilesQuery): Promise<IPage<IRawFile>> {
+    return (await api.get<IPage<IRawFile>>('/admin/raw-files', { params })).data;
+  },
+  async processingRuns(params: IRunsQuery): Promise<IPage<IProcessingRun>> {
+    return (await api.get<IPage<IProcessingRun>>('/admin/processing-runs', { params })).data;
   },
 };
 

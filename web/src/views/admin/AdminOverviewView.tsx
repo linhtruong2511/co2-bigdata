@@ -1,38 +1,49 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { RotateCw } from 'lucide-react';
-import { co2Service } from '../../services/co2Api.ts';
-import type { ISystemMetrics, ILakeOverview } from '../../types/co2.ts';
+import { adminService, apiError } from '../../services/adminApi.ts';
+import type { IOverview, IServiceStatus } from '../../types/admin.ts';
 import { SystemKpiCards } from './components/SystemKpiCards.tsx';
-import { HardwareTelemetry } from './components/HardwareTelemetry.tsx';
 import { ServiceTopology } from './components/ServiceTopology.tsx';
 
+const POLL_MS = 5000;
+
+/** Tổng quan (U2.15): số liệu kho từ `/admin/overview`, trạng thái dịch vụ từ `/admin/services`. */
 export const AdminOverviewView: React.FC = () => {
-  const [metrics, setMetrics] = useState<ISystemMetrics | null>(null);
-  const [overview, setOverview] = useState<ILakeOverview | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [overview, setOverview] = useState<IOverview | null>(null);
+  const [services, setServices] = useState<IServiceStatus[] | null>(null);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
+  const [servicesError, setServicesError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const fetchData = useCallback(async () => {
-    try {
-      const [m, ov] = await Promise.all([
-        co2Service.getSystemMetrics().catch(() => null),
-        co2Service.getLakeOverview().catch(() => null),
-      ]);
-      if (m) setMetrics(m);
-      if (ov) setOverview(ov);
-    } catch (err) {
-      console.warn('Failed to fetch admin overview telemetry:', err);
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
+    // Hai nguồn độc lập: một bên lỗi (vd Postgres tắt) không làm mất bên kia
+    const [ov, sv] = await Promise.allSettled([adminService.overview(), adminService.services()]);
+    if (ov.status === 'fulfilled') {
+      setOverview(ov.value);
+      setOverviewError(null);
+    } else {
+      setOverviewError(apiError(ov.reason));
     }
+    if (sv.status === 'fulfilled') {
+      setServices(sv.value);
+      setServicesError(null);
+    } else {
+      setServicesError(apiError(sv.reason));
+    }
+    setIsLoading(false);
+    setIsRefreshing(false);
   }, []);
 
   useEffect(() => {
-    fetchData();
-    // Auto-poll metrics every 4s
-    const timer = setInterval(fetchData, 4000);
-    return () => clearInterval(timer);
+    const first = setTimeout(fetchData, 0);
+    const timer = setInterval(() => {
+      if (!document.hidden) fetchData();
+    }, POLL_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
   }, [fetchData]);
 
   const handleManualRefresh = () => {
@@ -42,14 +53,11 @@ export const AdminOverviewView: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Title & Refresh Action */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Tổng Quan Hệ Thống &amp; Telemetry
-          </h1>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Tổng Quan Hệ Thống</h1>
           <p className="mt-1 text-xs text-slate-500">
-            Giám sát tài nguyên phần cứng, dung lượng kho Parquet Lake và tình trạng các dịch vụ nền tảng.
+            Số liệu kho dữ liệu và tình trạng các dịch vụ nền tảng. Tự làm mới mỗi {POLL_MS / 1000} giây.
           </p>
         </div>
 
@@ -64,18 +72,13 @@ export const AdminOverviewView: React.FC = () => {
         </button>
       </div>
 
-      {/* Row 1: KPI Cards */}
+      {overviewError && (
+        <p role="alert" className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+          Không đọc được số liệu kho: {overviewError}
+        </p>
+      )}
       <SystemKpiCards overview={overview} isLoading={isLoading} />
-
-      {/* Row 2: Hardware Telemetry & Services Topology */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          <HardwareTelemetry metrics={metrics} isLoading={isLoading} />
-        </div>
-        <div>
-          <ServiceTopology />
-        </div>
-      </section>
+      <ServiceTopology services={services} error={servicesError} />
     </div>
   );
 };

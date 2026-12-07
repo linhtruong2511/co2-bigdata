@@ -1,0 +1,92 @@
+// Kiểu dữ liệu của /admin/overview, /admin/services, /admin/raw-files, /admin/processing-runs
+// (backend: co2.api.admin_data, co2.api.services).
+
+/** Trạng thái xử lý (công đoạn grid) của một tệp RAW OCO-2, so với params_hash hiện hành. */
+export type ProcessingState = 'OK' | 'ERROR' | 'STALE' | 'PENDING';
+
+export interface IOverview {
+  raw: {
+    total: number;
+    by_status: Record<string, number>; // REGISTERED / REJECTED
+    by_source: Record<string, number>;
+    total_size_bytes: number;
+    time_start: string | null;
+    time_end: string | null;
+  };
+  processing: {
+    stage: string;
+    params_hash: string;
+    by_state: Record<ProcessingState, number>;
+  };
+}
+
+export type ServiceStatus = 'ok' | 'degraded' | 'down' | 'unconfigured';
+
+export interface IServiceStatus {
+  name: 'postgres' | 's3' | 'airflow' | 'dask' | string;
+  status: ServiceStatus;
+  detail: string;
+  latency_ms: number | null;
+  info: Record<string, unknown>;
+}
+
+export interface IRawFile {
+  id: number;
+  source: string;
+  product: string;
+  version: string;
+  file_name: string;
+  object_key: string;
+  time_start: string | null;
+  time_end: string | null;
+  size_bytes: number | null;
+  status: 'REGISTERED' | 'REJECTED' | string;
+  reject_reason: string | null;
+  ingested_at: string;
+  has_footprint: boolean; // false: không có sounding nào trong AOI
+  processing: ProcessingState | null; // null: không áp dụng (REJECTED, nguồn khác)
+  processing_error: string | null;
+}
+
+export interface IPage<T> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+  params_hash: string;
+}
+
+export interface IProcessingRun {
+  id: number;
+  raw_file_id: number;
+  file_name: string;
+  stage: string;
+  params_hash: string;
+  is_current: boolean; // false = xử lý bằng tham số cũ
+  status: 'OK' | 'ERROR' | string;
+  error: string | null;
+  n_total: number | null;
+  n_aoi: number | null;
+  n_qc: number | null;
+  n_cells: number | null;
+  elapsed_s: number | null;
+  processed_at: string;
+}
+
+export interface IRawFilesQuery {
+  status?: string;
+  source?: string;
+  processing?: ProcessingState;
+  start?: string;
+  end?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface IRunsQuery {
+  status?: string;
+  stage?: string;
+  raw_file_id?: number;
+  limit?: number;
+  offset?: number;
+}

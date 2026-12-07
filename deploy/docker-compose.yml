@@ -218,6 +218,7 @@ services:
       API_AIRFLOW_URL: http://airflow-apiserver:8080
       API_AIRFLOW_USERNAME: ${API_AIRFLOW_USERNAME:-admin}
       API_AIRFLOW_PASSWORD: ${API_AIRFLOW_PASSWORD:-}
+      API_DASK_DASHBOARD_URL: http://dask-scheduler:8787
       # FE phục vụ cùng origin qua nginx nên không bật CORS (API_CORS_ORIGINS để trống).
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"

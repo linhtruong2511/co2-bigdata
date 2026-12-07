@@ -27,14 +27,14 @@ interface AdminNavTab {
 const ALL_ADMIN_TABS: AdminNavTab[] = [
   {
     path: 'overview',
-    label: 'Tổng quan & Telemetry',
-    subLabel: 'Tài nguyên host & dịch vụ',
+    label: 'Tổng quan',
+    subLabel: 'Số liệu kho & dịch vụ',
     icon: Activity,
   },
   {
     path: 'satellite',
-    label: 'Quản lý CO2 Vệ tinh',
-    subLabel: 'Parquet Lake & Ingest',
+    label: 'Kho dữ liệu',
+    subLabel: 'Tệp RAW & lịch sử xử lý',
     icon: Database,
   },
   {

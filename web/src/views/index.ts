@@ -4,7 +4,7 @@ export * from './StationDetailView.tsx';
 export * from './SettingsView.tsx';
 export * from './admin/AdminLayout.tsx';
 export * from './admin/AdminOverviewView.tsx';
-export * from './admin/SatelliteDataManager.tsx';
+export * from './admin/DataLakeView.tsx';
 export * from './admin/GroundStationManager.tsx';
 export * from './admin/AdminSettingsView.tsx';
 export * from './admin/processing/ProcessingView.tsx';

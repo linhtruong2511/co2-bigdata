@@ -170,6 +170,18 @@ class AirflowClient:
             raise AirflowRejected(status, _detail(response))
         return response.json()
 
+    async def health(self) -> dict:
+        """`GET /api/v2/monitor/health`: trạng thái metadatabase, scheduler, dag-processor, triggerer. Endpoint
+        này **công khai** ở Airflow 3.3.2 (đã kiểm: không token vẫn 200), nên không xin token; vì thế một Airflow
+        sống nhưng từ chối tài khoản dịch vụ vẫn báo "sống" ở đây (lệnh điều khiển mới báo 503)."""
+        try:
+            response = await self._http.get(_path("monitor", "health"))
+        except httpx.HTTPError as exc:
+            raise self._unreachable(exc) from None
+        if response.status_code != 200:
+            raise AirflowUnavailable(f"Airflow trả HTTP {response.status_code} cho health")
+        return response.json()
+
     # ------------------------------------------------------------------ thao tác (U2.9–U2.13)
     async def list_dags(self, *, dag_id_pattern: str | None = None, limit: int = 100) -> dict:
         """`{"dags": [...], "total_entries": n}`. Rỗng cho đến khi dag-processor quét xong DAG."""
