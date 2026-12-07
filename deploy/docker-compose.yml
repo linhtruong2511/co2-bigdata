@@ -213,6 +213,11 @@ services:
       # Khóa ký JWT đăng nhập: bắt buộc, không có mặc định. Để trống (`:-`) thay vì `:?` để thiếu khóa
       # chỉ làm `api` không khởi động (log nêu rõ lý do), chứ không làm hỏng mọi lệnh compose khác.
       API_JWT_SECRET: ${API_JWT_SECRET:-}
+      # Airflow REST cho các endpoint pipeline (U2.8). Dev: SimpleAuthManager ALL_ADMINS bỏ qua tên và
+      # mật khẩu, nên để trống cũng chạy; đổi sang auth manager thật thì đặt tài khoản dịch vụ ở đây.
+      API_AIRFLOW_URL: http://airflow-apiserver:8080
+      API_AIRFLOW_USERNAME: ${API_AIRFLOW_USERNAME:-admin}
+      API_AIRFLOW_PASSWORD: ${API_AIRFLOW_PASSWORD:-}
       # FE phục vụ cùng origin qua nginx nên không bật CORS (API_CORS_ORIGINS để trống).
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"

@@ -93,3 +93,38 @@ def test_auth_overrides():
 def test_auth_numbers_validated(name, value):
     with pytest.raises(ConfigError, match=name):
         ApiSettings.from_env({name: value})
+
+
+def test_airflow_defaults_mean_not_configured():
+    s = ApiSettings.from_env({})
+    assert s.airflow_url == ""  # chưa cấu hình: endpoint pipeline trả 503
+    assert s.airflow_username == "admin"
+    assert s.airflow_password == ""
+    assert s.airflow_timeout_s == 10.0
+
+
+def test_airflow_overrides_strip_trailing_slash_and_hide_password_in_repr():
+    s = ApiSettings.from_env(
+        {
+            "API_AIRFLOW_URL": " http://airflow-apiserver:8080/ ",
+            "API_AIRFLOW_USERNAME": "svc",
+            "API_AIRFLOW_PASSWORD": "hunter2",
+            "API_AIRFLOW_TIMEOUT_S": "2.5",
+        }
+    )
+    assert s.airflow_url == "http://airflow-apiserver:8080"
+    assert (s.airflow_username, s.airflow_password, s.airflow_timeout_s) == ("svc", "hunter2", 2.5)
+    assert "hunter2" not in repr(s)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("API_AIRFLOW_URL", "airflow-apiserver:8080"),
+        ("API_AIRFLOW_TIMEOUT_S", "soon"),
+        ("API_AIRFLOW_TIMEOUT_S", "0"),
+    ],
+)
+def test_airflow_invalid_values_raise(name, value):
+    with pytest.raises(ConfigError, match=name):
+        ApiSettings.from_env({name: value})

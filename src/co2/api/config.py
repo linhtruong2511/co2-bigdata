@@ -36,6 +36,13 @@ class ApiSettings:
     login_window_minutes: int = 15
     # Thời gian chờ tối đa cho mỗi phép kiểm tra phụ thuộc ở /health (giây).
     health_timeout_s: float = 3.0
+    # Airflow REST (U2.8): địa chỉ gốc của api-server (không kèm /api/v2) và tài khoản dịch vụ.
+    # Rỗng = chưa cấu hình: các endpoint pipeline trả 503, phần còn lại của API không bị ảnh hưởng.
+    airflow_url: str = ""
+    airflow_username: str = "admin"
+    airflow_password: str = field(default="", repr=False)
+    # Chờ tối đa cho mỗi lệnh gọi Airflow (giây); hết giờ thì coi là không phản hồi (503).
+    airflow_timeout_s: float = 10.0
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> ApiSettings:
@@ -92,11 +99,30 @@ class ApiSettings:
             if health_timeout <= 0:
                 raise ConfigError(f"API_HEALTH_TIMEOUT_S phải > 0, nhận được {health_timeout}")
 
+        airflow_timeout = default.airflow_timeout_s
+        if raw := get("API_AIRFLOW_TIMEOUT_S"):
+            try:
+                airflow_timeout = float(raw)
+            except ValueError:
+                raise ConfigError(f"API_AIRFLOW_TIMEOUT_S phải là số, nhận được {raw!r}") from None
+            if airflow_timeout <= 0:
+                raise ConfigError(f"API_AIRFLOW_TIMEOUT_S phải > 0, nhận được {airflow_timeout}")
+
+        airflow_url = (get("API_AIRFLOW_URL") or "").rstrip("/")
+        if airflow_url and not airflow_url.startswith(("http://", "https://")):
+            raise ConfigError(
+                f"API_AIRFLOW_URL phải bắt đầu bằng http:// hoặc https://, nhận được {airflow_url!r}"
+            )
+
         return cls(
             cors_origins=origins,
             max_limit=max_limit,
             auth_enabled=auth_enabled,
             health_timeout_s=health_timeout,
+            airflow_url=airflow_url,
+            airflow_username=get("API_AIRFLOW_USERNAME") or default.airflow_username,
+            airflow_password=get("API_AIRFLOW_PASSWORD") or "",
+            airflow_timeout_s=airflow_timeout,
             jwt_secret=get("API_JWT_SECRET") or "",
             token_ttl_minutes=positive_int("API_TOKEN_TTL_MINUTES", default.token_ttl_minutes),
             login_max_failures=positive_int("API_LOGIN_MAX_FAILURES", default.login_max_failures),

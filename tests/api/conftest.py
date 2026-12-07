@@ -47,11 +47,12 @@ def anyio_backend():
 
 @pytest.fixture
 def make_client():
-    """``async with make_client(settings=None, engine=None, lake=None) as client`` – app + lifespan +
-    client.
+    """``async with make_client(settings=None, engine=None, lake=None, airflow=None) as client`` – app
+    + lifespan + client.
 
     Không truyền `engine` thì app tự tạo từ biến môi trường (Postgres thật, cho test integration);
-    `lake` là kho sounding (xem fixture `soundings`);
+    `lake` là kho sounding (xem fixture `soundings`); `airflow` là `AirflowClient` (test dùng
+    `MockTransport`);
     `client.app` là FastAPI để test gắn thêm route hoặc dependency override.
 
     `settings` không có khóa JWT thì được điền `TEST_JWT_SECRET`. Mặc định (`authenticated=True`)
@@ -61,12 +62,17 @@ def make_client():
 
     @asynccontextmanager
     async def _make(
-        settings: ApiSettings | None = None, engine=None, lake=None, *, authenticated: bool = True
+        settings: ApiSettings | None = None,
+        engine=None,
+        lake=None,
+        airflow=None,
+        *,
+        authenticated: bool = True,
     ):
         settings = settings or ApiSettings()
         if not settings.jwt_secret:
             settings = replace(settings, jwt_secret=TEST_JWT_SECRET)
-        app = create_app(settings, engine=engine, lake=lake)
+        app = create_app(settings, engine=engine, lake=lake, airflow=airflow)
         if authenticated:
             app.dependency_overrides[auth.current_user] = lambda: auth.CurrentUser(1, "tester")
         async with app.router.lifespan_context(app):

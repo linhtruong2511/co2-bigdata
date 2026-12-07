@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from co2 import __version__
 from co2.api import analytics, auth, health, user_admin
+from co2.api.airflow import AirflowClient, AirflowUnavailable
 from co2.api.config import ApiSettings
 from co2.api.db import make_async_engine, make_sessionmaker
 from co2.api.lake import Lake, LakeError
@@ -33,11 +34,12 @@ def create_app(
     *,
     engine: AsyncEngine | None = None,
     lake: Lake | None = None,
+    airflow: AirflowClient | None = None,
 ) -> FastAPI:
     """Dựng ứng dụng. `engine` và `lake` chỉ để test/nhúng: nếu không truyền, `engine` tạo từ biến
     môi trường trong `lifespan` (chưa kết nối ngay, nên Postgres tắt không làm API không khởi động
-    được) và `lake` dựng ở lần dùng đầu (`deps.get_lake`); cả hai do ứng dụng đóng khi tắt. Đối
-    tượng truyền vào do bên gọi quản lý vòng đời."""
+    được), `lake` dựng ở lần dùng đầu (`deps.get_lake`) và `airflow` cũng vậy (`deps.get_airflow`);
+    cả ba do ứng dụng đóng khi tắt. Đối tượng truyền vào do bên gọi quản lý vòng đời."""
     settings = settings or ApiSettings.from_env()
     settings.validate()  # thiếu API_JWT_SECRET thì dừng ngay lúc khởi động, không chờ request đầu
     if not settings.auth_enabled:
@@ -50,6 +52,7 @@ def create_app(
         app.state.sessionmaker = make_sessionmaker(eng)
         app.state.lake = lake
         app.state.lake_lock = threading.Lock()
+        app.state.airflow = airflow
         try:
             yield
         finally:
@@ -57,6 +60,8 @@ def create_app(
                 await eng.dispose()
             if lake is None and app.state.lake is not None:
                 app.state.lake.close()
+            if airflow is None and app.state.airflow is not None:
+                await app.state.airflow.aclose()
 
     app = FastAPI(
         title="Nền tảng giám sát CO2 – API",
@@ -84,6 +89,11 @@ def create_app(
     @app.exception_handler(LakeError)
     async def _lake_unavailable(_: Request, exc: LakeError) -> JSONResponse:
         # Thông báo của LakeError không chứa khóa/chi tiết kết nối (xem lake.py)
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+    @app.exception_handler(AirflowUnavailable)
+    async def _airflow_unavailable(_: Request, exc: AirflowUnavailable) -> JSONResponse:
+        # Thông báo của AirflowUnavailable không chứa địa chỉ, tài khoản hay token (xem airflow.py)
         return JSONResponse(status_code=503, content={"detail": str(exc)})
 
     @app.exception_handler(OperationalError)

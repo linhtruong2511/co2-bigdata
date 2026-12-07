@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import Request
 
+from co2.api.airflow import AirflowClient
 from co2.api.lake import Lake
 
 
@@ -20,3 +21,14 @@ def get_lake(request: Request) -> Lake:
             if app.state.lake is None:
                 app.state.lake = Lake.from_env()
     return app.state.lake
+
+
+async def get_airflow(request: Request) -> AirflowClient:
+    """Client Airflow của ứng dụng, dựng ở lần dùng đầu từ biến môi trường. Chưa cấu hình
+    `API_AIRFLOW_URL` thì ném `AirflowUnavailable` (503) chứ không làm API không khởi động.
+
+    Hàm bất đồng bộ và không có `await` giữa lúc kiểm tra và gán, nên không cần khóa."""
+    app = request.app
+    if app.state.airflow is None:
+        app.state.airflow = AirflowClient.from_settings(app.state.settings)
+    return app.state.airflow
