@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from fastapi import Request
 
 from co2.api.airflow import AirflowClient
 from co2.api.lake import Lake
+
+if TYPE_CHECKING:
+    from co2.api.grid import GridStore
 
 
 def get_lake(request: Request) -> Lake:
@@ -21,6 +26,18 @@ def get_lake(request: Request) -> Lake:
             if app.state.lake is None:
                 app.state.lake = Lake.from_env()
     return app.state.lake
+
+
+def get_grid(request: Request) -> GridStore:
+    """Kho lưới ngày/tháng của ứng dụng; dựng từ biến môi trường ở lần dùng đầu (như :func:`get_lake`)."""
+    from co2.api.grid import GridStore
+
+    app = request.app
+    if app.state.grid is None:
+        with app.state.grid_lock:
+            if app.state.grid is None:
+                app.state.grid = GridStore.from_env()
+    return app.state.grid
 
 
 async def get_airflow(request: Request) -> AirflowClient:

@@ -1,16 +1,30 @@
 import React, { useEffect, useRef, useCallback } from 'react';
 import type { Map as MapLibreMap, IControl } from 'maplibre-gl';
 import { MapboxOverlay } from '@deck.gl/mapbox';
-import { ScatterplotLayer } from '@deck.gl/layers';
+import { ScatterplotLayer, PolygonLayer } from '@deck.gl/layers';
 import { HeatmapLayer } from '@deck.gl/aggregation-layers';
 import { getXco2Color, HEATMAP_COLOR_RANGE } from '../../utils/colorScale.ts';
 import type { SoundingHoverInfo } from './SoundingTooltip.tsx';
+import type { GridVar, IGridCell } from '../../types/grid.ts';
+import type { GridHoverInfo } from '../grid/GridTooltip.tsx';
+import { gridColor } from '../../utils/gridColor.ts';
+
+/** Lớp lưới (U-3). Có `cells` thì thay lớp sounding bằng các ô vuông. */
+export interface GridLayerProps {
+  cells: IGridCell[];
+  variable: GridVar;
+  domain: [number, number];
+  selected: { i: number; j: number } | null;
+  onHover: (info: GridHoverInfo | null) => void;
+  onSelect: (cell: { i: number; j: number } | null) => void;
+}
 
 export interface DeckGlOverlayProps {
   map: MapLibreMap | null;
   points: (number | string)[][];
   mode: 'scatter' | 'heatmap';
   onHover: (info: SoundingHoverInfo | null) => void;
+  grid?: GridLayerProps | null;
   radiusScale?: number;
 }
 
@@ -19,6 +33,7 @@ export const DeckGlOverlay: React.FC<DeckGlOverlayProps> = ({
   points,
   mode,
   onHover,
+  grid = null,
   radiusScale = 1,
 }) => {
   const overlayRef = useRef<MapboxOverlay | null>(null);
@@ -36,6 +51,45 @@ export const DeckGlOverlay: React.FC<DeckGlOverlayProps> = ({
   // Cập nhật các layer WebGL cho Deck.gl mà không làm mất WebGL context
   const updateLayers = useCallback(() => {
     if (!overlayRef.current || !map) return;
+
+    if (grid) {
+      const { cells, variable, domain, selected } = grid;
+      const isSelected = (d: IGridCell) => selected?.i === d.i && selected?.j === d.j;
+      const gridLayer = new PolygonLayer<IGridCell>({
+        id: 'xco2-grid-layer',
+        data: cells,
+        pickable: true,
+        filled: true,
+        stroked: true,
+        extruded: false,
+        getPolygon: (d) => d.polygon,
+        getFillColor: (d) => gridColor(variable, d.values[variable], domain),
+        getLineColor: (d) => (isSelected(d) ? [15, 23, 42, 255] : [255, 255, 255, 90]),
+        getLineWidth: (d) => (isSelected(d) ? 2.5 : 0.5),
+        lineWidthUnits: 'pixels',
+        autoHighlight: true,
+        highlightColor: [255, 255, 255, 120],
+        onHover: (info) => {
+          if (info.object) {
+            grid.onHover({ x: info.x, y: info.y, cell: info.object as IGridCell });
+          } else {
+            grid.onHover(null);
+          }
+        },
+        onClick: (info) => {
+          const cell = info.object as IGridCell | undefined;
+          grid.onSelect(cell && !isSelected(cell) ? { i: cell.i, j: cell.j } : null);
+        },
+        updateTriggers: {
+          getFillColor: [variable, domain[0], domain[1]],
+          getLineColor: [selected?.i, selected?.j],
+          getLineWidth: [selected?.i, selected?.j],
+        },
+      });
+      overlayRef.current.setProps({ layers: [gridLayer] });
+      onHover(null);
+      return;
+    }
 
     if (!points || points.length === 0) {
       overlayRef.current.setProps({ layers: [] });
@@ -100,7 +154,7 @@ export const DeckGlOverlay: React.FC<DeckGlOverlayProps> = ({
       // Ở chế độ heatmap không hover vào từng điểm đơn lẻ
       onHover(null);
     }
-  }, [map, points, mode, calculateRadius, onHover]);
+  }, [map, points, mode, grid, calculateRadius, onHover]);
 
   const updateLayersRef = useRef<() => void>(updateLayers);
   useEffect(() => {
