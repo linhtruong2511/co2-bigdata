@@ -17,9 +17,10 @@ from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from co2 import __version__
-from co2.api import analytics, auth, health, user_admin
+from co2.api import analytics, auth, grid, health, user_admin
 from co2.api.config import ApiSettings
 from co2.api.db import make_async_engine, make_sessionmaker
+from co2.api.grid import GridError, GridStore
 from co2.api.lake import Lake, LakeError
 from co2.api.ratelimit import LoginLimiter
 
@@ -33,8 +34,9 @@ def create_app(
     *,
     engine: AsyncEngine | None = None,
     lake: Lake | None = None,
+    grid_store: GridStore | None = None,
 ) -> FastAPI:
-    """Dựng ứng dụng. `engine` và `lake` chỉ để test/nhúng: nếu không truyền, `engine` tạo từ biến
+    """Dựng ứng dụng. `engine`, `lake` và `grid_store` chỉ để test/nhúng: nếu không truyền, `engine` tạo từ biến
     môi trường trong `lifespan` (chưa kết nối ngay, nên Postgres tắt không làm API không khởi động
     được) và `lake` dựng ở lần dùng đầu (`deps.get_lake`); cả hai do ứng dụng đóng khi tắt. Đối
     tượng truyền vào do bên gọi quản lý vòng đời."""
@@ -50,6 +52,8 @@ def create_app(
         app.state.sessionmaker = make_sessionmaker(eng)
         app.state.lake = lake
         app.state.lake_lock = threading.Lock()
+        app.state.grid = grid_store
+        app.state.grid_lock = threading.Lock()
         try:
             yield
         finally:
@@ -57,6 +61,8 @@ def create_app(
                 await eng.dispose()
             if lake is None and app.state.lake is not None:
                 app.state.lake.close()
+            if grid_store is None and app.state.grid is not None:
+                app.state.grid.close()
 
     app = FastAPI(
         title="Nền tảng giám sát CO2 – API",
@@ -86,6 +92,10 @@ def create_app(
         # Thông báo của LakeError không chứa khóa/chi tiết kết nối (xem lake.py)
         return JSONResponse(status_code=503, content={"detail": str(exc)})
 
+    @app.exception_handler(GridError)
+    async def _grid_unavailable(_: Request, exc: GridError) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
+
     @app.exception_handler(OperationalError)
     @app.exception_handler(InterfaceError)
     @app.exception_handler(ConnectionError)
@@ -103,5 +113,6 @@ def create_app(
     api.include_router(auth.router, dependencies=protected)
     api.include_router(user_admin.router, dependencies=protected)
     api.include_router(analytics.router, dependencies=protected)
+    api.include_router(grid.router, dependencies=protected)
     app.include_router(api)
     return app

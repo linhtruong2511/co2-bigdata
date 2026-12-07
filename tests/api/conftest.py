@@ -61,12 +61,17 @@ def make_client():
 
     @asynccontextmanager
     async def _make(
-        settings: ApiSettings | None = None, engine=None, lake=None, *, authenticated: bool = True
+        settings: ApiSettings | None = None,
+        engine=None,
+        lake=None,
+        *,
+        authenticated: bool = True,
+        grid_store=None,
     ):
         settings = settings or ApiSettings()
         if not settings.jwt_secret:
             settings = replace(settings, jwt_secret=TEST_JWT_SECRET)
-        app = create_app(settings, engine=engine, lake=lake)
+        app = create_app(settings, engine=engine, lake=lake, grid_store=grid_store)
         if authenticated:
             app.dependency_overrides[auth.current_user] = lambda: auth.CurrentUser(1, "tester")
         async with app.router.lifespan_context(app):
@@ -245,4 +250,125 @@ def lake(soundings):
 async def lake_client(make_client, dead_engine, lake):
     """Client với kho sounding cục bộ (không cần Docker); Postgres "tắt"."""
     async with make_client(engine=dead_engine, lake=lake) as client:
+        yield client
+
+
+# ---------------------------------------------------------------- lưới ngày/tháng nhỏ (U3.5)
+GRID_N_LAT, GRID_N_LON = 20, 30  # lưới con của AOI: 5–7°N × 100–103°E, ô 0,1°
+GRID_RES = 0.1
+GRID_VARS_DAILY = {
+    "xco2_mean": "float32",
+    "xco2_std": "float32",
+    "n_obs": "int32",
+    "xco2_unc_mean": "float32",
+}
+GRID_VARS_MONTHLY = {**GRID_VARS_DAILY, "n_days": "int32"}
+
+
+@dataclass
+class GridData:
+    """Zarr ngày + tháng nhỏ trong thư mục tạm, kèm giá trị đã ghi để đối chiếu.
+
+    ``cells[kind][ngày]`` = ``{(i, j): {biến: giá trị}}``."""
+
+    root: Path
+    cells: dict[str, dict[date, dict[tuple[int, int], dict[str, float]]]]
+
+    def zarr(self, kind: str) -> Path:
+        path = paths.grid_xco2_zarr() if kind == "daily" else paths.grid_xco2_monthly_zarr()
+        return self.root / path
+
+    def write(self, kind: str, day: date, cells: dict[tuple[int, int], dict[str, float]]) -> None:
+        """Ghi (hoặc ghi đè) một thời điểm như `zarr_io.write_grid_day`: ô không có thì NaN/0."""
+        import xarray as xr
+
+        variables = GRID_VARS_DAILY if kind == "daily" else GRID_VARS_MONTHLY
+        arrays = {}
+        for name, dt in variables.items():
+            fill = np.nan if np.dtype(dt).kind == "f" else 0
+            arr = np.full((GRID_N_LAT, GRID_N_LON), fill, dtype=dt)
+            for (i, j), vals in cells.items():
+                arr[i, j] = vals[name]
+            arrays[name] = (("time", "lat", "lon"), arr[None])
+        store = self.zarr(kind)
+        index = xr.open_zarr(store, consolidated=False)
+        try:
+            t = int(index.indexes["time"].get_loc(pd.Timestamp(day)))
+        finally:
+            index.close()
+        xr.Dataset(arrays).to_zarr(store, region={"time": slice(t, t + 1)}, consolidated=False)
+        self.cells[kind][day] = cells
+
+
+def _cell(mean: float, n: int, std: float = 0.5, unc: float = 0.3, days: int = 1) -> dict:
+    return {"xco2_mean": mean, "xco2_std": std, "n_obs": n, "xco2_unc_mean": unc, "n_days": days}
+
+
+def _create_store(root: Path, kind: str) -> None:
+    import dask.array as da
+    import xarray as xr
+
+    variables = GRID_VARS_DAILY if kind == "daily" else GRID_VARS_MONTHLY
+    time_axis = pd.date_range("2026-01-01", "2026-12-31", freq="D" if kind == "daily" else "MS")
+    lat = 5 + GRID_RES * (np.arange(GRID_N_LAT) + 0.5)
+    lon = 100 + GRID_RES * (np.arange(GRID_N_LON) + 0.5)
+    shape = (len(time_axis), GRID_N_LAT, GRID_N_LON)
+    chunks = (1, GRID_N_LAT, GRID_N_LON)
+    data = {
+        name: (
+            ("time", "lat", "lon"),
+            da.full(shape, np.nan if np.dtype(dt).kind == "f" else 0, dtype=dt, chunks=chunks),
+        )
+        for name, dt in variables.items()
+    }
+    ds = xr.Dataset(
+        data,
+        coords={"time": time_axis, "lat": lat, "lon": lon},
+        attrs={"source": "oco2", "product_version": "v11.3r", "resolution_deg": GRID_RES},
+    )
+    path = root / (paths.grid_xco2_zarr() if kind == "daily" else paths.grid_xco2_monthly_zarr())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ds.to_zarr(path, mode="w-", compute=False, consolidated=False)
+
+
+@pytest.fixture
+def grid_data(tmp_path) -> GridData:
+    """Lưới ngày: 01/09 (2 ô), 02/09 (ghi rồi **ghi đè thành rỗng**), 03/09 (2 ô, có ô góc tây-nam),
+    05/09 (ô góc đông-bắc); 04/09 chưa ghi. Lưới tháng: 08/2026 (1 ô), 09/2026 (4 ô)."""
+    gd = GridData(tmp_path, {"daily": {}, "monthly": {}})
+    _create_store(tmp_path, "daily")
+    _create_store(tmp_path, "monthly")
+    d = date
+    gd.write("daily", d(2026, 9, 1), {(2, 3): _cell(420.5, 4), (10, 20): _cell(428.25, 7, 1.5, 0.6)})
+    gd.write("daily", d(2026, 9, 2), {(5, 5): _cell(410.0, 2)})
+    gd.write("daily", d(2026, 9, 2), {})  # ghi đè thành rỗng: chunk phải biến mất khỏi `times`
+    gd.write("daily", d(2026, 9, 3), {(2, 3): _cell(421.0, 2), (0, 0): _cell(415.125, 1, 0.0, 0.4)})
+    gd.write("daily", d(2026, 9, 5), {(19, 29): _cell(430.0, 3)})
+    gd.write("monthly", d(2026, 8, 1), {(1, 1): _cell(417.75, 9, days=3)})
+    gd.write(
+        "monthly",
+        d(2026, 9, 1),
+        {
+            (2, 3): _cell(420.75, 6, 0.6, 0.3, days=2),
+            (10, 20): _cell(428.25, 7, 1.5, 0.6),
+            (0, 0): _cell(415.125, 1, 0.0, 0.4),
+            (19, 29): _cell(430.0, 3),
+        },
+    )
+    return gd
+
+
+@pytest.fixture
+def grid_store(grid_data):
+    from co2.api.grid import GridStore
+
+    store = GridStore(root=grid_data.root)
+    yield store
+    store.close()
+
+
+@pytest.fixture
+async def grid_client(make_client, dead_engine, grid_store):
+    """Client với kho lưới cục bộ (không cần Docker); Postgres "tắt"."""
+    async with make_client(engine=dead_engine, grid_store=grid_store) as client:
         yield client

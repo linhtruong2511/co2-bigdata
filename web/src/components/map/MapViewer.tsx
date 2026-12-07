@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Map as MapLibreMap, setWorkerUrl, type StyleSpecification, type ErrorEvent } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
@@ -21,6 +21,11 @@ import { useCo2Store } from '../../store/useCo2Store.ts';
 import { DeckGlOverlay } from './DeckGlOverlay.tsx';
 import { ColorLegend } from './ColorLegend.tsx';
 import { SoundingTooltip, type SoundingHoverInfo } from './SoundingTooltip.tsx';
+import { GridLegend } from '../grid/GridLegend.tsx';
+import { GridTooltip, type GridHoverInfo } from '../grid/GridTooltip.tsx';
+import { useGridStore } from '../../store/useGridStore.ts';
+import { buildGridCells, gridDomain } from '../../utils/gridColor.ts';
+import type { GridLayerProps } from './DeckGlOverlay.tsx';
 import { AOI_CENTER, AOI_ZOOM } from '../../config/domain.ts';
 
 // Cấu hình style sáng Carto Positron và fallback raster
@@ -85,6 +90,32 @@ export const MapViewer: React.FC<MapViewerProps> = ({
   const [pitch, setPitch] = useState<number>(0);
   const [hoverInfo, setHoverInfo] = useState<SoundingHoverInfo | null>(null);
   const [syncViewport, setSyncViewport] = useState<boolean>(enableViewportFilterDefault);
+
+  // Lớp lưới ngày/tháng (U-3): chế độ khác 'sounding' thì vẽ ô vuông thay cho điểm
+  const gridMode = useGridStore((s) => s.mode);
+  const gridSlice = useGridStore((s) => s.slice);
+  const gridVariable = useGridStore((s) => s.variable);
+  const gridSelected = useGridStore((s) => s.selectedCell);
+  const gridLoading = useGridStore((s) => s.isLoading);
+  const selectGridCell = useGridStore((s) => s.selectCell);
+  const [gridHover, setGridHover] = useState<GridHoverInfo | null>(null);
+  const inGridMode = gridMode !== 'sounding';
+  const gridCells = useMemo(() => buildGridCells(gridSlice), [gridSlice]);
+  const gridDom = useMemo(() => gridDomain(gridVariable, gridSlice), [gridVariable, gridSlice]);
+  const gridLayer = useMemo<GridLayerProps | null>(
+    () =>
+      inGridMode
+        ? {
+            cells: gridCells,
+            variable: gridVariable,
+            domain: gridDom,
+            selected: gridSelected,
+            onHover: setGridHover,
+            onSelect: (cell) => void selectGridCell(cell),
+          }
+        : null,
+    [inGridMode, gridCells, gridVariable, gridDom, gridSelected, selectGridCell],
+  );
 
   // Refs để lưu trữ trạng thái đồng bộ và debounce timer mà không làm khởi tạo lại bản đồ
   const syncViewportRef = useRef<boolean>(syncViewport);
@@ -301,7 +332,7 @@ export const MapViewer: React.FC<MapViewerProps> = ({
   };
 
   const rawSoundings = points?.data || [];
-  const pointsCount = points?.count ?? rawSoundings.length;
+  const pointsCount = inGridMode ? gridCells.length : (points?.count ?? rawSoundings.length);
 
   return (
     <div className={`relative w-full h-full min-h-[500px] overflow-hidden bg-slate-100 ${className}`}>
@@ -315,14 +346,16 @@ export const MapViewer: React.FC<MapViewerProps> = ({
           points={rawSoundings}
           mode={renderMode}
           onHover={setHoverInfo}
+          grid={gridLayer}
         />
       )}
 
       {/* Floating Hover Tooltip */}
-      {renderMode === 'scatter' && <SoundingTooltip info={hoverInfo} />}
+      {!inGridMode && renderMode === 'scatter' && <SoundingTooltip info={hoverInfo} />}
+      {inGridMode && <GridTooltip info={gridHover} kind={gridMode} />}
 
       {/* Loading Indicator Top-Center */}
-      {isLoading && (
+      {(inGridMode ? gridLoading : isLoading) && (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-sm border border-slate-200 shadow-md text-xs font-medium text-slate-700 animate-in fade-in">
             <Loader2 className="h-3.5 w-3.5 text-emerald-600 animate-spin" />
@@ -332,34 +365,36 @@ export const MapViewer: React.FC<MapViewerProps> = ({
       )}
 
       {/* Render Mode Switcher: Scatterplot vs Heatmap (Bên cạnh Filter Panel) */}
-      <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 hidden sm:flex items-center gap-1 bg-white/95 backdrop-blur-sm border border-slate-200 shadow-sm rounded-xl p-1">
-        <button
-          type="button"
-          onClick={() => setRenderMode('scatter')}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
-            renderMode === 'scatter'
-              ? 'bg-emerald-600 text-white shadow-xs'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-          title="Hiển thị từng điểm đo viễn thám (Scatterplot)"
-        >
-          <CircleDot className="h-3.5 w-3.5" />
-          <span>Điểm quét</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setRenderMode('heatmap')}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
-            renderMode === 'heatmap'
-              ? 'bg-emerald-600 text-white shadow-xs'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-          title="Bản đồ mật độ nồng độ (Heatmap)"
-        >
-          <Flame className="h-3.5 w-3.5" />
-          <span>Nhiệt độ CO₂</span>
-        </button>
-      </div>
+      {!inGridMode && (
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 hidden sm:flex items-center gap-1 bg-white/95 backdrop-blur-sm border border-slate-200 shadow-sm rounded-xl p-1">
+          <button
+            type="button"
+            onClick={() => setRenderMode('scatter')}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+              renderMode === 'scatter'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+            title="Hiển thị từng điểm đo viễn thám (Scatterplot)"
+          >
+            <CircleDot className="h-3.5 w-3.5" />
+            <span>Điểm quét</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setRenderMode('heatmap')}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+              renderMode === 'heatmap'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+            title="Bản đồ mật độ nồng độ (Heatmap)"
+          >
+            <Flame className="h-3.5 w-3.5" />
+            <span>Nhiệt độ CO₂</span>
+          </button>
+        </div>
+      )}
 
       {/* Action Controls Box (Góc dưới bên phải, ngay phía trên Chú giải) */}
       <div className="absolute bottom-10 left-5 z-20 bg-white/95 backdrop-blur-sm border border-slate-200 shadow-sm rounded-xl p-1 flex flex-col gap-1">
@@ -447,7 +482,11 @@ export const MapViewer: React.FC<MapViewerProps> = ({
 
       {/* Floating Color Legend (Góc dưới bên phải) */}
       <div className="absolute bottom-5 right-5 z-20">
-        <ColorLegend totalPoints={pointsCount} />
+        {inGridMode ? (
+          <GridLegend variable={gridVariable} slice={gridSlice} />
+        ) : (
+          <ColorLegend totalPoints={pointsCount} />
+        )}
       </div>
 
       {/* Thông tin bản đồ & bản quyền gọn gàng (Góc dưới bên trái) */}
@@ -464,7 +503,7 @@ export const MapViewer: React.FC<MapViewerProps> = ({
       </div>
 
       {/* Thông báo khi không có điểm dữ liệu nào */}
-      {!isLoading && mapLoaded && pointsCount === 0 && (
+      {!(inGridMode ? gridLoading : isLoading) && mapLoaded && pointsCount === 0 && !inGridMode && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
           <div className="bg-white/90 backdrop-blur-sm border border-slate-200 rounded-xl px-4 py-3 shadow-sm text-center max-w-sm pointer-events-auto">
             <Layers className="h-6 w-6 text-slate-400 mx-auto mb-1.5" />
