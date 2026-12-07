@@ -195,6 +195,50 @@ services:
       dask-scheduler:
         condition: service_healthy
 
+  # API M6 (FastAPI + DuckDB). Image riêng, không dùng chung với Airflow. Cần S3 + Postgres sẵn sàng.
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/api/Dockerfile
+    image: co2-api:local
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      S3_ENDPOINT_URL: http://seaweedfs:8333
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      # FE phục vụ cùng origin qua nginx nên không bật CORS (API_CORS_ORIGINS để trống).
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+    healthcheck:
+      # python:slim không có curl
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4)"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 15s
+
+  # Giao diện (nginx phục vụ web/dist, proxy /api/ -> api). Mở tại http://127.0.0.1:${WEB_PORT}.
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web/Dockerfile
+    image: co2-web:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8081}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   seaweedfs_data:

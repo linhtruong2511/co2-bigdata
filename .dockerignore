@@ -2,6 +2,7 @@
 .venv/
 .git/
 legacy/
+web/
 stations/
 tests/
 scripts/

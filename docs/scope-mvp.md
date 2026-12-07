@@ -35,12 +35,12 @@ Mọi mục cắt dưới đây đã được kiểm tra là không làm mất k
 
 | Hạng mục | Thay bằng | Đánh đổi | Khi nào làm lại |
 | --- | --- | --- | --- |
-| M8 CO2 App (React) | Xem trên GeoNode; tùy chọn 1 trang HTML tĩnh MapLibre + tile TiTiler có slider ngày | Mất giao diện chuyên biệt, so sánh hai thời điểm, biểu đồ điểm | Sau MVP, nếu còn thời gian hoặc thầy yêu cầu |
+| ~~M8 CO2 App (React)~~ **không còn hoãn (2026-12-07)** | Người dùng chốt giao diện là ưu tiên số 1: `web/` (từ `legacy/co2_frontend`) chạy trên API M6 mới; Trạm/Xử lý/Publish/Cấu hình ẩn bằng cờ, làm sau (U-4). Chi tiết: `task_checklist.md` mục U | Tốn công hơn trang tĩnh; đổi lại có Explorer, admin, pipeline | — |
 | TimescaleDB | Postgres thường; chỉ mục (time) và GiST | Không nén, không continuous aggregate tự động; không ảnh hưởng ở quy mô này | Khi dữ liệu tăng nhiều bậc |
 | Dữ liệu trạm: DAG hằng giờ, connector API, bảng `measurements`, endpoint `/stations` | Nhập một lần, bảng `stations` + Parquet (mục 4) | Không hiện trạm trên API và bản đồ | Nếu có nguồn kết nối thực |
 | GOSAT, GOSAT-2 | Chỉ OCO-2 | Ít nguồn; kiến trúc connector plugin giữ nguyên để thêm sau | Sau khi luồng OCO-2 ổn định |
 | U-Net, ConvLSTM, GPU worker | RF/XGBoost | Không có deep learning; chỉ cần champion thắng baseline | Nếu RF/XGBoost đã tối ưu mà không vượt baseline và còn thời gian |
-| JWT/OAuth2, Redis, rate limit | API key cho `/admin`; endpoint đọc mở trong mạng nội bộ | Kém an toàn nếu công khai ra internet | Trước khi công khai |
+| Redis, rate limit toàn cục, OAuth2 | **Đảo một phần (2026-12-06):** làm đăng nhập riêng một vai trò + JWT (mục U2a; mọi endpoint trừ `/health` và `/auth/login` cần token, chưa làm xong); giới hạn đăng nhập sai trong bộ nhớ | Không có Redis nên bộ đếm mất khi khởi động lại | Redis/rate limit: trước khi công khai |
 | Prometheus, Grafana, Loki | Airflow UI, Dask dashboard, log container | Không giám sát tập trung; số liệu đo lấy từ Airflow, Dask | Giai đoạn vận hành dài hạn |
 | `dag_maintenance`, `dag_process_station`, `dag_ingest_gosat`, `dag_ingest_station` | Dọn tmp bằng lifecycle bucket; ERA5 gộp vào `dag_ingest_oco2` hoặc script riêng (chốt ở giai đoạn AI) | Ít DAG, ít chỗ hỏng | Khi thêm nguồn tương ứng |
 | Sao lưu tự động | `pg_dump` bằng cron + một lần diễn tập khôi phục | Đủ cho tiêu chí khôi phục CSDL | — |

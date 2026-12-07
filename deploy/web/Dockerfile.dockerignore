@@ -1,0 +1,7 @@
+# Ngữ cảnh build của image web (BuildKit ưu tiên tệp này hơn .dockerignore ở gốc, vốn loại web/).
+# Chỉ cần web/ và deploy/web/nginx.conf.
+*
+!web/
+!deploy/web/nginx.conf
+web/node_modules/
+web/dist/
