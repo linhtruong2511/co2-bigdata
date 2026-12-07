@@ -5,20 +5,25 @@ Mọi route nằm dưới tiền tố `/api/v1` (`API_PREFIX`); tài liệu Open
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from co2 import __version__
-from co2.api import analytics, health
+from co2.api import analytics, auth, health, user_admin
 from co2.api.config import ApiSettings
 from co2.api.db import make_async_engine, make_sessionmaker
 from co2.api.lake import Lake, LakeError
+from co2.api.ratelimit import LoginLimiter
+
+log = logging.getLogger(__name__)
 
 API_PREFIX = "/api/v1"
 
@@ -34,6 +39,9 @@ def create_app(
     được) và `lake` dựng ở lần dùng đầu (`deps.get_lake`); cả hai do ứng dụng đóng khi tắt. Đối
     tượng truyền vào do bên gọi quản lý vòng đời."""
     settings = settings or ApiSettings.from_env()
+    settings.validate()  # thiếu API_JWT_SECRET thì dừng ngay lúc khởi động, không chờ request đầu
+    if not settings.auth_enabled:
+        log.warning("API_AUTH_ENABLED=false: MỌI request được coi là đã đăng nhập (chỉ dùng dev local)")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -61,6 +69,9 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.login_limiter = LoginLimiter(
+        settings.login_max_failures, settings.login_window_minutes * 60
+    )
 
     if settings.cors_origins:
         app.add_middleware(
@@ -75,8 +86,22 @@ def create_app(
         # Thông báo của LakeError không chứa khóa/chi tiết kết nối (xem lake.py)
         return JSONResponse(status_code=503, content={"detail": str(exc)})
 
+    @app.exception_handler(OperationalError)
+    @app.exception_handler(InterfaceError)
+    @app.exception_handler(ConnectionError)
+    async def _database_unavailable(_: Request, exc: Exception) -> JSONResponse:
+        # Không kết nối được Postgres (asyncpg ném ConnectionError thô khi bị từ chối kết nối).
+        log.warning("CSDL không truy cập được: %s", type(exc).__name__)
+        return JSONResponse(status_code=503, content={"detail": "Cơ sở dữ liệu không truy cập được"})
+
+    # Mọi route dưới /api/v1 cần đăng nhập, TRỪ /health và /auth/login. Thêm router mới thì mặc
+    # định phải nằm trong `protected` (test_auth kiểm cả bản OpenAPI lẫn phản hồi thật).
+    protected = [Depends(auth.current_user)]
     api = APIRouter(prefix=API_PREFIX)
     api.include_router(health.router)
-    api.include_router(analytics.router)
+    api.include_router(auth.login_router)
+    api.include_router(auth.router, dependencies=protected)
+    api.include_router(user_admin.router, dependencies=protected)
+    api.include_router(analytics.router, dependencies=protected)
     app.include_router(api)
     return app

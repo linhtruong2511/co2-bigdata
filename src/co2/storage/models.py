@@ -189,3 +189,29 @@ class Station(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class User(Base):
+    """Tài khoản đăng nhập giao diện/API (U2a). **Một vai trò**: đăng nhập được là toàn quyền
+    (quyết định 2026-12-06), nên cố ý không có cột vai trò; cần phân quyền sau này thì thêm cột
+    bằng migration.
+
+    `username` luôn lưu **chữ thường** (ràng buộc CHECK) nên khóa duy nhất cũng là duy nhất không
+    phân biệt hoa thường; đổi lại không giữ được kiểu hoa/thường người dùng đã gõ. `password_hash`
+    là chuỗi argon2id (không bao giờ trả ra API).
+    """
+
+    __tablename__ = "users"
+    __table_args__ = (
+        UniqueConstraint("username", name="uq_users_username"),
+        CheckConstraint("username = lower(username)", name="ck_users_username_lower"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(Text)
+    password_hash: Mapped[str] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

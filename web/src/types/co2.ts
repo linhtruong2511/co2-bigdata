@@ -71,14 +71,6 @@ export interface ISoundingCompactData {
   data: (number | string)[][];
 }
 
-export interface ICurrentUserResponse {
-  authenticated: boolean;
-  user?: Record<string, any>;
-  message?: string;
-  error?: string;
-  status_code?: number;
-}
-
 export type ActiveViewType = 'explorer' | 'stations' | 'settings' | 'admin';
 export type AdminTabType = 'overview' | 'satellite' | 'stations' | 'settings';
 

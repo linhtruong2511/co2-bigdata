@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from co2.storage.config import ConfigError
 
+MIN_JWT_SECRET_LEN = 32
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
 
@@ -22,8 +23,17 @@ class ApiSettings:
     cors_origins: tuple[str, ...] = ()
     # Trần của tham số `limit` ở các endpoint trả danh sách/điểm (legacy: mặc định 25 000, trần 100 000).
     max_limit: int = 100_000
-    # Bật yêu cầu đăng nhập. Mặc định BẬT; chỉ tắt khi dev local (làm ở U2a.7, hiện chưa có tác dụng).
+    # Bật yêu cầu đăng nhập. Mặc định BẬT; chỉ tắt khi dev local (mọi request coi như người dùng
+    # "dev", /auth/login vẫn chạy nếu có Postgres). KHÔNG tắt khi API có thể truy cập từ ngoài máy.
     auth_enabled: bool = True
+    # Khóa ký JWT (HS256). Bắt buộc khi `auth_enabled`, KHÔNG có mặc định; `create_app` báo lỗi
+    # nếu thiếu hoặc ngắn hơn `MIN_JWT_SECRET_LEN`. Sinh: python -c "import secrets;print(secrets.token_hex(32))"
+    jwt_secret: str = field(default="", repr=False)
+    # Thời hạn access token (phút). Không có refresh token: hết hạn thì đăng nhập lại.
+    token_ttl_minutes: int = 60
+    # Giới hạn đăng nhập sai theo (tên, IP): tối đa `login_max_failures` lần trong `login_window_minutes`.
+    login_max_failures: int = 5
+    login_window_minutes: int = 15
     # Thời gian chờ tối đa cho mỗi phép kiểm tra phụ thuộc ở /health (giây).
     health_timeout_s: float = 3.0
 
@@ -61,6 +71,18 @@ class ApiSettings:
             else:
                 raise ConfigError(f"API_AUTH_ENABLED phải là true/false, nhận được {raw!r}")
 
+        def positive_int(name: str, fallback: int) -> int:
+            raw = get(name)
+            if raw is None:
+                return fallback
+            try:
+                value = int(raw)
+            except ValueError:
+                raise ConfigError(f"{name} phải là số nguyên, nhận được {raw!r}") from None
+            if value < 1:
+                raise ConfigError(f"{name} phải >= 1, nhận được {value}")
+            return value
+
         health_timeout = default.health_timeout_s
         if raw := get("API_HEALTH_TIMEOUT_S"):
             try:
@@ -75,4 +97,19 @@ class ApiSettings:
             max_limit=max_limit,
             auth_enabled=auth_enabled,
             health_timeout_s=health_timeout,
+            jwt_secret=get("API_JWT_SECRET") or "",
+            token_ttl_minutes=positive_int("API_TOKEN_TTL_MINUTES", default.token_ttl_minutes),
+            login_max_failures=positive_int("API_LOGIN_MAX_FAILURES", default.login_max_failures),
+            login_window_minutes=positive_int(
+                "API_LOGIN_WINDOW_MINUTES", default.login_window_minutes
+            ),
         )
+
+    def validate(self) -> None:
+        """Kiểm tra cấu hình bắt buộc; `create_app` gọi hàm này nên thiếu khóa thì API không khởi
+        động (không làm ở `from_env` để đọc cấu hình riêng lẻ vẫn dùng được trong test)."""
+        if self.auth_enabled and len(self.jwt_secret) < MIN_JWT_SECRET_LEN:
+            raise ConfigError(
+                f"API_JWT_SECRET là bắt buộc và phải dài ít nhất {MIN_JWT_SECRET_LEN} ký tự "
+                "(sinh bằng: python -c \"import secrets;print(secrets.token_hex(32))\")"
+            )

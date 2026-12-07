@@ -7,11 +7,12 @@ import {
   Radio,
   Sliders,
   ExternalLink,
-  ShieldAlert,
+  Users,
+  LogOut,
   Workflow,
 } from 'lucide-react';
 import { NavLink, Link, Outlet } from 'react-router-dom';
-import { useCo2Store } from '../../store/useCo2Store.ts';
+import { useAuthStore } from '../../store/useAuthStore.ts';
 import { API_BASE } from '../../services/apiBase.ts';
 import { FEATURES } from '../../features.ts';
 
@@ -35,6 +36,12 @@ const ALL_ADMIN_TABS: AdminNavTab[] = [
     label: 'Quản lý CO2 Vệ tinh',
     subLabel: 'Parquet Lake & Ingest',
     icon: Database,
+  },
+  {
+    path: 'users',
+    label: 'Người dùng',
+    subLabel: 'Tài khoản & mật khẩu',
+    icon: Users,
   },
   {
     path: 'stations',
@@ -62,37 +69,9 @@ const ALL_ADMIN_TABS: AdminNavTab[] = [
 const ADMIN_TABS = ALL_ADMIN_TABS.filter((tab) => !tab.feature || FEATURES[tab.feature]);
 
 export const AdminLayout: React.FC = () => {
-  const currentUser = useCo2Store((state) => state.currentUser);
-
-  const isSuperuser = Boolean(
-    currentUser?.is_superuser || currentUser?.user?.is_superuser || currentUser?.is_staff
-  );
-
-  // Nếu không có quyền admin: Hiển thị 403 Forbidden
-  if (!isSuperuser) {
-    return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-50 p-6 select-none">
-        <div className="max-w-md w-full bg-white rounded-2xl border border-rose-200 p-8 shadow-sm text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 mb-4 border border-rose-100">
-            <ShieldAlert className="h-8 w-8" />
-          </div>
-          <h2 className="text-lg font-bold text-slate-900">403 Forbidden: Quyền truy cập bị từ chối</h2>
-          <p className="mt-2 text-sm text-slate-500 leading-relaxed">
-            Bạn cần đăng nhập với tài khoản có quyền Quản trị viên (Admin/Staff) trên GeoNode để truy cập Trung tâm Quản trị.
-          </p>
-          <div className="mt-6">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-all shadow-xs cursor-pointer"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Quay lại Giao diện Tra cứu</span>
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // Quyền truy cập do RequireAuth kiểm (mọi người dùng đăng nhập được đều là admin)
+  const user = useAuthStore((state) => state.user);
+  const logout = useAuthStore((state) => state.logout);
 
   return (
     <div className="h-screen w-screen flex flex-col bg-slate-50 overflow-hidden font-sans select-none">
@@ -192,11 +171,17 @@ export const AdminLayout: React.FC = () => {
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
             <div className="flex items-center gap-2 mb-1">
               <span className="flex h-2 w-2 rounded-full bg-emerald-500" />
-              <span className="font-semibold text-slate-800">GeoNode SSO Phiên Admin</span>
+              <span className="font-semibold text-slate-800">Đã đăng nhập</span>
             </div>
-            <p className="text-[11px] text-slate-500 truncate">
-              User: {currentUser?.username || currentUser?.email || 'admin'}
-            </p>
+            <p className="text-[11px] text-slate-500 truncate">User: {user?.username ?? '—'}</p>
+            <button
+              type="button"
+              onClick={logout}
+              className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 hover:text-rose-600 cursor-pointer"
+            >
+              <LogOut className="h-3 w-3" />
+              <span>Đăng xuất</span>
+            </button>
           </div>
         </aside>
 

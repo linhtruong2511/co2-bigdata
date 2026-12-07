@@ -8,7 +8,7 @@ Nền tảng xử lý dữ liệu lớn để thu nhận XCO2 vệ tinh OCO-2, x
 
 | Làm xong | Chưa làm |
 | --- | --- |
-| M3 lưu trữ (Postgres/PostGIS, S3, package `co2.storage`, Alembic) · M1 thu nhận OCO-2 (`co2.ingestion`) · M4 xử lý (`co2.processing`: QC → cắt AOI → lưới ngày/tháng, Dask) · Airflow + Dask service + 2 DAG (`dag_ingest_oco2`, `dag_process_xco2`) · **M6 API** tối thiểu (`co2.api`: `/health` + 5 endpoint sounding) · **giao diện `web/`** (Explorer trên dữ liệu thật; Trạm/Xử lý/Publish/Cấu hình đang ẩn) | M5 (nội suy/ML, COG) · M7 publish GeoNode · ERA5 · đăng nhập (U2a) |
+| M3 lưu trữ (Postgres/PostGIS, S3, package `co2.storage`, Alembic) · M1 thu nhận OCO-2 (`co2.ingestion`) · M4 xử lý (`co2.processing`: QC → cắt AOI → lưới ngày/tháng, Dask) · Airflow + Dask service + 2 DAG (`dag_ingest_oco2`, `dag_process_xco2`) · **M6 API** tối thiểu (`co2.api`: `/health` + 5 endpoint sounding) · **giao diện `web/`** (Explorer trên dữ liệu thật; Trạm/Xử lý/Publish/Cấu hình đang ẩn) | M5 (nội suy/ML, COG) · M7 publish GeoNode · ERA5 |
 
 ## Cấu trúc thư mục
 
@@ -87,7 +87,14 @@ docker compose -f deploy/docker-compose.yml up -d --build api web
 # Đổi cổng nếu trùng: API_PORT, WEB_PORT trong deploy/.env
 ```
 
-Chưa có đăng nhập: các endpoint đang mở, cổng chỉ bind `127.0.0.1`; **đừng công khai ra ngoài** trước khi làm U2a. Màn `/admin` hiện 403 cho đến lúc đó. Cờ bật/tắt màn hình: `web/src/features.ts`. Kiểm tra giao diện: `cd web && npx tsc --noEmit -p tsconfig.app.json && npm run lint && npm run build`.
+**Đăng nhập (U2a):** mọi endpoint trừ `/health` và `/auth/login` cần token; ai đăng nhập được là toàn quyền (một vai trò). Cần: (1) `alembic upgrade head` (bảng `users`); (2) đặt `API_JWT_SECRET` (>= 32 ký tự, không có mặc định, thiếu thì API không khởi động; Docker: trong `deploy/.env`, xem `deploy/.env.example`); (3) tạo người dùng đầu tiên (hỏi mật khẩu ẩn):
+
+```
+.venv\Scripts\python -m co2.api create-user --username admin                          # dev
+docker compose -f deploy/docker-compose.yml exec -it api python -m co2.api create-user --username admin   # Docker
+```
+
+Mật khẩu từ 10 ký tự; token sống 60 phút (`API_TOKEN_TTL_MINUTES`), không có refresh; đăng nhập sai 5 lần/15 phút (theo tên + IP) thì bị chặn 429. Tài liệu OpenAPI `/api/v1/docs` vẫn mở (không có dữ liệu). Cờ bật/tắt màn hình: `web/src/features.ts`. Kiểm tra giao diện: `cd web && npx tsc --noEmit -p tsconfig.app.json && npm run lint && npm run build`.
 
 Tiếng Việt ra console Windows có thể lỗi `UnicodeEncodeError`: đặt `PYTHONIOENCODING=utf-8`.
 

@@ -6,7 +6,6 @@ import type {
   IHistogramBin,
   ISoundingCompactData,
   ICo2FilterState,
-  ICurrentUserResponse,
   IGroundStationItem,
   IStationDetail,
   IStationMeasurementResponse,
@@ -27,12 +26,14 @@ import type {
 } from '../types/co2.ts';
 
 import { API_BASE } from './apiBase.ts';
+import { attachAuth } from './http.ts';
 
-const api = axios.create({
-  baseURL: API_BASE,
-  withCredentials: true,
-  timeout: 30000,
-});
+const api = attachAuth(
+  axios.create({
+    baseURL: API_BASE,
+    timeout: 30000,
+  }),
+);
 
 export function formatParams(filters: Partial<ICo2FilterState>): Record<string, any> {
   const params: Record<string, any> = {};
@@ -66,9 +67,6 @@ export const co2Service = {
 
   getPoints: (filters: Partial<ICo2FilterState>, limit = 25000): Promise<ISoundingCompactData> =>
     api.get<ISoundingCompactData>('/points', { params: { ...formatParams(filters), limit } }).then((r) => r.data),
-
-  getCurrentUser: (): Promise<ICurrentUserResponse> =>
-    api.get<ICurrentUserResponse>('/user/me').then((r) => r.data),
 
   getGroundStations: (params?: IGroundStationQueryParams): Promise<IGroundStationItem[]> =>
     api.get<IGroundStationItem[]>('/stations', { params }).then((r) => r.data),

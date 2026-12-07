@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[2]
-TABLES = {"raw_files", "products", "processing_runs", "stations"}
+TABLES = {"raw_files", "products", "processing_runs", "stations", "users"}
 
 
 def test_single_head():

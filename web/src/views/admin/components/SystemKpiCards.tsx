@@ -1,7 +1,7 @@
 import React from 'react';
 import { Database, Layers, Radio, ShieldCheck } from 'lucide-react';
 import type { ILakeOverview } from '../../../types/co2.ts';
-import { useCo2Store } from '../../../store/useCo2Store.ts';
+import { useAuthStore } from '../../../store/useAuthStore.ts';
 
 interface Props {
   overview: ILakeOverview | null;
@@ -9,7 +9,7 @@ interface Props {
 }
 
 export const SystemKpiCards: React.FC<Props> = ({ overview, isLoading }) => {
-  const currentUser = useCo2Store((state) => state.currentUser);
+  const user = useAuthStore((state) => state.user);
 
   const rawTotal = overview?.raw_files?.total ?? '--';
   const oco2Count = overview?.raw_files?.OCO2 ?? '--';
@@ -77,19 +77,19 @@ export const SystemKpiCards: React.FC<Props> = ({ overview, isLoading }) => {
         <div className="absolute -right-4 -bottom-4 w-20 h-20 bg-emerald-500/5 rounded-full blur-xl group-hover:bg-emerald-500/10 transition" />
       </div>
 
-      {/* Card 4: SSO Session */}
+      {/* Card 4: phiên đăng nhập */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs relative overflow-hidden group">
         <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-2">
-          <span>Phiên Đăng Nhập SSO</span>
+          <span>Phiên Đăng Nhập</span>
           <div className="p-2 rounded-xl bg-teal-50 text-teal-600">
             <ShieldCheck className="h-4 w-4" />
           </div>
         </div>
         <div className="text-lg font-bold text-slate-900 truncate">
-          {currentUser ? 'Đã Xác Thực' : 'Chưa Đăng Nhập'}
+          {user ? 'Đã Xác Thực' : 'Chưa Đăng Nhập'}
         </div>
         <p className="text-[11px] text-slate-500 mt-2 truncate font-medium">
-          User: {currentUser?.username || currentUser?.email || 'GeoNode Admin'}
+          User: {user?.username ?? '—'}
         </p>
         <div className="absolute -right-4 -bottom-4 w-20 h-20 bg-teal-500/5 rounded-full blur-xl group-hover:bg-teal-500/10 transition" />
       </div>

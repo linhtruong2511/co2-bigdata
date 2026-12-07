@@ -26,7 +26,6 @@ export interface ICo2Store {
   timeseries: ITimeSeriesPoint[];
   histogram: IHistogramBin[];
   points: ISoundingCompactData | null;
-  currentUser: any;
   isLoading: boolean;
   activeView: ActiveViewType;
   adminTab: AdminTabType;
@@ -62,7 +61,6 @@ export interface ICo2Store {
   openPublishModal: () => void;
   closePublishModal: () => void;
   setCurrentCameraBbox: (bbox: { min_lat: number; max_lat: number; min_lon: number; max_lon: number } | null) => void;
-  fetchCurrentUser: () => Promise<void>;
 
   // Raster Basemap Actions
   fetchRasterLayers: () => Promise<void>;
@@ -109,7 +107,6 @@ export const useCo2Store = create<ICo2Store>((set, get) => ({
   timeseries: [],
   histogram: [],
   points: null,
-  currentUser: null,
   isLoading: false,
   activeView: 'explorer',
   adminTab: 'overview',
@@ -290,16 +287,6 @@ export const useCo2Store = create<ICo2Store>((set, get) => ({
 
   closePublishModal: () => {
     set({ isPublishModalOpen: false });
-  },
-
-  fetchCurrentUser: async () => {
-    try {
-      const res = await co2Service.getCurrentUser();
-      set({ currentUser: res.authenticated ? res.user : null });
-    } catch (err) {
-      console.error('Failed to fetch current user:', err);
-      set({ currentUser: null });
-    }
   },
 
   // Ground Station Actions

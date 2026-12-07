@@ -63,3 +63,33 @@ def test_auth_enabled_false_spellings(value):
 def test_invalid_values_raise(name, value):
     with pytest.raises(ConfigError, match=name):
         ApiSettings.from_env({name: value})
+
+
+def test_auth_defaults():
+    s = ApiSettings.from_env({})
+    assert s.jwt_secret == ""  # không có mặc định; create_app từ chối khởi động
+    assert s.token_ttl_minutes == 60
+    assert (s.login_max_failures, s.login_window_minutes) == (5, 15)
+
+
+def test_auth_overrides():
+    s = ApiSettings.from_env(
+        {
+            "API_JWT_SECRET": " " + "k" * 40 + " ",
+            "API_TOKEN_TTL_MINUTES": "480",
+            "API_LOGIN_MAX_FAILURES": "3",
+            "API_LOGIN_WINDOW_MINUTES": "30",
+        }
+    )
+    assert s.jwt_secret == "k" * 40
+    assert s.token_ttl_minutes == 480
+    assert (s.login_max_failures, s.login_window_minutes) == (3, 30)
+
+
+@pytest.mark.parametrize(
+    "name", ["API_TOKEN_TTL_MINUTES", "API_LOGIN_MAX_FAILURES", "API_LOGIN_WINDOW_MINUTES"]
+)
+@pytest.mark.parametrize("value", ["0", "-1", "abc"])
+def test_auth_numbers_validated(name, value):
+    with pytest.raises(ConfigError, match=name):
+        ApiSettings.from_env({name: value})

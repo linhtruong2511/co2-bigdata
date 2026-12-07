@@ -39,7 +39,7 @@ processing = [
     "h5py",
     "dask[distributed]",
 ]
-# M6 API (U1.1): FastAPI + DuckDB (đọc Parquet trên S3) + asyncpg (Postgres bất đồng bộ).
+# M6 API (U1.1): FastAPI + DuckDB (đọc Parquet trên S3) + asyncpg (Postgres bất đồng bộ) + đăng nhập.
 # Chỉ image API cài extra này; image Airflow/Dask không cần.
 api = [
     "fastapi>=0.115",
@@ -47,6 +47,9 @@ api = [
     "duckdb",
     "asyncpg",
     "sqlalchemy[asyncio]>=2.0",
+    # Đăng nhập (U2a): JWT HS256 + băm mật khẩu argon2id
+    "pyjwt>=2.8",
+    "argon2-cffi>=23.1",
 ]
 # httpx: AsyncClient cho test API; anyio (đã đi kèm FastAPI) cung cấp plugin pytest chạy test async
 dev = ["pytest", "ruff", "python-dotenv", "httpx"]

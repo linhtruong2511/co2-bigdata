@@ -9,8 +9,9 @@ mọi fixture/test chạy trên asyncio (`anyio_backend` bên dưới).
 
 from __future__ import annotations
 
+import uuid
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -19,13 +20,19 @@ import numpy as np
 import pandas as pd
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 
+from co2.api import auth, security, users
 from co2.api.app import create_app
 from co2.api.config import ApiSettings
 from co2.api.db import make_async_engine
 from co2.api.lake import Lake
 from co2.storage import paths
-from co2.storage.config import PostgresSettings
+from co2.storage.config import PostgresSettings, Settings
+from co2.storage.models import User
+
+# Khóa ký JWT của test (đủ dài để qua `ApiSettings.validate`)
+TEST_JWT_SECRET = "test-secret-" + "x" * 40
 
 # Cổng 1 không có dịch vụ nào lắng nghe: kết nối bị từ chối ngay (Postgres "tắt")
 DEAD_POSTGRES = PostgresSettings(
@@ -46,11 +53,22 @@ def make_client():
     Không truyền `engine` thì app tự tạo từ biến môi trường (Postgres thật, cho test integration);
     `lake` là kho sounding (xem fixture `soundings`);
     `client.app` là FastAPI để test gắn thêm route hoặc dependency override.
+
+    `settings` không có khóa JWT thì được điền `TEST_JWT_SECRET`. Mặc định (`authenticated=True`)
+    dependency `current_user` bị thay bằng một người dùng giả, để test endpoint dữ liệu không phải
+    lo đăng nhập; test về đăng nhập truyền `authenticated=False`.
     """
 
     @asynccontextmanager
-    async def _make(settings: ApiSettings | None = None, engine=None, lake=None):
-        app = create_app(settings or ApiSettings(), engine=engine, lake=lake)
+    async def _make(
+        settings: ApiSettings | None = None, engine=None, lake=None, *, authenticated: bool = True
+    ):
+        settings = settings or ApiSettings()
+        if not settings.jwt_secret:
+            settings = replace(settings, jwt_secret=TEST_JWT_SECRET)
+        app = create_app(settings, engine=engine, lake=lake)
+        if authenticated:
+            app.dependency_overrides[auth.current_user] = lambda: auth.CurrentUser(1, "tester")
         async with app.router.lifespan_context(app):
             transport = ASGITransport(app=app)
             async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -82,6 +100,67 @@ async def client(make_client):
     """Client dùng Postgres + S3 thật của stack Compose (chỉ dùng trong test `integration`)."""
     async with make_client() as c:
         yield c
+
+
+# ---------------------------------------------------------------- đăng nhập (U2a)
+@pytest.fixture
+async def auth_engine():
+    """Engine tới Postgres thật nhưng trong **schema tạm** chỉ có bảng `users` (không đụng bảng
+    thật, không cần PostGIS/migration); xóa schema khi xong. Chỉ test `integration` dùng."""
+    pg = Settings.from_env().postgres
+    schema = f"co2_authtest_{uuid.uuid4().hex[:10]}"
+    admin = make_async_engine(pg)
+    async with admin.begin() as conn:
+        await conn.execute(text(f'CREATE SCHEMA "{schema}"'))
+    engine = make_async_engine(pg, connect_args={"server_settings": {"search_path": schema}})
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(lambda c: User.__table__.create(c))
+        yield engine
+    finally:
+        await engine.dispose()
+        async with admin.begin() as conn:
+            await conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+        await admin.dispose()
+
+
+@pytest.fixture
+async def auth_client(make_client, auth_engine):
+    """Client thật (không giả người dùng) trên schema tạm."""
+    async with make_client(engine=auth_engine, authenticated=False) as c:
+        yield c
+
+
+@pytest.fixture
+def add_user(auth_client):
+    """``await add_user("alice", "mat-khau-dai-du") -> User`` (băm thật, ghi vào schema tạm)."""
+
+    async def _add(username: str, password: str = "mat-khau-hop-le-1") -> User:
+        async with auth_client.app.state.sessionmaker() as session:
+            return await users.create(session, username, security.hash_password(password))
+
+    return _add
+
+
+@pytest.fixture
+def add_user_for():
+    """Như `add_user` nhưng cho client tự dựng (đổi cấu hình): ``await add_user_for(client, "a")``."""
+
+    async def _add(client, username: str, password: str = "mat-khau-hop-le-1") -> User:
+        async with client.app.state.sessionmaker() as session:
+            return await users.create(session, username, security.hash_password(password))
+
+    return _add
+
+
+async def login(client, username: str, password: str = "mat-khau-hop-le-1"):
+    return await client.post("/api/v1/auth/login", json={"username": username, "password": password})
+
+
+async def bearer(client, username: str, password: str = "mat-khau-hop-le-1") -> dict[str, str]:
+    r = await login(client, username, password)
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
 # ---------------------------------------------------------------- dữ liệu sounding nhỏ (U1.12)

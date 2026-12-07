@@ -13,14 +13,16 @@ import type {
 } from '../types/processing.ts';
 
 import { API_BASE } from './apiBase.ts';
+import { attachAuth } from './http.ts';
 
 export const PROCESSING_BASE = `${API_BASE}/admin/processing`;
 
-const api = axios.create({
-  baseURL: PROCESSING_BASE,
-  withCredentials: true,
-  timeout: 120000,
-});
+const api = attachAuth(
+  axios.create({
+    baseURL: PROCESSING_BASE,
+    timeout: 120000,
+  }),
+);
 
 export function apiError(err: any): string {
   const d = err?.response?.data?.detail;
@@ -29,6 +31,8 @@ export function apiError(err: any): string {
   return err?.message || 'Lỗi không xác định';
 }
 
+// TODO(U4.2): liên kết tải trực tiếp này không mang token (trình duyệt không gắn Authorization cho
+// thẻ <a>); khi bật lại tab Processing phải tải bằng axios (blob) hoặc cấp URL có chữ ký.
 export function jobFileUrl(jobId: string, name: string): string {
   return `${PROCESSING_BASE}/jobs/${encodeURIComponent(jobId)}/files/${encodeURIComponent(name)}`;
 }

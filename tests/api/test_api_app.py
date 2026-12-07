@@ -26,7 +26,7 @@ async def test_nothing_outside_prefix(offline_client):
 def test_all_documented_paths_under_prefix():
     # Dùng OpenAPI thay vì `app.routes`: FastAPI mới gói router đã include thành đối tượng
     # `_IncludedRouter` không có `.path`, nên duyệt `app.routes` không đáng tin.
-    paths = create_app(ApiSettings()).openapi()["paths"]
+    paths = create_app(ApiSettings(auth_enabled=False)).openapi()["paths"]
     assert paths
     assert all(p.startswith(API_PREFIX + "/") for p in paths)
 
