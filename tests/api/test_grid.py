@@ -67,6 +67,62 @@ def test_times_cache_refreshes_after_ttl(grid_data):
         store.close()
 
 
+def test_times_refuses_store_whose_time_chunks_are_not_single_steps(tmp_path):
+    """`times()` suy ngày từ chỉ số chunk nên chỉ đúng khi mỗi chunk thời gian là một mốc (xem docstring)."""
+    import dask.array as da
+    import pandas as pd
+    import xarray as xr
+
+    from co2.storage import paths
+
+    ds = xr.Dataset(
+        {"n_obs": (("time", "lat", "lon"), da.zeros((10, 4, 4), dtype="int32", chunks=(5, 4, 4)))},
+        coords={
+            "time": pd.date_range("2026-01-01", periods=10),
+            "lat": np.arange(4.0),
+            "lon": np.arange(4.0),
+        },
+    )
+    path = tmp_path / paths.grid_xco2_zarr()
+    path.parent.mkdir(parents=True)
+    ds.to_zarr(path, mode="w-", consolidated=False)
+    store = GridStore(root=tmp_path)
+    try:
+        with pytest.raises(GridError, match="chunk thời gian"):
+            store.times("daily")
+    finally:
+        store.close()
+
+
+def test_times_with_several_spatial_chunks_per_time_step(tmp_path):
+    """Lưới lớn hơn một chunk không gian: một mốc có nhiều tệp chunk nhưng vẫn là MỘT mốc."""
+    import dask.array as da
+    import pandas as pd
+    import xarray as xr
+
+    from co2.storage import paths
+
+    ds = xr.Dataset(
+        {"n_obs": (("time", "lat", "lon"), da.zeros((6, 8, 8), dtype="int32", chunks=(1, 4, 4)))},
+        coords={
+            "time": pd.date_range("2026-01-01", periods=6),
+            "lat": np.arange(8.0),
+            "lon": np.arange(8.0),
+        },
+    )
+    path = tmp_path / paths.grid_xco2_zarr()
+    path.parent.mkdir(parents=True)
+    ds.to_zarr(path, mode="w-", consolidated=False, compute=False)
+    xr.Dataset({"n_obs": (("time", "lat", "lon"), np.ones((1, 8, 8), "int32"))}).to_zarr(
+        path, region={"time": slice(2, 3)}, consolidated=False
+    )
+    store = GridStore(root=tmp_path)
+    try:
+        assert store.times("daily") == (date(2026, 1, 3),)
+    finally:
+        store.close()
+
+
 # ---------------------------------------------------------------- /grid/{kind}/{time} (U3.3)
 async def test_slice_matches_what_was_written(grid_client, grid_data):
     r = await grid_client.get(f"{URL}/daily/2026-09-01")

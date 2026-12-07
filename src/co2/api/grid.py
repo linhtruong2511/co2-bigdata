@@ -188,7 +188,15 @@ class GridStore:
                 ds = zarr_io.open_grid(self._path(kind))
             else:
                 ds = xr.open_zarr(loc, consolidated=False)
+            time_chunks = ds[COUNT_VAR].chunks[0] if COUNT_VAR in ds else (1,)
             opened = _Opened(ds, _info_of(ds))
+        if any(c != 1 for c in time_chunks):
+            # `times()` đổi tên tệp chunk thành thời điểm theo chỉ số chunk = chỉ số thời điểm: chỉ đúng khi
+            # mỗi chunk thời gian là một mốc (M4 đang ghi như vậy). Sai thì báo lỗi to thay vì trả ngày sai.
+            ds.close()
+            raise GridError(
+                f"Lưới {kind} có chunk thời gian > 1 (M4 phải ghi mỗi mốc một chunk); không đọc được danh sách mốc"
+            )
         with self._lock:
             return self._opened.setdefault(kind, opened)
 

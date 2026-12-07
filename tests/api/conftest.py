@@ -73,9 +73,7 @@ def make_client():
         settings = settings or ApiSettings()
         if not settings.jwt_secret:
             settings = replace(settings, jwt_secret=TEST_JWT_SECRET)
-        app = create_app(
-            settings, engine=engine, lake=lake, airflow=airflow, grid_store=grid_store
-        )
+        app = create_app(settings, engine=engine, lake=lake, airflow=airflow, grid_store=grid_store)
         if authenticated:
             app.dependency_overrides[auth.current_user] = lambda: auth.CurrentUser(1, "tester")
         async with app.router.lifespan_context(app):
@@ -163,7 +161,9 @@ def add_user_for():
 
 
 async def login(client, username: str, password: str = "mat-khau-hop-le-1"):
-    return await client.post("/api/v1/auth/login", json={"username": username, "password": password})
+    return await client.post(
+        "/api/v1/auth/login", json={"username": username, "password": password}
+    )
 
 
 async def bearer(client, username: str, password: str = "mat-khau-hop-le-1") -> dict[str, str]:
@@ -343,7 +343,9 @@ def grid_data(tmp_path) -> GridData:
     _create_store(tmp_path, "daily")
     _create_store(tmp_path, "monthly")
     d = date
-    gd.write("daily", d(2026, 9, 1), {(2, 3): _cell(420.5, 4), (10, 20): _cell(428.25, 7, 1.5, 0.6)})
+    gd.write(
+        "daily", d(2026, 9, 1), {(2, 3): _cell(420.5, 4), (10, 20): _cell(428.25, 7, 1.5, 0.6)}
+    )
     gd.write("daily", d(2026, 9, 2), {(5, 5): _cell(410.0, 2)})
     gd.write("daily", d(2026, 9, 2), {})  # ghi đè thành rỗng: chunk phải biến mất khỏi `times`
     gd.write("daily", d(2026, 9, 3), {(2, 3): _cell(421.0, 2), (0, 0): _cell(415.125, 1, 0.0, 0.4)})
@@ -376,3 +378,47 @@ async def grid_client(make_client, dead_engine, grid_store):
     """Client với kho lưới cục bộ (không cần Docker); Postgres "tắt"."""
     async with make_client(engine=dead_engine, grid_store=grid_store) as client:
         yield client
+
+
+# ---------------------------------------------------------------- kho dữ liệu (U2.1–U2.4)
+@pytest.fixture
+async def repo_engine():
+    """Engine tới Postgres thật, schema tạm chỉ có `raw_files` + `processing_runs` (cần PostGIS để tạo kiểu
+    `geometry`; `search_path` gồm `public` để kiểu này tìm được). Xóa schema khi xong. Chỉ test `integration` dùng."""
+    from co2.storage.models import Base, ProcessingRun, RawFile
+
+    pg = Settings.from_env().postgres
+    schema = f"co2_repotest_{uuid.uuid4().hex[:10]}"
+    admin = make_async_engine(pg)
+    async with admin.begin() as conn:
+        await conn.execute(text(f'CREATE SCHEMA "{schema}"'))
+    engine = make_async_engine(
+        pg, connect_args={"server_settings": {"search_path": f"{schema},public"}}
+    )
+    try:
+        async with engine.begin() as conn:
+            # checkfirst=False: `public` nằm trong search_path (để thấy kiểu geometry) nên nếu bảng thật đã có
+            # ở `public`, checkfirst sẽ bỏ qua việc tạo bảng tạm và test GHI VÀO BẢNG THẬT.
+            await conn.run_sync(
+                lambda c: Base.metadata.create_all(
+                    c, tables=[RawFile.__table__, ProcessingRun.__table__], checkfirst=False
+                )
+            )
+            # Chốt chặn: bảng mà các truy vấn của test sẽ thấy phải nằm trong schema tạm
+            where = (
+                await conn.execute(
+                    text(
+                        "SELECT n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                        "WHERE c.oid = to_regclass('raw_files')"
+                    )
+                )
+            ).scalar_one()
+            assert where == schema, (
+                f"raw_files phân giải sang schema {where!r}, không phải schema tạm"
+            )
+        yield engine
+    finally:
+        await engine.dispose()
+        async with admin.begin() as conn:
+            await conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+        await admin.dispose()

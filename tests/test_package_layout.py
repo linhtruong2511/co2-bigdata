@@ -21,8 +21,10 @@ def test_import_ingestion_and_processing():
         ("co2.stations", ["co2.ingestion", "co2.processing", "co2.orchestration", "co2.api"]),
         ("co2.storage", ["co2.api", "co2.ingestion", "co2.processing", "co2.orchestration"]),
         ("co2.domain", ["co2.ingestion", "co2.processing", "co2.storage", "co2.api"]),
-        # API không được kéo pipeline: luật tham số của DAG đến từ co2.run_params, không từ orchestration
-        ("co2.api.app", ["co2.ingestion", "co2.processing", "co2.orchestration"]),
+        # API không được kéo pipeline: luật tham số của DAG đến từ co2.run_params, không từ orchestration.
+        # `co2.processing` được phép (chỉ `Params` để biết params_hash hiện hành, xem co2.api.repo); thư viện
+        # nặng của nó (h5py, distributed) vẫn bị chặn bởi test_import_does_not_pull_heavy_libraries.
+        ("co2.api.app", ["co2.ingestion", "co2.orchestration"]),
         # luật tham số dùng chung cho DAG và API: phải nhẹ, không kéo pipeline nặng vào API
         (
             "co2.run_params",

@@ -128,10 +128,10 @@ Còn mở:
 ### U-2. Admin: kho dữ liệu và điều khiển pipeline (mốc demo 2)
 
 **2a. Đọc kho dữ liệu** (hàm truy vấn đặt trong `co2.storage`, endpoint chỉ gọi)
-- [ ] **U2.1** `co2/api/repo.py` (async, dùng model của `co2.storage.models`): `overview()` = số `raw_files` theo trạng thái, tổng dung lượng, khoảng thời gian, số ngày xử lý `OK`, số tệp đang `ERROR`. *Test:* integration
-- [ ] **U2.2** `GET /api/v1/admin/overview` (`async def`) dùng hàm trên
-- [ ] **U2.3** `repo.raw_files()` + `GET /api/v1/admin/raw-files`: lọc trạng thái/ngày, phân trang, kèm trạng thái xử lý (`OK`/`ERROR`/chưa xử lý, theo `params_hash` hiện hành)
-- [ ] **U2.4** `repo.processing_runs()` + `GET /api/v1/admin/processing-runs`: lọc trạng thái, phân trang, hiện `error`
+- [x] **U2.1** `co2/api/repo.py` (async, dùng model của `co2.storage.models`): `overview()` = số `raw_files` theo trạng thái, tổng dung lượng, khoảng thời gian, số ngày xử lý `OK`, số tệp đang `ERROR`. *Test:* integration *Làm (2026-12-07):* `overview()` trả `raw` (tổng, theo trạng thái, theo nguồn, dung lượng, khoảng thời gian) và `processing` (`params_hash` hiện hành + số tệp theo trạng thái xử lý). **Trạng thái xử lý của tệp** (chỉ OCO-2 `REGISTERED`, công đoạn `grid`, so với `Params().hash()` hiện hành): `OK` / `ERROR` / **`STALE`** (chỉ có dòng ở băm khác = tham số đã đổi, sẽ bị xử lý lại; thêm so với kế hoạch) / `PENDING`; `OK` thắng `ERROR` cùng băm (khớp `runs.filter_needing_processing`). Không có "số ngày" riêng: mỗi ngày một tệp nên số tệp `OK` ≈ số ngày. Test chạy trên **Postgres 16 + PostGIS thật** (schema tạm, fixture `repo_engine`).
+- [x] **U2.2** `GET /api/v1/admin/overview` (`async def`) dùng hàm trên *Làm:* `co2/api/admin_data.py`.
+- [x] **U2.3** `repo.raw_files()` + `GET /api/v1/admin/raw-files`: lọc trạng thái/ngày, phân trang, kèm trạng thái xử lý (`OK`/`ERROR`/chưa xử lý, theo `params_hash` hiện hành) *Làm (2026-12-07):* lọc `status`, `source`, `start`/`end` (ngày UTC, gồm cả hai đầu, như `catalog.list_raw_files`), **`processing`** (OK/ERROR/STALE/PENDING, để thấy tệp còn phải xử lý); `limit` 1..500, `offset`; mới nhất trước, tệp thiếu thời gian xếp cuối; kèm `processing_error` (lỗi MỚI NHẤT ở băm hiện hành) và `has_footprint`. Một truy vấn (join với tổng hợp `processing_runs`), không N+1.
+- [x] **U2.4** `repo.processing_runs()` + `GET /api/v1/admin/processing-runs`: lọc trạng thái, phân trang, hiện `error` *Làm (2026-12-07):* lọc `status`, `stage`, `raw_file_id`; mỗi dòng có `file_name` và `is_current` (đúng công đoạn grid và băm hiện hành; false = xử lý bằng tham số cũ).
 - [ ] **U2.5** `GET /api/v1/admin/partitions` (`def`, đọc S3): cây năm → tháng → tệp (số tệp, dung lượng, số sounding đọc từ **footer Parquet**, không quét dữ liệu)
 - [ ] **U2.6** *(tùy chọn)* `GET /api/v1/admin/export` (CSV/GeoJSON, giới hạn số dòng)
 
