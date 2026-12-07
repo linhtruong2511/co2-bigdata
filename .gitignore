@@ -34,3 +34,7 @@ deploy/**/volumes/
 # Tệp hệ điều hành
 .DS_Store
 Thumbs.db
+
+# Frontend (web/ có .gitignore riêng, ghi lại ở đây cho rõ)
+web/node_modules/
+web/dist/
