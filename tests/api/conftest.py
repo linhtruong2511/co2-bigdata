@@ -67,13 +67,21 @@ def make_client():
         lake=None,
         airflow=None,
         grid_store=None,
+        partition_store=None,
         *,
         authenticated: bool = True,
     ):
         settings = settings or ApiSettings()
         if not settings.jwt_secret:
             settings = replace(settings, jwt_secret=TEST_JWT_SECRET)
-        app = create_app(settings, engine=engine, lake=lake, airflow=airflow, grid_store=grid_store)
+        app = create_app(
+            settings,
+            engine=engine,
+            lake=lake,
+            airflow=airflow,
+            grid_store=grid_store,
+            partition_store=partition_store,
+        )
         if authenticated:
             app.dependency_overrides[auth.current_user] = lambda: auth.CurrentUser(1, "tester")
         async with app.router.lifespan_context(app):

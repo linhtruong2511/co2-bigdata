@@ -17,12 +17,23 @@ from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from co2 import __version__
-from co2.api import admin_data, analytics, auth, grid, health, pipelines, services, user_admin
+from co2.api import (
+    admin_data,
+    analytics,
+    auth,
+    grid,
+    health,
+    partitions,
+    pipelines,
+    services,
+    user_admin,
+)
 from co2.api.airflow import AirflowClient, AirflowNotFound, AirflowRejected, AirflowUnavailable
 from co2.api.config import ApiSettings
 from co2.api.db import make_async_engine, make_sessionmaker
 from co2.api.grid import GridError, GridStore
 from co2.api.lake import Lake, LakeError
+from co2.api.partitions import PartitionError, PartitionStore
 from co2.api.ratelimit import LoginLimiter
 
 log = logging.getLogger(__name__)
@@ -37,8 +48,9 @@ def create_app(
     lake: Lake | None = None,
     airflow: AirflowClient | None = None,
     grid_store: GridStore | None = None,
+    partition_store: PartitionStore | None = None,
 ) -> FastAPI:
-    """Dựng ứng dụng. `engine`, `lake` và `grid_store` chỉ để test/nhúng: nếu không truyền, `engine` tạo từ biến
+    """Dựng ứng dụng. `engine`, `lake`, `grid_store` và `partition_store` chỉ để test/nhúng: nếu không truyền, `engine` tạo từ biến
     môi trường trong `lifespan` (chưa kết nối ngay, nên Postgres tắt không làm API không khởi động
     được), `lake` dựng ở lần dùng đầu (`deps.get_lake`) và `airflow` cũng vậy (`deps.get_airflow`);
     cả ba do ứng dụng đóng khi tắt. Đối tượng truyền vào do bên gọi quản lý vòng đời."""
@@ -57,6 +69,8 @@ def create_app(
         app.state.airflow = airflow
         app.state.grid = grid_store
         app.state.grid_lock = threading.Lock()
+        app.state.partitions = partition_store
+        app.state.partitions_lock = threading.Lock()
         try:
             yield
         finally:
@@ -68,6 +82,8 @@ def create_app(
                 await app.state.airflow.aclose()
             if grid_store is None and app.state.grid is not None:
                 app.state.grid.close()
+            if partition_store is None and app.state.partitions is not None:
+                app.state.partitions.close()
 
     app = FastAPI(
         title="Nền tảng giám sát CO2 – API",
@@ -99,6 +115,10 @@ def create_app(
 
     @app.exception_handler(GridError)
     async def _grid_unavailable(_: Request, exc: GridError) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+    @app.exception_handler(PartitionError)
+    async def _partitions_unavailable(_: Request, exc: PartitionError) -> JSONResponse:
         return JSONResponse(status_code=503, content={"detail": str(exc)})
 
     @app.exception_handler(AirflowUnavailable)
@@ -138,5 +158,6 @@ def create_app(
     api.include_router(pipelines.router, dependencies=protected)
     api.include_router(admin_data.router, dependencies=protected)
     api.include_router(services.router, dependencies=protected)
+    api.include_router(partitions.router, dependencies=protected)
     app.include_router(api)
     return app

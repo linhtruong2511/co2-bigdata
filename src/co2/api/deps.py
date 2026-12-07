@@ -11,6 +11,7 @@ from co2.api.lake import Lake
 
 if TYPE_CHECKING:
     from co2.api.grid import GridStore
+    from co2.api.partitions import PartitionStore
 
 
 def get_lake(request: Request) -> Lake:
@@ -49,3 +50,15 @@ async def get_airflow(request: Request) -> AirflowClient:
     if app.state.airflow is None:
         app.state.airflow = AirflowClient.from_settings(app.state.settings)
     return app.state.airflow
+
+
+def get_partitions(request: Request) -> PartitionStore:
+    """Kho phân vùng của ứng dụng; dựng từ biến môi trường ở lần dùng đầu (như :func:`get_grid`)."""
+    from co2.api.partitions import PartitionStore
+
+    app = request.app
+    if app.state.partitions is None:
+        with app.state.partitions_lock:
+            if app.state.partitions is None:
+                app.state.partitions = PartitionStore.from_env()
+    return app.state.partitions

@@ -3,6 +3,7 @@ import axios from 'axios';
 import type {
   IOverview,
   IPage,
+  IPartitionTree,
   IProcessingRun,
   IRawFile,
   IRawFilesQuery,
@@ -67,6 +68,9 @@ export const adminService = {
   },
   async rawFiles(params: IRawFilesQuery): Promise<IPage<IRawFile>> {
     return (await api.get<IPage<IRawFile>>('/admin/raw-files', { params })).data;
+  },
+  async partitions(): Promise<IPartitionTree> {
+    return (await api.get<IPartitionTree>('/admin/partitions')).data;
   },
   async processingRuns(params: IRunsQuery): Promise<IPage<IProcessingRun>> {
     return (await api.get<IPage<IProcessingRun>>('/admin/processing-runs', { params })).data;

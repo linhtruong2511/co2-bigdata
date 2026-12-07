@@ -90,3 +90,38 @@ export interface IRunsQuery {
   limit?: number;
   offset?: number;
 }
+
+// /admin/partitions: cây phân vùng sounding trên S3 (backend: co2.api.partitions)
+export interface IPartitionTotals {
+  n_files: number;
+  size_bytes: number;
+  n_soundings: number; // tổng các tệp đọc được
+  n_unreadable: number; // số tệp không đọc được footer Parquet
+}
+
+export interface IPartitionFile {
+  name: string;
+  day: string;
+  size_bytes: number;
+  n_soundings: number | null;
+  error: string | null;
+}
+
+export interface IPartitionMonth extends IPartitionTotals {
+  month: number;
+  files: IPartitionFile[];
+}
+
+export interface IPartitionYear extends IPartitionTotals {
+  year: number;
+  months: IPartitionMonth[];
+}
+
+export interface IPartitionSource extends IPartitionTotals {
+  source: string;
+  years: IPartitionYear[];
+}
+
+export interface IPartitionTree {
+  sources: IPartitionSource[];
+}
