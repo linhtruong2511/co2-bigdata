@@ -76,45 +76,58 @@ export type AdminTabType = 'overview' | 'satellite' | 'pipelines' | 'users' | 's
 
 export interface IStationCreatePayload {
   station_code: string;
-  station_name: string;
+  name: string;
   latitude: number;
   longitude: number;
+  province?: string;
+  station_type?: string;
   address?: string;
-  station_id?: string;
-  status?: number;
+  active?: boolean;
 }
 
 export interface IStationUpdatePayload {
-  station_name?: string;
+  name?: string;
   latitude?: number;
   longitude?: number;
-  address?: string;
-  status?: number;
+  province?: string | null;
+  station_type?: string | null;
+  address?: string | null;
+  active?: boolean;
 }
 
-export interface IImportCsvResult {
-  status: string;
-  imported_records: number;
-  affected_stations: string[];
-}
+export type StationCoordStatus = 'ok' | 'missing' | 'out_of_bounds';
 
 export interface IGroundStationItem {
   station_code: string;
-  station_id: string;
-  station_name: string;
+  name: string;
+  province: string | null;
+  station_type: string | null;
   address: string | null;
-  latitude: number;
-  longitude: number;
-  status: number;
+  latitude: number | null; // null khi coord_status != 'ok'
+  longitude: number | null;
+  coord_status: StationCoordStatus;
+  active: boolean;
   has_data: boolean;
-  records_count?: number;
-  latest_time?: string;
+  records_count: number | null;
+  start_time: string | null;
+  latest_time: string | null;
+  updated_at: string;
+}
+
+export interface IStationParameterCoverage {
+  key: string;
+  name: string;
+  unit: string;
+  n_records: number;
+  n_good: number; // qc_flag = 0
+  start_time: string | null;
+  end_time: string | null;
 }
 
 export interface IStationDetail extends IGroundStationItem {
+  status_raw: string | null;
   available_parameters: string[];
-  start_time?: string;
-  end_time?: string;
+  parameters: IStationParameterCoverage[];
 }
 
 export interface IStationMeasurementKPIs {
@@ -122,10 +135,10 @@ export interface IStationMeasurementKPIs {
   min: number;
   max: number;
   stddev: number;
-  latest: number;
+  latest: number | null;
   total_records: number;
-  start_time?: string;
-  end_time?: string;
+  start_time: string | null;
+  end_time: string | null;
 }
 
 export interface IStationMeasurementResponse {
@@ -135,13 +148,15 @@ export interface IStationMeasurementResponse {
     name: string;
     unit: string;
   };
+  resolution: 'hourly' | 'daily';
+  max_qc: number;
   kpis: IStationMeasurementKPIs;
   timeseries: [string, number | null][];
 }
 
 export interface IGroundStationQueryParams {
   q?: string;
-  status?: number;
+  active?: boolean;
   has_data?: boolean;
 }
 
@@ -149,12 +164,13 @@ export interface IStationMeasurementQueryParams {
   parameter?: string;
   from_date?: string;
   to_date?: string;
-  resolution?: string;
+  resolution?: 'hourly' | 'daily';
+  max_qc?: number;
 }
 
 export interface IStationFilterState {
   q: string;
-  status: number | null;
+  active: boolean | null;
   has_data: boolean | null;
 }
 

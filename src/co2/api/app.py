@@ -21,11 +21,13 @@ from co2.api import (
     admin_data,
     analytics,
     auth,
+    export,
     grid,
     health,
     partitions,
     pipelines,
     services,
+    stations,
     user_admin,
 )
 from co2.api.airflow import AirflowClient, AirflowNotFound, AirflowRejected, AirflowUnavailable
@@ -57,7 +59,9 @@ def create_app(
     settings = settings or ApiSettings.from_env()
     settings.validate()  # thiếu API_JWT_SECRET thì dừng ngay lúc khởi động, không chờ request đầu
     if not settings.auth_enabled:
-        log.warning("API_AUTH_ENABLED=false: MỌI request được coi là đã đăng nhập (chỉ dùng dev local)")
+        log.warning(
+            "API_AUTH_ENABLED=false: MỌI request được coi là đã đăng nhập (chỉ dùng dev local)"
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -143,7 +147,9 @@ def create_app(
     async def _database_unavailable(_: Request, exc: Exception) -> JSONResponse:
         # Không kết nối được Postgres (asyncpg ném ConnectionError thô khi bị từ chối kết nối).
         log.warning("CSDL không truy cập được: %s", type(exc).__name__)
-        return JSONResponse(status_code=503, content={"detail": "Cơ sở dữ liệu không truy cập được"})
+        return JSONResponse(
+            status_code=503, content={"detail": "Cơ sở dữ liệu không truy cập được"}
+        )
 
     # Mọi route dưới /api/v1 cần đăng nhập, TRỪ /health và /auth/login. Thêm router mới thì mặc
     # định phải nằm trong `protected` (test_auth kiểm cả bản OpenAPI lẫn phản hồi thật).
@@ -159,5 +165,8 @@ def create_app(
     api.include_router(admin_data.router, dependencies=protected)
     api.include_router(services.router, dependencies=protected)
     api.include_router(partitions.router, dependencies=protected)
+    api.include_router(export.router, dependencies=protected)
+    api.include_router(stations.router, dependencies=protected)
+    api.include_router(stations.admin_router, dependencies=protected)
     app.include_router(api)
     return app

@@ -141,9 +141,13 @@ export const StationsView: React.FC = () => {
 
   // 2. Thống kê số lượng phục vụ Header & Filter chips
   const totalCount = stationsList.length;
+  const totalRecords = useMemo(
+    () => stationsList.reduce((sum, s) => sum + (s.records_count ?? 0), 0),
+    [stationsList]
+  );
   const hasDataCount = useMemo(() => stationsList.filter((s) => s.has_data).length, [stationsList]);
   const noDataCount = totalCount - hasDataCount;
-  const activeCount = useMemo(() => stationsList.filter((s) => s.status === 0).length, [stationsList]);
+  const activeCount = useMemo(() => stationsList.filter((s) => s.active).length, [stationsList]);
   const inactiveCount = totalCount - activeCount;
 
   // 3. Lọc danh sách trạm theo thời gian thực (live search + filter chips + status)
@@ -152,7 +156,7 @@ export const StationsView: React.FC = () => {
       // Tìm kiếm theo tên trạm, mã trạm hoặc địa chỉ
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
-        const matchName = (s.station_name || '').toLowerCase().includes(q);
+        const matchName = (s.name || '').toLowerCase().includes(q);
         const matchCode = (s.station_code || '').toLowerCase().includes(q);
         const matchAddr = (s.address || '').toLowerCase().includes(q);
         if (!matchName && !matchCode && !matchAddr) return false;
@@ -162,9 +166,9 @@ export const StationsView: React.FC = () => {
       if (dataFilter === 'HAS_DATA' && !s.has_data) return false;
       if (dataFilter === 'NO_DATA' && s.has_data) return false;
 
-      // Lọc theo trạng thái hoạt động (0: Đang hoạt động, khác 0: Tạm dừng)
-      if (statusFilter === 'ACTIVE' && s.status !== 0) return false;
-      if (statusFilter === 'INACTIVE' && s.status === 0) return false;
+      // Lọc theo trạng thái hoạt động
+      if (statusFilter === 'ACTIVE' && !s.active) return false;
+      if (statusFilter === 'INACTIVE' && s.active) return false;
 
       return true;
     });
@@ -290,14 +294,14 @@ export const StationsView: React.FC = () => {
               ${station.station_code}
             </span>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-              station.status === 0
+              station.active
                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                 : 'bg-slate-100 text-slate-600 border border-slate-200'
             }">
-              ${station.status === 0 ? '● Đang hoạt động' : '○ Tạm dừng'}
+              ${station.active ? '● Đang hoạt động' : '○ Tạm dừng'}
             </span>
           </div>
-          <h4 class="font-bold text-xs text-slate-900 leading-snug">${escapeHtml(station.station_name)}</h4>
+          <h4 class="font-bold text-xs text-slate-900 leading-snug">${escapeHtml(station.name)}</h4>
         </div>
         <div class="py-2 space-y-1.5 text-[11px]">
           <div class="text-slate-600">
@@ -312,7 +316,7 @@ export const StationsView: React.FC = () => {
                 ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                 : 'bg-amber-50 text-amber-700 border border-amber-200'
             }">
-              ${station.has_data ? '✓ Có số liệu đo' : '⏳ Chờ đồng bộ'}
+              ${station.has_data ? '✓ Có số liệu đo' : '⏳ Chưa có số đo'}
             </span>
           </div>
           ${
@@ -429,7 +433,7 @@ export const StationsView: React.FC = () => {
                 </span>
               </div>
               <p className="mt-1 text-sm text-slate-500 max-w-3xl leading-relaxed">
-                Mạng lưới trạm quan trắc khí quyển & môi trường mặt đất phục vụ chuẩn hóa chuỗi dữ liệu, đối sánh kiểm chứng (cross-validation) với vệ tinh OCO-2 & GOSAT-2.
+                Mạng lưới trạm quan trắc khí quyển & môi trường mặt đất phục vụ chuẩn hóa chuỗi dữ liệu, đối sánh với vệ tinh OCO-2.
               </p>
             </div>
           </div>
@@ -481,7 +485,7 @@ export const StationsView: React.FC = () => {
                 {hasDataCount} trạm
               </span>
               <div className="mt-1 flex items-center gap-1.5 text-xs text-emerald-600 font-medium">
-                <span>Quảng Ninh (6,260 bản ghi 2025)</span>
+                <span>{totalRecords.toLocaleString()} bản ghi số đo</span>
               </div>
             </div>
           </div>
@@ -504,10 +508,10 @@ export const StationsView: React.FC = () => {
             </div>
           </div>
 
-          {/* Card 4: Chờ đồng bộ telemetry */}
+          {/* Card 4: Trạm chưa có số đo */}
           <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-xs flex flex-col justify-between">
             <div className="flex items-center justify-between text-slate-500">
-              <span className="text-xs font-medium uppercase tracking-wider">Chờ đồng bộ telemetry</span>
+              <span className="text-xs font-medium uppercase tracking-wider">Chưa có số đo</span>
               <div className="p-1.5 rounded-lg bg-purple-50 text-purple-600">
                 <Clock className="h-4 w-4" />
               </div>
@@ -517,7 +521,7 @@ export const StationsView: React.FC = () => {
                 {noDataCount} trạm
               </span>
               <div className="mt-1 text-xs text-slate-500">
-                Sẵn sàng tiếp nhận luồng dữ liệu IoT
+                Tập số liệu trạm nhập một lần, cố định
               </div>
             </div>
           </div>
@@ -589,7 +593,7 @@ export const StationsView: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 <div className="w-3 h-3 rounded-full bg-slate-400 border border-white" />
-                <span className="text-slate-500">Trạm chờ đồng bộ telemetry ({noDataCount})</span>
+                <span className="text-slate-500">Trạm chưa có số đo ({noDataCount})</span>
               </div>
             </div>
 
@@ -662,7 +666,7 @@ export const StationsView: React.FC = () => {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Chờ đồng bộ ({noDataCount})
+                  Chưa có số đo ({noDataCount})
                 </button>
               </div>
 
@@ -740,7 +744,7 @@ export const StationsView: React.FC = () => {
                               className="font-bold text-slate-900 leading-snug hover:text-emerald-700 text-left transition-colors cursor-pointer"
                               title={`Xem chi tiết chuỗi số liệu trạm ${station.station_code}`}
                             >
-                              {station.station_name}
+                              {station.name}
                             </button>
                             <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-1" title={station.address || ''}>
                               {station.address || (
@@ -761,7 +765,7 @@ export const StationsView: React.FC = () => {
                             >
                               <MapPin className="h-3.5 w-3.5 text-slate-400 group-hover:text-emerald-600" />
                               <span>
-                                {station.latitude.toFixed(4)}°N, {station.longitude.toFixed(4)}°E
+                                {station.latitude!.toFixed(4)}°N, {station.longitude!.toFixed(4)}°E
                               </span>
                             </button>
                           ) : (
@@ -773,7 +777,7 @@ export const StationsView: React.FC = () => {
 
                         {/* 4. Trạng thái */}
                         <td className="py-3 px-4 text-center">
-                          {station.status === 0 ? (
+                          {station.active ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                               Hoạt động
@@ -801,7 +805,7 @@ export const StationsView: React.FC = () => {
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-50 text-slate-500 border border-slate-200">
                               <Clock className="h-3 w-3 text-slate-400" />
-                              <span>Chờ đồng bộ</span>
+                              <span>Chưa có số đo</span>
                             </span>
                           )}
                         </td>

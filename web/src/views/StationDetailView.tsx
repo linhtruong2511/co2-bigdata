@@ -23,39 +23,23 @@ import {
 } from 'lucide-react';
 import { useCo2Store } from '../store/useCo2Store.ts';
 import { co2Service } from '../services/co2Api.ts';
+import { apiError } from '../services/adminApi.ts';
 
 /**
- * Định nghĩa danh mục các thông số quan trắc được nhóm logic
+ * Nhóm hiển thị của chỉ tiêu. Tên và đơn vị lấy từ API (`parameters` của chi tiết trạm, cùng nguồn
+ * với bước chuẩn hóa), chỉ khóa nhóm là của giao diện.
  */
-interface ParameterDef {
-  key: string;
-  name: string;
-  unit: string;
-  group: 'pollutant' | 'meteorological';
-}
+const POLLUTANT_KEYS = new Set(['co', 'no', 'no2', 'nox', 'o3', 'so2', 'pm1', 'pm2_5', 'pm10', 'tsp']);
 
-const PARAMETER_CATALOG: ParameterDef[] = [
-  // Khí ô nhiễm & Khí nhà kính
-  { key: 'co', name: 'Carbon Monoxide (CO)', unit: 'µg/m³', group: 'pollutant' },
-  { key: 'pm2_5', name: 'Bụi mịn PM2.5', unit: 'µg/m³', group: 'pollutant' },
-  { key: 'pm10', name: 'Bụi mịn PM10', unit: 'µg/m³', group: 'pollutant' },
-  { key: 'no2', name: 'Nitrogen Dioxide (NO2)', unit: 'µg/m³', group: 'pollutant' },
-  { key: 'o3', name: 'Ozone (O3)', unit: 'µg/m³', group: 'pollutant' },
-  { key: 'so2', name: 'Sulfur Dioxide (SO2)', unit: 'µg/m³', group: 'pollutant' },
-  { key: 'tsp', name: 'Tổng bụi lơ lửng (TSP)', unit: 'µg/m³', group: 'pollutant' },
-  { key: 'no', name: 'Nitrogen Oxide (NO)', unit: 'µg/m³', group: 'pollutant' },
-  { key: 'nox', name: 'Oxit Nitơ (NOx)', unit: 'ppb', group: 'pollutant' },
-  { key: 'pm1', name: 'Bụi siêu mịn PM1', unit: 'µg/m³', group: 'pollutant' },
-
-  // Khí tượng & Môi trường
-  { key: 'temperature', name: 'Nhiệt độ không khí', unit: '°C', group: 'meteorological' },
-  { key: 'humidity', name: 'Độ ẩm không khí', unit: '%', group: 'meteorological' },
-  { key: 'pressure', name: 'Áp suất khí quyển', unit: 'hPa', group: 'meteorological' },
-  { key: 'wind_speed', name: 'Tốc độ gió', unit: 'm/s', group: 'meteorological' },
-  { key: 'wind_direction', name: 'Hướng gió', unit: '°', group: 'meteorological' },
-  { key: 'radiation', name: 'Bức xạ mặt trời', unit: 'W/m²', group: 'meteorological' },
-  { key: 'rainfall', name: 'Lượng mưa', unit: 'mm', group: 'meteorological' },
-];
+/** Đơn vị từ Parquet (`ug/m3`, `degC`...) sang ký hiệu hiển thị. */
+const UNIT_LABELS: Record<string, string> = {
+  'ug/m3': 'µg/m³',
+  degC: '°C',
+  deg: '°',
+  'W/m2': 'W/m²',
+  unknown: 'chưa rõ đơn vị',
+};
+const unitLabel = (u: string) => UNIT_LABELS[u] ?? u;
 
 /**
  * Các thiết lập mốc thời gian mẫu (Quick Presets)
@@ -67,13 +51,20 @@ interface DatePreset {
   toDate: string;
 }
 
-const DATE_PRESETS: DatePreset[] = [
-  { id: 'ALL_2025', label: 'Toàn bộ năm 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
-  { id: 'Q1_2025', label: 'Quý 1', fromDate: '2025-01-01', toDate: '2025-03-31' },
-  { id: 'Q2_2025', label: 'Quý 2', fromDate: '2025-04-01', toDate: '2025-06-30' },
-  { id: 'Q3_2025', label: 'Quý 3', fromDate: '2025-07-01', toDate: '2025-09-30' },
-  { id: 'Q4_2025', label: 'Quý 4', fromDate: '2025-10-01', toDate: '2025-12-31' },
-];
+const ALL_PRESET_ID = 'ALL';
+
+/** "Toàn bộ" (không giới hạn ngày) + mỗi năm dương lịch mà trạm có số đo. */
+function buildPresets(startIso?: string | null, endIso?: string | null): DatePreset[] {
+  const presets: DatePreset[] = [{ id: ALL_PRESET_ID, label: 'Toàn bộ', fromDate: '', toDate: '' }];
+  if (!startIso || !endIso) return presets;
+  const y0 = new Date(startIso).getFullYear();
+  const y1 = new Date(endIso).getFullYear();
+  if (isNaN(y0) || isNaN(y1)) return presets;
+  for (let y = y0; y <= y1; y++) {
+    presets.push({ id: `Y${y}`, label: `Năm ${y}`, fromDate: `${y}-01-01`, toDate: `${y}-12-31` });
+  }
+  return presets;
+}
 
 const TABLE_PAGE_SIZE = 15;
 
@@ -99,6 +90,8 @@ function formatVietnameseDateTime(isoStr?: string | null): string {
 export const StationDetailView: React.FC = () => {
   const { stationCode } = useParams<{ stationCode: string }>();
   const navigate = useNavigate();
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const selectedStationCode = useCo2Store((state) => state.selectedStationCode);
   const selectedStationDetail = useCo2Store((state) => state.selectedStationDetail);
@@ -125,10 +118,10 @@ export const StationDetailView: React.FC = () => {
     return 'co';
   }, [userSelectedParam, selectedStationDetail?.available_parameters]);
 
-  // Bộ lọc thời gian
-  const [activePresetId, setActivePresetId] = useState<string>('ALL_2025');
-  const [customFromDate, setCustomFromDate] = useState<string>('2025-01-01');
-  const [customToDate, setCustomToDate] = useState<string>('2025-12-31');
+  // Bộ lọc thời gian (rỗng = không giới hạn)
+  const [activePresetId, setActivePresetId] = useState<string>(ALL_PRESET_ID);
+  const [customFromDate, setCustomFromDate] = useState<string>('');
+  const [customToDate, setCustomToDate] = useState<string>('');
   const [isUpdatingMeasurements, setIsUpdatingMeasurements] = useState<boolean>(false);
 
   // Phân trang bảng telemetry theo giờ
@@ -214,19 +207,33 @@ export const StationDetailView: React.FC = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  // Các chỉ tiêu trạm có số đo (tên/đơn vị từ API), chia nhóm để hiển thị
+  const parameterGroups = useMemo(() => {
+    const params = selectedStationDetail?.parameters ?? [];
+    return {
+      pollutant: params.filter((p) => POLLUTANT_KEYS.has(p.key)),
+      meteorological: params.filter((p) => !POLLUTANT_KEYS.has(p.key)),
+    };
+  }, [selectedStationDetail?.parameters]);
+
+  const presets = useMemo(
+    () => buildPresets(selectedStationDetail?.start_time, selectedStationDetail?.latest_time),
+    [selectedStationDetail?.start_time, selectedStationDetail?.latest_time]
+  );
+
   // Lấy đơn vị và tên thông số đo hiện tại
   const currentParamMeta = useMemo(() => {
     const fromApi = selectedStationMeasurements?.parameter;
-    if (fromApi && fromApi.key === activeParamKey) {
-      return fromApi;
-    }
-    const found = PARAMETER_CATALOG.find((p) => p.key === activeParamKey);
+    const meta =
+      fromApi && fromApi.key === activeParamKey
+        ? fromApi
+        : selectedStationDetail?.parameters.find((p) => p.key === activeParamKey);
     return {
       key: activeParamKey,
-      name: found ? found.name : activeParamKey.toUpperCase(),
-      unit: found ? found.unit : 'đơn vị',
+      name: meta ? meta.name : activeParamKey.toUpperCase(),
+      unit: meta ? unitLabel(meta.unit) : 'đơn vị',
     };
-  }, [selectedStationMeasurements, activeParamKey]);
+  }, [selectedStationMeasurements, selectedStationDetail?.parameters, activeParamKey]);
 
   // Cấu hình ECharts line chart
   const chartOption = useMemo<EChartsOption | null>(() => {
@@ -462,7 +469,7 @@ export const StationDetailView: React.FC = () => {
           <div className="p-8 rounded-2xl bg-white border border-slate-200/90 shadow-xs flex flex-col items-center justify-center space-y-3">
             <RefreshCw className="h-8 w-8 text-emerald-600 animate-spin" />
             <span className="text-sm font-semibold text-slate-700">Đang tải thông tin chi tiết trạm quan trắc...</span>
-            <span className="text-xs text-slate-400">Đang kết nối cơ sở dữ liệu telemetry và khởi tạo phân tích chuỗi thời gian.</span>
+            <span className="text-xs text-slate-400">Đang tải chuỗi số đo của trạm.</span>
           </div>
         </div>
       </div>
@@ -503,7 +510,17 @@ export const StationDetailView: React.FC = () => {
 
   const kpis = selectedStationMeasurements?.kpis;
   const hasData = selectedStationDetail.has_data;
-  const exportUrl = co2Service.getStationExportUrl(selectedStationDetail.station_code);
+  const handleExport = async () => {
+    setIsExporting(true);
+    setExportError(null);
+    try {
+      await co2Service.downloadStationExport(selectedStationDetail.station_code);
+    } catch (err) {
+      setExportError(apiError(err));
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   return (
     <div className="flex-1 w-full h-full overflow-y-auto bg-slate-50 p-4 lg:p-6 font-sans select-none text-slate-800">
@@ -523,24 +540,23 @@ export const StationDetailView: React.FC = () => {
             <span className="text-slate-500 font-medium">Trạm quan trắc mặt đất</span>
             <span className="text-slate-300">/</span>
             <span className="font-bold text-slate-900 truncate max-w-[280px]">
-              {selectedStationDetail.station_name}
+              {selectedStationDetail.name}
             </span>
           </div>
 
           {/* Nút thao tác nhanh phía trên (Làm mới & Xuất CSV) */}
           <div className="flex items-center gap-2 self-start sm:self-auto">
             {hasData && (
-              <a
-                href={exportUrl}
-                download={`station_${selectedStationDetail.station_code}_measurements.csv`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 shadow-xs transition-colors cursor-pointer"
+              <button
+                type="button"
+                onClick={handleExport}
+                disabled={isExporting}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 shadow-xs transition-colors cursor-pointer disabled:opacity-60"
                 title="Tải chuỗi số liệu định dạng CSV"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>Xuất CSV</span>
-              </a>
+                <span>{isExporting ? 'Đang xuất...' : 'Xuất CSV'}</span>
+              </button>
             )}
             <button
               type="button"
@@ -567,17 +583,17 @@ export const StationDetailView: React.FC = () => {
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                    selectedStationDetail.status === 0
+                    selectedStationDetail.active
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       : 'bg-slate-100 text-slate-600 border border-slate-200'
                   }`}
                 >
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      selectedStationDetail.status === 0 ? 'bg-emerald-500' : 'bg-slate-400'
+                      selectedStationDetail.active ? 'bg-emerald-500' : 'bg-slate-400'
                     }`}
                   />
-                  <span>{selectedStationDetail.status === 0 ? 'Đang hoạt động' : 'Tạm dừng'}</span>
+                  <span>{selectedStationDetail.active ? 'Đang hoạt động' : 'Tạm dừng'}</span>
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
@@ -587,11 +603,11 @@ export const StationDetailView: React.FC = () => {
                   }`}
                 >
                   {hasData ? <Sparkles className="h-3 w-3 text-emerald-600" /> : <Clock className="h-3 w-3 text-amber-500" />}
-                  <span>{hasData ? 'Có chuỗi số liệu đo' : 'Chờ đồng bộ dữ liệu'}</span>
+                  <span>{hasData ? 'Có chuỗi số liệu đo' : 'Chưa có số đo'}</span>
                 </span>
               </div>
               <h1 className="text-xl font-bold text-slate-900 tracking-tight leading-snug">
-                {selectedStationDetail.station_name}
+                {selectedStationDetail.name}
               </h1>
               <div className="flex items-center gap-1.5 text-xs text-slate-500">
                 <Building2 className="h-3.5 w-3.5 text-slate-400 shrink-0" />
@@ -606,7 +622,9 @@ export const StationDetailView: React.FC = () => {
                 <span className="font-mono font-medium text-slate-700 flex items-center gap-1 mt-0.5">
                   <MapPin className="h-3 w-3 text-emerald-600" />
                   <span>
-                    {selectedStationDetail.latitude.toFixed(4)}°N, {selectedStationDetail.longitude.toFixed(4)}°E
+                    {selectedStationDetail.latitude != null && selectedStationDetail.longitude != null
+                      ? `${selectedStationDetail.latitude.toFixed(4)}°N, ${selectedStationDetail.longitude.toFixed(4)}°E`
+                      : 'Chưa có tọa độ hợp lệ'}
                   </span>
                 </span>
               </div>
@@ -621,7 +639,7 @@ export const StationDetailView: React.FC = () => {
               <div className="col-span-2 sm:col-span-1">
                 <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider block">Bản ghi gần nhất</span>
                 <span className="font-medium text-slate-700 mt-0.5 block">
-                  {formatVietnameseDateTime(selectedStationDetail.latest_time || selectedStationDetail.end_time)}
+                  {formatVietnameseDateTime(selectedStationDetail.latest_time)}
                 </span>
               </div>
             </div>
@@ -639,7 +657,7 @@ export const StationDetailView: React.FC = () => {
                 Trạm chưa có chuỗi số liệu đo chi tiết (Chờ cơ quan quan trắc đồng bộ dữ liệu)
               </h2>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Trạm quan trắc mặt đất này đã được ghi nhận trong danh mục giám sát mạng lưới khí tượng & môi trường quốc gia và kích hoạt vị trí không gian. Hiện chuỗi số liệu đo lường liên tục (telemetry) đang chờ cơ quan quản lý môi trường địa phương kết nối đường truyền dữ liệu quan trắc tự động định kỳ.
+                Trạm quan trắc mặt đất này đã được ghi nhận trong danh mục giám sát mạng lưới khí tượng & môi trường quốc gia và kích hoạt vị trí không gian. Tập số liệu trạm của nền tảng được nhập một lần từ tệp CSV cố định nên trạm này hiện chưa có số đo.
               </p>
             </div>
 
@@ -650,18 +668,22 @@ export const StationDetailView: React.FC = () => {
                   <span className="font-mono font-bold text-slate-800">{selectedStationDetail.station_code}</span>
                 </div>
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-                  <span className="text-slate-500">Mã hệ thống nội bộ:</span>
-                  <span className="font-mono text-slate-700">{selectedStationDetail.station_id || 'Chưa gán'}</span>
+                  <span className="text-slate-500">Tỉnh / loại trạm:</span>
+                  <span className="text-slate-700">
+                    {[selectedStationDetail.province, selectedStationDetail.station_type].filter(Boolean).join(' · ') || '—'}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                   <span className="text-slate-500">Tọa độ mặt đất:</span>
                   <span className="font-mono text-slate-700">
-                    {selectedStationDetail.latitude.toFixed(4)}°N, {selectedStationDetail.longitude.toFixed(4)}°E
+                    {selectedStationDetail.latitude != null && selectedStationDetail.longitude != null
+                      ? `${selectedStationDetail.latitude.toFixed(4)}°N, ${selectedStationDetail.longitude.toFixed(4)}°E`
+                      : 'Chưa có tọa độ hợp lệ'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Trạng thái kết nối:</span>
-                  <span className="font-semibold text-amber-600">Sẵn sàng tiếp nhận luồng IoT / CSV</span>
+                  <span className="text-slate-500">Số đo:</span>
+                  <span className="font-semibold text-amber-600">Chưa có trong tập dữ liệu đã nhập</span>
                 </div>
               </div>
             </div>
@@ -685,16 +707,16 @@ export const StationDetailView: React.FC = () => {
                     className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 cursor-pointer min-w-[240px]"
                   >
                     <optgroup label="Khí ô nhiễm & Nhà kính">
-                      {PARAMETER_CATALOG.filter((p) => p.group === 'pollutant').map((param) => (
+                      {parameterGroups.pollutant.map((param) => (
                         <option key={param.key} value={param.key}>
-                          {param.name} ({param.unit})
+                          {param.name} ({unitLabel(param.unit)})
                         </option>
                       ))}
                     </optgroup>
                     <optgroup label="Khí tượng & Môi trường">
-                      {PARAMETER_CATALOG.filter((p) => p.group === 'meteorological').map((param) => (
+                      {parameterGroups.meteorological.map((param) => (
                         <option key={param.key} value={param.key}>
-                          {param.name} ({param.unit})
+                          {param.name} ({unitLabel(param.unit)})
                         </option>
                       ))}
                     </optgroup>
@@ -703,7 +725,7 @@ export const StationDetailView: React.FC = () => {
 
                 {/* Quick Date Presets */}
                 <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs">
-                  {DATE_PRESETS.map((preset) => {
+                  {presets.map((preset) => {
                     const isActive = activePresetId === preset.id;
                     return (
                       <button
@@ -851,6 +873,9 @@ export const StationDetailView: React.FC = () => {
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Chuỗi số liệu quan trắc liên tục với đường trung bình tham chiếu (đỏ đứt nét) và thanh trượt thu phóng (DataZoom).
+                    {selectedStationMeasurements?.resolution === 'daily' &&
+                      ' Khoảng thời gian dài nên chuỗi được gộp thành trung bình theo ngày (giờ địa phương); chọn một khoảng ngắn (dưới 60 ngày) để xem từng giờ.'}
+                    {' '}Giá trị bị loại bởi kiểm soát chất lượng (qc_flag 2) không được hiển thị.
                   </p>
                 </div>
                 <div className="text-xs text-slate-500 flex items-center gap-3">
@@ -906,16 +931,16 @@ export const StationDetailView: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <a
-                    href={exportUrl}
-                    download={`station_${selectedStationDetail.station_code}_measurements.csv`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-xs transition-colors cursor-pointer"
+                  {exportError && <span className="text-xs text-rose-600">{exportError}</span>}
+                  <button
+                    type="button"
+                    onClick={handleExport}
+                    disabled={isExporting}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-xs transition-colors cursor-pointer disabled:opacity-60"
                   >
                     <Download className="h-3.5 w-3.5 text-slate-500" />
-                    <span>Xuất CSV toàn bộ ({totalRecords.toLocaleString()} dòng)</span>
-                  </a>
+                    <span>{isExporting ? 'Đang xuất...' : 'Xuất CSV toàn bộ số đo của trạm'}</span>
+                  </button>
                 </div>
               </div>
 

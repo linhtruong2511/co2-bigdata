@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, Radio } from 'lucide-react';
 import { co2Service } from '../../../services/co2Api.ts';
+import { apiError } from '../../../services/adminApi.ts';
+import { AOI } from '../../../config/domain.ts';
 import type { IGroundStationItem, IStationCreatePayload, IStationUpdatePayload } from '../../../types/co2.ts';
 
 interface Props {
@@ -18,25 +20,31 @@ export const StationModal: React.FC<Props> = ({ isOpen, onClose, station, onSucc
   const [lat, setLat] = useState<string>('');
   const [lon, setLon] = useState<string>('');
   const [address, setAddress] = useState<string>('');
-  const [status, setStatus] = useState<number>(0);
+  const [province, setProvince] = useState<string>('');
+  const [stationType, setStationType] = useState<string>('');
+  const [active, setActive] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (station) {
       setCode(station.station_code);
-      setName(station.station_name);
-      setLat(String(station.latitude));
-      setLon(String(station.longitude));
+      setName(station.name);
+      setLat(station.latitude == null ? '' : String(station.latitude));
+      setLon(station.longitude == null ? '' : String(station.longitude));
       setAddress(station.address || '');
-      setStatus(station.status);
+      setProvince(station.province || '');
+      setStationType(station.station_type || '');
+      setActive(station.active);
     } else {
       setCode('');
       setName('');
       setLat('');
       setLon('');
       setAddress('');
-      setStatus(0);
+      setProvince('');
+      setStationType('');
+      setActive(true);
     }
     setErrorMsg(null);
   }, [station, isOpen]);
@@ -47,16 +55,20 @@ export const StationModal: React.FC<Props> = ({ isOpen, onClose, station, onSucc
     e.preventDefault();
     setErrorMsg(null);
 
+    // Sửa trạm chưa có tọa độ hợp lệ: được để trống cả hai ô (không đổi tọa độ)
+    const keepCoords = isEdit && !lat.trim() && !lon.trim();
     const latNum = parseFloat(lat);
     const lonNum = parseFloat(lon);
 
-    if (isNaN(latNum) || latNum < -90 || latNum > 90) {
-      setErrorMsg('Vĩ độ (Latitude) không hợp lệ (phải từ -90 đến 90).');
-      return;
-    }
-    if (isNaN(lonNum) || lonNum < -180 || lonNum > 180) {
-      setErrorMsg('Kinh độ (Longitude) không hợp lệ (phải từ -180 đến 180).');
-      return;
+    if (!keepCoords) {
+      if (isNaN(latNum) || latNum < AOI.min_lat || latNum > AOI.max_lat) {
+        setErrorMsg(`Vĩ độ không hợp lệ (vùng nghiên cứu: ${AOI.min_lat}–${AOI.max_lat}°N).`);
+        return;
+      }
+      if (isNaN(lonNum) || lonNum < AOI.min_lon || lonNum > AOI.max_lon) {
+        setErrorMsg(`Kinh độ không hợp lệ (vùng nghiên cứu: ${AOI.min_lon}–${AOI.max_lon}°E).`);
+        return;
+      }
     }
     if (!name.trim()) {
       setErrorMsg('Tên trạm không được để trống.');
@@ -67,11 +79,12 @@ export const StationModal: React.FC<Props> = ({ isOpen, onClose, station, onSucc
     try {
       if (isEdit && station) {
         const payload: IStationUpdatePayload = {
-          station_name: name.trim(),
-          latitude: latNum,
-          longitude: lonNum,
-          address: address.trim() || undefined,
-          status,
+          name: name.trim(),
+          ...(keepCoords ? {} : { latitude: latNum, longitude: lonNum }),
+          address: address.trim() || null,
+          province: province.trim() || null,
+          station_type: stationType.trim() || null,
+          active,
         };
         await co2Service.updateGroundStation(station.station_code, payload);
       } else {
@@ -81,19 +94,21 @@ export const StationModal: React.FC<Props> = ({ isOpen, onClose, station, onSucc
           return;
         }
         const payload: IStationCreatePayload = {
-          station_code: code.trim().toUpperCase(),
-          station_name: name.trim(),
+          station_code: code.trim(),
+          name: name.trim(),
           latitude: latNum,
           longitude: lonNum,
           address: address.trim() || undefined,
-          status,
+          province: province.trim() || undefined,
+          station_type: stationType.trim() || undefined,
+          active,
         };
         await co2Service.createGroundStation(payload);
       }
       onSuccess();
       onClose();
-    } catch (err: any) {
-      setErrorMsg(err.response?.data?.detail || 'Lỗi thao tác trạm quan trắc.');
+    } catch (err) {
+      setErrorMsg(apiError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -112,7 +127,7 @@ export const StationModal: React.FC<Props> = ({ isOpen, onClose, station, onSucc
               <h3 className="text-sm font-bold text-slate-900">
                 {isEdit ? 'Chỉnh Sửa Trạm Quan Trắc' : 'Thêm Mới Trạm Quan Trắc'}
               </h3>
-              <p className="text-[11px] text-slate-500">Cập nhật thông số danh mục trong CSDL PostgreSQL/PostGIS</p>
+              <p className="text-[11px] text-slate-500">Chỉ sửa danh mục trạm (PostgreSQL/PostGIS); số đo không sửa được ở đây</p>
             </div>
           </div>
           <button
@@ -140,7 +155,7 @@ export const StationModal: React.FC<Props> = ({ isOpen, onClose, station, onSucc
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 disabled={isEdit}
-                placeholder="VD: HAN_MYDINH"
+                placeholder="VD: QN_TRAM_01"
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono font-semibold focus:outline-none focus:border-emerald-500 disabled:opacity-60"
                 required
               />
@@ -148,12 +163,12 @@ export const StationModal: React.FC<Props> = ({ isOpen, onClose, station, onSucc
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Trạng Thái Hoạt Động</label>
               <select
-                value={status}
-                onChange={(e) => setStatus(Number(e.target.value))}
+                value={active ? 'active' : 'inactive'}
+                onChange={(e) => setActive(e.target.value === 'active')}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-emerald-500"
               >
-                <option value={0}>Bình thường (Active)</option>
-                <option value={1}>Tạm dừng / Bảo trì</option>
+                <option value="active">Bình thường (Active)</option>
+                <option value="inactive">Tạm dừng / Bảo trì</option>
               </select>
             </div>
           </div>
@@ -164,10 +179,33 @@ export const StationModal: React.FC<Props> = ({ isOpen, onClose, station, onSucc
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="VD: Trạm quan trắc tự động Mỹ Đình"
+              placeholder="VD: Trạm quan trắc Hạ Long"
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-emerald-500"
               required
             />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Tỉnh / Thành phố</label>
+              <input
+                type="text"
+                value={province}
+                onChange={(e) => setProvince(e.target.value)}
+                placeholder="VD: Quảng Ninh"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Loại trạm</label>
+              <input
+                type="text"
+                value={stationType}
+                onChange={(e) => setStationType(e.target.value)}
+                placeholder="VD: Khí thải"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-emerald-500"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -178,9 +216,9 @@ export const StationModal: React.FC<Props> = ({ isOpen, onClose, station, onSucc
                 step="any"
                 value={lat}
                 onChange={(e) => setLat(e.target.value)}
-                placeholder="VD: 21.0285"
+                placeholder="VD: 20.95"
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-emerald-500"
-                required
+                required={!isEdit}
               />
             </div>
             <div>
@@ -190,9 +228,9 @@ export const StationModal: React.FC<Props> = ({ isOpen, onClose, station, onSucc
                 step="any"
                 value={lon}
                 onChange={(e) => setLon(e.target.value)}
-                placeholder="VD: 105.8542"
+                placeholder="VD: 107.07"
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-emerald-500"
-                required
+                required={!isEdit}
               />
             </div>
           </div>
@@ -203,7 +241,7 @@ export const StationModal: React.FC<Props> = ({ isOpen, onClose, station, onSucc
               type="text"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              placeholder="VD: Lê Đức Thọ, Nam Từ Liêm, Hà Nội"
+              placeholder="VD: Hạ Long, Quảng Ninh"
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-emerald-500"
             />
           </div>

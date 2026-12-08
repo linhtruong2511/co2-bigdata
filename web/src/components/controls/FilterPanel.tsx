@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   RotateCcw,
+  Download,
   MapPin,
   Calendar,
   Satellite,
@@ -20,6 +21,8 @@ import {
 import { useCo2Store } from '../../store/useCo2Store.ts';
 import { AOI } from '../../config/domain.ts';
 import { FEATURES } from '../../features.ts';
+import { co2Service } from '../../services/co2Api.ts';
+import { apiError } from '../../services/adminApi.ts';
 
 export interface FilterPanelProps {
   className?: string;
@@ -94,6 +97,8 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
   const filters = useCo2Store((state) => state.filters);
   const setFilters = useCo2Store((state) => state.setFilters);
   const isLoading = useCo2Store((state) => state.isLoading);
+  const [exporting, setExporting] = useState<'csv' | 'geojson' | null>(null);
+  const [exportMsg, setExportMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Raster Basemap Store State
   const rasterLayers = useCo2Store((state) => state.rasterLayers);
@@ -274,6 +279,25 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
       filters.min_lon === preset.bbox.min_lon &&
       filters.max_lon === preset.bbox.max_lon
     );
+  };
+
+  // Xuất sounding theo bộ lọc hiện tại (server cắt ở API_EXPORT_MAX_ROWS và báo lại)
+  const handleExport = async (format: 'csv' | 'geojson') => {
+    setExporting(format);
+    setExportMsg(null);
+    try {
+      const r = await co2Service.exportSoundings(filters, format);
+      setExportMsg({
+        ok: true,
+        text: r.truncated
+          ? `Đã xuất ${r.exportedRows.toLocaleString()} / ${r.totalRows.toLocaleString()} dòng (bị cắt do vượt giới hạn)`
+          : `Đã xuất ${r.exportedRows.toLocaleString()} dòng → ${r.fileName}`,
+      });
+    } catch (err) {
+      setExportMsg({ ok: false, text: apiError(err) });
+    } finally {
+      setExporting(null);
+    }
   };
 
   // Đặt lại toàn bộ bộ lọc về mặc định
@@ -837,7 +861,33 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
               </div>
             </div>
 
-            {/* 4. Reset Filters Button */}
+            {/* 4. Xuất dữ liệu theo bộ lọc */}
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                {(['csv', 'geojson'] as const).map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => handleExport(fmt)}
+                    disabled={exporting !== null}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 text-xs font-semibold shadow-sm transition-all disabled:opacity-60"
+                    title={`Tải sounding theo bộ lọc hiện tại (${fmt.toUpperCase()})`}
+                  >
+                    {exporting === fmt ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5 text-slate-500" />
+                    )}
+                    <span>{fmt === 'csv' ? 'Xuất CSV' : 'Xuất GeoJSON'}</span>
+                  </button>
+                ))}
+              </div>
+              {exportMsg && (
+                <p className={`text-[11px] ${exportMsg.ok ? 'text-slate-500' : 'text-rose-600'}`}>{exportMsg.text}</p>
+              )}
+            </div>
+
+            {/* 5. Reset Filters Button */}
             <div className="pt-2 border-t border-slate-100">
               <button
                 type="button"

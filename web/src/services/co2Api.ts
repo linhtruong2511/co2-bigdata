@@ -16,11 +16,11 @@ import type {
   IPublishStatusResponse,
   IStationCreatePayload,
   IStationUpdatePayload,
-  IImportCsvResult,
   IRasterLayerItem,
 } from '../types/co2.ts';
 
 import { API_BASE } from './apiBase.ts';
+import { saveResponseBlob, unwrapBlobError } from './download.ts';
 import { attachAuth } from './http.ts';
 
 const api = attachAuth(
@@ -67,16 +67,49 @@ export const co2Service = {
     api.get<IGroundStationItem[]>('/stations', { params }).then((r) => r.data),
 
   getGroundStationDetail: (stationCode: string): Promise<IStationDetail> =>
-    api.get<IStationDetail>(`/stations/${stationCode}`).then((r) => r.data),
+    api.get<IStationDetail>(`/stations/${encodeURIComponent(stationCode)}`).then((r) => r.data),
 
   getGroundStationMeasurements: (
     stationCode: string,
     params?: IStationMeasurementQueryParams
   ): Promise<IStationMeasurementResponse> =>
-    api.get<IStationMeasurementResponse>(`/stations/${stationCode}/measurements`, { params }).then((r) => r.data),
+    api.get<IStationMeasurementResponse>(`/stations/${encodeURIComponent(stationCode)}/measurements`, { params }).then((r) => r.data),
 
-  getStationExportUrl: (stationCode: string): string =>
-    `${API_BASE}/stations/${stationCode}/export`,
+  /** Tải CSV số đo của trạm (cần token nên không dùng liên kết `<a href>`). */
+  downloadStationExport: async (stationCode: string): Promise<string> => {
+    try {
+      const r = await api.get<Blob>(`/stations/${encodeURIComponent(stationCode)}/export`, {
+        responseType: 'blob',
+        timeout: 300000,
+      });
+      return saveResponseBlob(r, `station_${stationCode}_measurements.csv`);
+    } catch (err) {
+      throw await unwrapBlobError(err);
+    }
+  },
+
+  /** Xuất sounding theo bộ lọc hiện tại (CSV/GeoJSON). Server cắt ở `API_EXPORT_MAX_ROWS` và báo trong header. */
+  exportSoundings: async (
+    filters: Partial<ICo2FilterState>,
+    format: 'csv' | 'geojson',
+  ): Promise<{ fileName: string; totalRows: number; exportedRows: number; truncated: boolean }> => {
+    try {
+      const r = await api.get<Blob>('/admin/export', {
+        params: { ...formatParams(filters), format },
+        responseType: 'blob',
+        timeout: 300000,
+      });
+      const fileName = saveResponseBlob(r, `soundings.${format}`);
+      return {
+        fileName,
+        totalRows: Number(r.headers['x-total-rows'] ?? 0),
+        exportedRows: Number(r.headers['x-exported-rows'] ?? 0),
+        truncated: r.headers['x-truncated'] === 'true',
+      };
+    } catch (err) {
+      throw await unwrapBlobError(err);
+    }
+  },
 
   publishDataset: (payload: IPublishRequest): Promise<IPublishResponse> =>
     api.post<IPublishResponse>('/publish', payload).then((r) => r.data),
@@ -97,13 +130,5 @@ export const co2Service = {
     api.post<IGroundStationItem>('/admin/stations', payload).then((r) => r.data),
 
   updateGroundStation: (stationCode: string, payload: IStationUpdatePayload): Promise<IGroundStationItem> =>
-    api.put<IGroundStationItem>(`/admin/stations/${stationCode}`, payload).then((r) => r.data),
-
-  importStationMeasurementsCsv: (file: File): Promise<IImportCsvResult> => {
-    const formData = new FormData();
-    formData.append('file', file);
-    return api.post<IImportCsvResult>('/admin/stations/measurements/import-csv', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }).then((r) => r.data);
-  },
+    api.patch<IGroundStationItem>(`/admin/stations/${encodeURIComponent(stationCode)}`, payload).then((r) => r.data),
 };

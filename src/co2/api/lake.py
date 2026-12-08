@@ -23,7 +23,7 @@ import math
 import re
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
@@ -200,10 +200,13 @@ def _finite(value: float, name: str) -> float:
 
 def validate_bbox(bbox: BBox) -> BBox:
     min_lon, min_lat, max_lon, max_lat = (
-        _finite(v, n) for v, n in zip(bbox, ("min_lon", "min_lat", "max_lon", "max_lat"), strict=True)
+        _finite(v, n)
+        for v, n in zip(bbox, ("min_lon", "min_lat", "max_lon", "max_lat"), strict=True)
     )
     if not (-90.0 <= min_lat < max_lat <= 90.0):
-        raise FilterError(f"vĩ độ phải thỏa -90 <= min_lat < max_lat <= 90, nhận được {min_lat}, {max_lat}")
+        raise FilterError(
+            f"vĩ độ phải thỏa -90 <= min_lat < max_lat <= 90, nhận được {min_lat}, {max_lat}"
+        )
     if not (-180.0 <= min_lon < max_lon <= 180.0):
         raise FilterError(
             f"kinh độ phải thỏa -180 <= min_lon < max_lon <= 180, nhận được {min_lon}, {max_lon}"
@@ -300,7 +303,9 @@ class Lake:
         if (s3 is None) == (root is None):
             raise ValueError("Lake cần đúng một trong hai: s3 hoặc root")
         self._s3 = s3
-        self.prefix = S3_PREFIX if root is None else Path(root).resolve().as_posix().rstrip("/") + "/"
+        self.prefix = (
+            S3_PREFIX if root is None else Path(root).resolve().as_posix().rstrip("/") + "/"
+        )
         self._ttl = catalog_ttl_s
         self._clock = clock
         self._con: duckdb.DuckDBPyConnection | None = None
@@ -332,19 +337,49 @@ class Lake:
         cur.execute("SET TimeZone = 'UTC'")
         return cur
 
+    def _io_error(self, exc: duckdb.IOException) -> LakeError:
+        if "No files found" in str(exc):
+            self.invalidate_catalog()  # danh mục cũ: tháng vừa biến mất
+            return LakeError("Danh mục dữ liệu đã đổi, hãy thử lại")
+        log.warning("lake: không đọc được object storage", exc_info=exc)
+        return LakeError("Không đọc được kho dữ liệu (object storage không truy cập được)")
+
     def query(self, sql: str, params: Sequence[object] = ()) -> list[tuple]:
         """Chạy một câu SQL, trả mọi dòng. Lỗi đọc object storage → :class:`LakeError`."""
         cur = self._cursor()
         try:
             return cur.execute(sql, list(params)).fetchall()
         except duckdb.IOException as exc:
-            if "No files found" in str(exc):
-                self.invalidate_catalog()  # danh mục cũ: tháng vừa biến mất
-                raise LakeError("Danh mục dữ liệu đã đổi, hãy thử lại") from exc
-            log.warning("lake: không đọc được object storage", exc_info=True)
-            raise LakeError("Không đọc được kho dữ liệu (object storage không truy cập được)") from exc
+            raise self._io_error(exc) from exc
         finally:
             cur.close()
+
+    def stream(
+        self, sql: str, params: Sequence[object] = (), batch_size: int = 5_000
+    ) -> Iterator[list[tuple]]:
+        """Chạy câu SQL ngay (lỗi → :class:`LakeError` **tại đây**, để endpoint trả 503 trước khi
+        bắt đầu gửi thân phản hồi) rồi trả bộ lặp các lô dòng, không nạp cả kết quả vào bộ nhớ.
+        Con trỏ đóng khi lặp hết hoặc khi bộ lặp bị đóng."""
+        cur = self._cursor()
+        try:
+            cur.execute(sql, list(params))
+        except duckdb.IOException as exc:
+            cur.close()
+            raise self._io_error(exc) from exc
+        except BaseException:
+            cur.close()
+            raise
+
+        def batches() -> Iterator[list[tuple]]:
+            try:
+                while rows := cur.fetchmany(batch_size):
+                    yield rows
+            except duckdb.IOException as exc:
+                raise self._io_error(exc) from exc
+            finally:
+                cur.close()
+
+        return batches()
 
     # -- danh mục
     def invalidate_catalog(self) -> None:

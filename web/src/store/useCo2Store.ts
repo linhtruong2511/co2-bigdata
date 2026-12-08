@@ -68,7 +68,7 @@ export interface ICo2Store {
   setRasterOpacity: (opacity: number) => void;
 
   // Ground Station Actions
-  fetchStations: (searchQuery?: string, status?: number, hasData?: boolean) => Promise<void>;
+  fetchStations: (searchQuery?: string, active?: boolean, hasData?: boolean) => Promise<void>;
   selectStation: (code: string) => Promise<void>;
   setSelectedStationCode: (code: string | null) => void;
   fetchStationMeasurements: (
@@ -92,7 +92,7 @@ const initialFilters: ICo2FilterState = {
 
 const initialStationsFilter: IStationFilterState = {
   q: '',
-  status: null,
+  active: null,
   has_data: null,
 };
 
@@ -290,22 +290,22 @@ export const useCo2Store = create<ICo2Store>((set, get) => ({
   },
 
   // Ground Station Actions
-  fetchStations: async (searchQuery?: string, status?: number, hasData?: boolean) => {
+  fetchStations: async (searchQuery?: string, active?: boolean, hasData?: boolean) => {
     set({ isStationsLoading: true });
     try {
       const currentFilter = get().stationsFilter;
       const effectiveFilter = {
         q: searchQuery !== undefined ? searchQuery : currentFilter.q,
-        status: status !== undefined ? status : currentFilter.status,
+        active: active !== undefined ? active : currentFilter.active,
         has_data: hasData !== undefined ? hasData : currentFilter.has_data,
       };
 
-      const params: { q?: string; status?: number; has_data?: boolean } = {};
+      const params: { q?: string; active?: boolean; has_data?: boolean } = {};
       if (effectiveFilter.q && effectiveFilter.q.trim()) {
         params.q = effectiveFilter.q.trim();
       }
-      if (effectiveFilter.status !== null && effectiveFilter.status !== undefined) {
-        params.status = effectiveFilter.status;
+      if (effectiveFilter.active !== null && effectiveFilter.active !== undefined) {
+        params.active = effectiveFilter.active;
       }
       if (effectiveFilter.has_data !== null && effectiveFilter.has_data !== undefined) {
         params.has_data = effectiveFilter.has_data;

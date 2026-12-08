@@ -430,3 +430,104 @@ async def repo_engine():
         async with admin.begin() as conn:
             await conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
         await admin.dispose()
+
+
+# ---------------------------------------------------------------- trạm (U4.1)
+@pytest.fixture
+async def stations_engine():
+    """Như `repo_engine` nhưng schema tạm chỉ có bảng `stations` (cần PostGIS cho cột `geom`)."""
+    from co2.storage.models import Base, Station
+
+    pg = Settings.from_env().postgres
+    schema = f"co2_sttest_{uuid.uuid4().hex[:10]}"
+    admin = make_async_engine(pg)
+    async with admin.begin() as conn:
+        await conn.execute(text(f'CREATE SCHEMA "{schema}"'))
+    engine = make_async_engine(
+        pg, connect_args={"server_settings": {"search_path": f"{schema},public"}}
+    )
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(
+                lambda c: Base.metadata.create_all(c, tables=[Station.__table__], checkfirst=False)
+            )
+            where = (
+                await conn.execute(
+                    text(
+                        "SELECT n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                        "WHERE c.oid = to_regclass('stations')"
+                    )
+                )
+            ).scalar_one()
+            assert where == schema, (
+                f"stations phân giải sang schema {where!r}, không phải schema tạm"
+            )
+        yield engine
+    finally:
+        await engine.dispose()
+        async with admin.begin() as conn:
+            await conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+        await admin.dispose()
+
+
+@dataclass
+class StationData:
+    """Số đo trạm `ST_A` (2025-01-01 00:00Z → 2025-04-10 23:00Z, theo giờ) đã ghi thành Parquet."""
+
+    root: Path
+    long: pd.DataFrame  # dạng dọc như Parquet thật
+
+
+@pytest.fixture
+def station_data(tmp_path) -> StationData:
+    """Hai chỉ tiêu: `co` (qc_flag 0 trừ vài giờ cố ý 1 và 2) và `temperature` (luôn 0).
+
+    `co` = 1000 + chỉ số giờ; giờ 5 có qc 2 (bị loại mặc định), giờ 7 có qc 1 (nghi ngờ)."""
+    n = 100 * 24
+    times = pd.date_range("2025-01-01", periods=n, freq="h", tz="UTC")
+    co_qc = np.zeros(n, dtype="int8")
+    co_qc[5] = 2
+    co_qc[7] = 1
+    frames = [
+        pd.DataFrame(
+            {
+                "time": times,
+                "station_id": "ST_A",
+                "parameter": "co",
+                "value_raw": np.arange(n, dtype="float64") + 1000.0,
+                "value": np.arange(n, dtype="float64") + 1000.0,
+                "unit": "ug/m3",
+                "qc_flag": co_qc,
+            }
+        ),
+        pd.DataFrame(
+            {
+                "time": times,
+                "station_id": "ST_A",
+                "parameter": "temperature",
+                "value_raw": 25.0,
+                "value": 25.0,
+                "unit": "degC",
+                "qc_flag": np.zeros(n, dtype="int8"),
+            }
+        ),
+    ]
+    long = pd.concat(frames, ignore_index=True)
+    target = tmp_path / paths.station_measurements_of("ST_A")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    long.to_parquet(target, index=False)
+    return StationData(tmp_path, long)
+
+
+@pytest.fixture
+def station_lake(station_data):
+    lk = Lake(root=station_data.root)
+    yield lk
+    lk.close()
+
+
+@pytest.fixture
+async def station_client(make_client, stations_engine, station_lake):
+    """Client với bảng `stations` tạm (Postgres thật) và số đo Parquet cục bộ."""
+    async with make_client(engine=stations_engine, lake=station_lake) as client:
+        yield client

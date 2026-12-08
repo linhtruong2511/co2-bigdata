@@ -50,8 +50,11 @@ api = [
     # Đăng nhập (U2a): JWT HS256 + băm mật khẩu argon2id
     "pyjwt>=2.8",
     "argon2-cffi>=23.1",
+    # Client Airflow REST (co2.api.airflow) và kiểm tra dịch vụ (co2.api.services): phụ thuộc lúc chạy
+    "httpx>=0.27",
 ]
-# httpx: AsyncClient cho test API; anyio (đã đi kèm FastAPI) cung cấp plugin pytest chạy test async
+# httpx: AsyncClient cho test API (cũng có trong extra `api`); anyio (đã đi kèm FastAPI) cung cấp
+# plugin pytest chạy test async
 dev = ["pytest", "ruff", "python-dotenv", "httpx"]
 
 [tool.setuptools.packages.find]

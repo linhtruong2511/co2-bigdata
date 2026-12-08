@@ -23,6 +23,8 @@ class ApiSettings:
     cors_origins: tuple[str, ...] = ()
     # Trần của tham số `limit` ở các endpoint trả danh sách/điểm (legacy: mặc định 25 000, trần 100 000).
     max_limit: int = 100_000
+    # Trần số dòng của một lần xuất tệp (`GET /admin/export`, U2.6); vượt thì cắt và báo trong header.
+    export_max_rows: int = 1_000_000
     # Bật yêu cầu đăng nhập. Mặc định BẬT; chỉ tắt khi dev local (mọi request coi như người dùng
     # "dev", /auth/login vẫn chạy nếu có Postgres). KHÔNG tắt khi API có thể truy cập từ ngoài máy.
     auth_enabled: bool = True
@@ -126,6 +128,7 @@ class ApiSettings:
         return cls(
             cors_origins=origins,
             max_limit=max_limit,
+            export_max_rows=positive_int("API_EXPORT_MAX_ROWS", default.export_max_rows),
             auth_enabled=auth_enabled,
             health_timeout_s=health_timeout,
             airflow_url=airflow_url,
@@ -147,5 +150,5 @@ class ApiSettings:
         if self.auth_enabled and len(self.jwt_secret) < MIN_JWT_SECRET_LEN:
             raise ConfigError(
                 f"API_JWT_SECRET là bắt buộc và phải dài ít nhất {MIN_JWT_SECRET_LEN} ký tự "
-                "(sinh bằng: python -c \"import secrets;print(secrets.token_hex(32))\")"
+                '(sinh bằng: python -c "import secrets;print(secrets.token_hex(32))")'
             )
