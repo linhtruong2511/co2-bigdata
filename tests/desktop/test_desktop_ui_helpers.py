@@ -125,7 +125,7 @@ def test_launcher_app_smoke_create_and_destroy(repo):
         "app.withdraw()\n"
         "app.update_idletasks()\n"
         "assert app.repo_status_var.get() == 'Hợp lệ'\n"
-        "assert len(app.notebook.tabs()) == 5\n"
+        "assert len(app.notebook.tabs()) == 6\n"
         "app.destroy()\n"
     )
     res = subprocess.run(

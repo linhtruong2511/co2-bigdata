@@ -40,6 +40,18 @@ from desktop.core.init_flow import (
     init_fresh,
     restore_from_backup,
 )
+from desktop.core.local_ingest import (
+    SOURCE_CHOICES,
+    FolderCount,
+    LocalIngestError,
+    LocalIngestOptions,
+    LocalIngestResult,
+    count_local_files,
+    parse_day,
+    parse_limit,
+    run_local_ingest,
+    validate_options,
+)
 from desktop.core.preflight import (
     DEFAULT_MIN_FREE_BYTES,
     DEFAULT_PORTS,
@@ -115,18 +127,21 @@ class LauncherApp(tk.Tk):
         self.tab_init = ttk.Frame(self.notebook, padding=10)
         self.tab_stack = ttk.Frame(self.notebook, padding=10)
         self.tab_user = ttk.Frame(self.notebook, padding=10)
+        self.tab_local = ttk.Frame(self.notebook, padding=10)
 
         self.notebook.add(self.tab_preflight, text="1. Kiểm tra máy")
         self.notebook.add(self.tab_env, text="2. Cấu hình .env")
         self.notebook.add(self.tab_init, text="3. Khởi tạo dữ liệu")
         self.notebook.add(self.tab_stack, text="4. Dịch vụ Docker")
         self.notebook.add(self.tab_user, text="5. Tài khoản & Mở Web")
+        self.notebook.add(self.tab_local, text="6. Nạp dữ liệu vệ tinh")
 
         self._build_preflight_tab(self.tab_preflight)
         self._build_env_tab(self.tab_env)
         self._build_init_tab(self.tab_init)
         self._build_stack_tab(self.tab_stack)
         self._build_user_tab(self.tab_user)
+        self._build_local_tab(self.tab_local)
 
         self._build_log_drawer(outer)
         self._build_status_bar(outer)
@@ -486,6 +501,118 @@ class LauncherApp(tk.Tk):
             ttk.Button(
                 link_btns, text=text, command=lambda k=target: self._open_service_url(k)
             ).pack(side=tk.LEFT, padx=(0, 8))
+
+    # --- Tab 6: Nạp dữ liệu vệ tinh từ thư mục cục bộ
+    def _build_local_tab(self, parent: ttk.Frame) -> None:
+        self.local_dir_var = tk.StringVar()
+        self.local_hint_var = tk.StringVar(value="Chưa chọn thư mục.")
+        self.local_source_var = tk.StringVar(value=SOURCE_CHOICES[0][1])
+        self.local_start_var = tk.StringVar()
+        self.local_end_var = tk.StringVar()
+        self.local_limit_var = tk.StringVar()
+        self.local_version_var = tk.StringVar()
+        self.local_retry_var = tk.BooleanVar(value=False)
+        self.local_process_var = tk.BooleanVar(value=False)
+        self.local_dask_var = tk.BooleanVar(value=True)
+        self.local_result_var = tk.StringVar(
+            value="Chưa chạy. Nên bấm “Quét thử” trước để xem danh sách tệp sẽ được nạp."
+        )
+
+        ttk.Label(
+            parent,
+            text=(
+                "Nạp tệp OCO-2 (.nc4) / GOSAT-2 (.h5) có sẵn trên máy: tệp được kiểm tra, tải lên bucket raw "
+                "và đăng ký vào CSDL. Cần bật hệ thống ở Bước 4. Nạp lại cùng thư mục là an toàn: "
+                "tệp đã có bị bỏ qua, RAW không bị ghi đè."
+            ),
+            wraplength=900,
+            justify=tk.LEFT,
+        ).pack(fill=tk.X, pady=(0, 8))
+
+        dir_box = ttk.LabelFrame(parent, text="Thư mục chứa tệp (quét cả thư mục con)", padding=8)
+        dir_box.pack(fill=tk.X, pady=(0, 6))
+        dir_row = ttk.Frame(dir_box)
+        dir_row.pack(fill=tk.X)
+        ttk.Entry(dir_row, textvariable=self.local_dir_var).pack(
+            side=tk.LEFT, fill=tk.X, expand=True
+        )
+        ttk.Button(dir_row, text="Chọn...", command=self._choose_local_dir).pack(
+            side=tk.LEFT, padx=(6, 0)
+        )
+        ttk.Button(dir_row, text="Đếm tệp", command=self._count_local_dir).pack(
+            side=tk.LEFT, padx=(6, 0)
+        )
+        ttk.Label(dir_box, textvariable=self.local_hint_var, foreground="#555555").pack(
+            anchor=tk.W, pady=(6, 0)
+        )
+
+        filt = ttk.LabelFrame(parent, text="Bộ lọc (để trống = không lọc)", padding=8)
+        filt.pack(fill=tk.X, pady=(0, 6))
+        ttk.Label(filt, text="Nguồn:").grid(row=0, column=0, sticky=tk.W, pady=3)
+        ttk.Combobox(
+            filt,
+            textvariable=self.local_source_var,
+            values=[label for _, label in SOURCE_CHOICES],
+            state="readonly",
+            width=26,
+        ).grid(row=0, column=1, sticky=tk.W, padx=(8, 24))
+        ttk.Label(filt, text="Từ ngày (YYYY-MM-DD):").grid(row=0, column=2, sticky=tk.W)
+        ttk.Entry(filt, textvariable=self.local_start_var, width=13).grid(
+            row=0, column=3, sticky=tk.W, padx=(8, 24)
+        )
+        ttk.Label(filt, text="Đến ngày:").grid(row=0, column=4, sticky=tk.W)
+        ttk.Entry(filt, textvariable=self.local_end_var, width=13).grid(
+            row=0, column=5, sticky=tk.W, padx=(8, 0)
+        )
+        ttk.Label(filt, text="Tối đa N tệp mới:").grid(row=1, column=0, sticky=tk.W, pady=3)
+        ttk.Entry(filt, textvariable=self.local_limit_var, width=10).grid(
+            row=1, column=1, sticky=tk.W, padx=(8, 24)
+        )
+        ttk.Label(filt, text="Ghi đè phiên bản:").grid(row=1, column=2, sticky=tk.W)
+        ttk.Entry(filt, textvariable=self.local_version_var, width=13).grid(
+            row=1, column=3, sticky=tk.W, padx=(8, 0)
+        )
+        ttk.Label(filt, text="(chỉ khi chọn 1 nguồn, vd v11.2r)", foreground="#555555").grid(
+            row=1, column=4, columnspan=2, sticky=tk.W, padx=(8, 0)
+        )
+
+        opt = ttk.LabelFrame(parent, text="Tùy chọn", padding=8)
+        opt.pack(fill=tk.X, pady=(0, 6))
+        ttk.Checkbutton(
+            opt,
+            text="Nạp lại cả tệp đã bị REJECTED trước đó",
+            variable=self.local_retry_var,
+        ).pack(anchor=tk.W)
+        proc_row = ttk.Frame(opt)
+        proc_row.pack(fill=tk.X, pady=(4, 0))
+        ttk.Checkbutton(
+            proc_row,
+            text="Sau khi nạp, xử lý luôn thành lưới ngày + tháng (M4)",
+            variable=self.local_process_var,
+        ).pack(side=tk.LEFT)
+        ttk.Checkbutton(
+            proc_row,
+            text="dùng dịch vụ Dask trong Docker (tắt = chạy tuần tự, chậm hơn)",
+            variable=self.local_dask_var,
+        ).pack(side=tk.LEFT, padx=(16, 0))
+
+        act = ttk.Frame(parent)
+        act.pack(fill=tk.X, pady=(4, 4))
+        self.btn_local_dry = ttk.Button(
+            act, text="Quét thử (không ghi gì)", command=lambda: self._run_local(dry_run=True)
+        )
+        self.btn_local_run = ttk.Button(
+            act, text="Nạp vào hệ thống", command=lambda: self._run_local(dry_run=False)
+        )
+        self.btn_local_dry.pack(side=tk.LEFT)
+        self.btn_local_run.pack(side=tk.LEFT, padx=(8, 0))
+        self._action_buttons.extend([self.btn_local_dry, self.btn_local_run])
+
+        res_box = ttk.LabelFrame(parent, text="Kết quả lần chạy gần nhất", padding=8)
+        res_box.pack(fill=tk.BOTH, expand=True)
+        ttk.Label(
+            res_box, textvariable=self.local_result_var, wraplength=900, justify=tk.LEFT
+        ).pack(anchor=tk.NW)
 
     # --- Log & Status
     def _build_log_drawer(self, parent: ttk.Frame) -> None:
@@ -1167,6 +1294,120 @@ class LauncherApp(tk.Tk):
             messagebox.showinfo("Thành công", msg)
 
         self._run_background("Tạo tài khoản Admin", task, done)
+
+    # ---------------------------------------------------------------- Tab 6: Nạp dữ liệu vệ tinh cục bộ
+    def _choose_local_dir(self) -> None:
+        chosen = filedialog.askdirectory(title="Chọn thư mục chứa tệp OCO-2 (.nc4) / GOSAT-2 (.h5)")
+        if not chosen:
+            return
+        self.local_dir_var.set(chosen)
+        if not self._busy:
+            self._count_local_dir()
+
+    def _count_local_dir(self) -> None:
+        raw = self.local_dir_var.get().strip()
+        if not raw:
+            self.local_hint_var.set("Chưa chọn thư mục.")
+            return
+
+        def task(_runner: Any) -> FolderCount:
+            return count_local_files(raw)
+
+        def done(count: FolderCount) -> None:
+            self.local_hint_var.set(
+                f"Tìm thấy {count.describe()}."
+                if count.total
+                else "Không thấy tệp .nc4 hay .h5 nào trong thư mục này."
+            )
+
+        self._run_background("Đếm tệp trong thư mục", task, done, needs_runner=False)
+
+    def _local_source_key(self) -> str:
+        label = self.local_source_var.get()
+        return next((key for key, text in SOURCE_CHOICES if text == label), "all")
+
+    def _collect_local_options(self, *, dry_run: bool) -> LocalIngestOptions | None:
+        raw_dir = self.local_dir_var.get().strip()
+        if not raw_dir:
+            messagebox.showerror("Thiếu thư mục", "Hãy chọn thư mục chứa tệp vệ tinh.")
+            return None
+        try:
+            opts = LocalIngestOptions(
+                src_dir=Path(raw_dir),
+                source=self._local_source_key(),
+                start=parse_day(self.local_start_var.get(), "Từ ngày"),
+                end=parse_day(self.local_end_var.get(), "Đến ngày"),
+                limit=parse_limit(self.local_limit_var.get()),
+                version=self.local_version_var.get().strip() or None,
+                retry_rejected=self.local_retry_var.get(),
+                dry_run=dry_run,
+                process=self.local_process_var.get(),
+                use_dask=self.local_dask_var.get(),
+            )
+            validate_options(opts)
+        except LocalIngestError as exc:
+            messagebox.showerror("Tùy chọn không hợp lệ", str(exc))
+            return None
+        return opts
+
+    def _run_local(self, *, dry_run: bool) -> None:
+        if self._busy:
+            messagebox.showinfo("Đang bận", "Đang có tác vụ chạy, vui lòng chờ hoặc bấm Hủy.")
+            return
+        opts = self._collect_local_options(dry_run=dry_run)
+        if opts is None:
+            return
+        if not dry_run:
+            extra = (
+                "\nSau khi nạp sẽ xử lý thành lưới ngày + tháng (có thể rất lâu)."
+                if opts.process
+                else ""
+            )
+            if not messagebox.askyesno(
+                "Xác nhận nạp dữ liệu",
+                "Các tệp mới trong thư mục sẽ được tải lên S3 (bucket raw) và đăng ký vào CSDL. "
+                "RAW bất biến: tệp đã nạp không bị ghi đè; một tệp lỗi không chặn tệp khác."
+                f"{extra}\n\nNên bấm “Quét thử” trước. Tiếp tục?",
+            ):
+                return
+        title = "Quét thử dữ liệu cục bộ" if dry_run else "Nạp dữ liệu cục bộ"
+        self.local_result_var.set(f"Đang chạy: {title}...")
+
+        def on_step(event: StepEvent) -> None:
+            detail = f" — {event.detail}" if event.detail else ""
+            self._emit_line(f"[{event.step}] {event.status}{detail}")
+
+        def task(runner: ComposeRunner) -> LocalIngestResult:
+            return run_local_ingest(runner, opts, on_step=on_step, on_line=self._emit_line)
+
+        def done(res: LocalIngestResult) -> None:
+            self._show_local_result(res, dry_run=dry_run)
+
+        self._run_background(title, task, done)
+
+    def _show_local_result(self, res: LocalIngestResult, *, dry_run: bool) -> None:
+        tail = f"\n\n{res.output_tail}" if res.output_tail else ""
+        if res.cancelled:
+            message = "Đã hủy. Tệp đã nạp trước khi hủy vẫn được giữ; nạp lại để tiếp tục."
+            self.local_result_var.set(message)
+            self._log(f"[Nạp cục bộ] {message}")
+        elif res.ok:
+            message = (
+                "Quét thử xong: xem danh sách tệp sẽ nạp trong nhật ký. Chưa ghi gì vào hệ thống."
+                if dry_run
+                else "Nạp xong. Xem số liệu chi tiết trong nhật ký."
+            )
+            self.local_result_var.set(message + tail)
+            messagebox.showinfo("Hoàn tất", message + tail)
+        elif res.has_problems:
+            message = f"{res.error}. Các tệp còn lại vẫn được xử lý."
+            self.local_result_var.set(message + tail)
+            messagebox.showwarning("Xong nhưng có vấn đề", message + tail)
+        else:
+            message = res.error or "Thất bại"
+            self.local_result_var.set(f"LỖI: {message}")
+            self._log(f"[Nạp cục bộ] LỖI: {message}")
+            messagebox.showerror("Nạp dữ liệu thất bại", message)
 
     def _open_service_url(self, key: str) -> None:
         root = self._require_repo()

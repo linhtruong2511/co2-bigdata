@@ -13,8 +13,6 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 setWorkerUrl(workerUrl);
 import {
   Layers,
-  Flame,
-  CircleDot,
   Plus,
   Minus,
   Compass,
@@ -113,7 +111,7 @@ export const MapViewer: React.FC<MapViewerProps> = ({
   );
 
   // Map view & overlay state
-  const [renderMode, setRenderMode] = useState<'scatter' | 'heatmap'>('scatter');
+  const [renderMode] = useState<'scatter' | 'heatmap'>('scatter');
   const [is3D, setIs3D] = useState<boolean>(false);
   const [bearing, setBearing] = useState<number>(0);
   const [pitch, setPitch] = useState<number>(0);

@@ -10,6 +10,10 @@
 .venv\Scripts\python -m desktop --repo D:\Research\BigData\AirFlow
 ```
 
+## Nạp dữ liệu vệ tinh từ thư mục trên máy (Tab 6)
+
+Sau khi bật hệ thống ở Tab 4, Tab 6 nạp tệp OCO-2 (`.nc4`) và GOSAT-2 (`.h5`) có sẵn trên máy: chọn thư mục (quét cả thư mục con), tùy chọn lọc theo nguồn, khoảng ngày, số tệp tối đa, ghi đè phiên bản, nạp lại tệp `REJECTED`, và xử lý luôn thành lưới ngày + tháng. Nút **Quét thử** chỉ liệt kê tệp sẽ nạp (không ghi gì); nút **Nạp vào hệ thống** tải tệp lên bucket `raw` và đăng ký vào CSDL. Nạp lại cùng thư mục là an toàn: tệp đã có bị bỏ qua. Bên dưới là lệnh `python -m co2.ingestion local` chạy trong container `dask-worker` (thư mục máy được gắn chỉ đọc); chi tiết ở `docs/session.md`.
+
 ## Kiểm thử đơn vị (không cần Docker)
 
 ```powershell
