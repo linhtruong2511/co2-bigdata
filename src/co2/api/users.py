@@ -52,6 +52,12 @@ async def list_users(session: AsyncSession) -> list[User]:
     return list((await session.execute(select(User).order_by(User.id))).scalars())
 
 
+async def has_active(session: AsyncSession) -> bool:
+    """Có ít nhất một tài khoản đang hoạt động (`is_active`) hay chưa."""
+    found = await session.execute(select(User.id).where(User.is_active).limit(1))
+    return found.first() is not None
+
+
 async def create(session: AsyncSession, username: str, password_hash: str) -> User:
     user = User(username=normalize_username(username), password_hash=password_hash)
     session.add(user)

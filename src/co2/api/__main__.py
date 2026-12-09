@@ -1,6 +1,8 @@
 """Chạy API: ``python -m co2.api [--host 127.0.0.1] [--port 8000] [--reload]``.
 
-Tạo người dùng đầu tiên: ``python -m co2.api create-user --username <tên>`` (hỏi mật khẩu ẩn).
+Tạo người dùng đầu tiên: ``python -m co2.api create-user --username <tên>`` (hỏi mật khẩu ẩn;
+``--password-stdin`` đọc mật khẩu một dòng từ stdin cho ứng dụng gọi tự động, không bao giờ qua argv).
+Kiểm tra đã có người dùng hoạt động chưa: ``python -m co2.api has-users`` (mã thoát 0 có, 1 chưa, 2 lỗi).
 Quên mật khẩu (kể cả người dùng hoạt động duy nhất): ``python -m co2.api reset-password --username <tên>``.
 
 Đọc cấu hình từ biến môi trường (Postgres/S3 như các CLI khác, thêm `API_*`, xem `config.py`);
@@ -51,6 +53,16 @@ async def _create_user(username: str, password: str) -> str:
             return user.username
     finally:
         await engine.dispose()
+
+
+def _read_password_stdin() -> str:
+    """Đọc đúng một dòng mật khẩu từ stdin (chỉ bỏ ký tự xuống dòng cuối), rồi kiểm độ mạnh.
+    Không hỏi nhập lại: người gọi (ứng dụng Desktop) đã tự xác nhận hai lần."""
+    from co2.api import security
+
+    password = sys.stdin.readline().rstrip("\r\n")
+    security.validate_password(password)  # WeakPassword do người gọi bắt
+    return password
 
 
 def _prompt_new_password() -> str | None:
@@ -116,11 +128,20 @@ def reset_password_main(argv: list[str]) -> int:
 
 def create_user_main(argv: list[str]) -> int:
     """`create-user`: mật khẩu chỉ nhập qua prompt ẩn (không nhận qua tham số dòng lệnh vì sẽ lộ
-    trong lịch sử shell và danh sách tiến trình). Trong Docker: `docker compose exec -it api ...`."""
+    trong lịch sử shell và danh sách tiến trình). Trong Docker: `docker compose exec -it api ...`.
+    `--password-stdin` đọc mật khẩu từ stdin (`docker compose exec -T api ...`)."""
+    # allow_abbrev=False: nếu không, `--password` sẽ lặng lẽ được hiểu là viết tắt của `--password-stdin`
     ap = argparse.ArgumentParser(
-        prog="python -m co2.api create-user", description="Tạo người dùng đăng nhập"
+        prog="python -m co2.api create-user",
+        description="Tạo người dùng đăng nhập",
+        allow_abbrev=False,
     )
     ap.add_argument("--username", required=True)
+    ap.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="đọc mật khẩu (một dòng) từ stdin thay vì hỏi bằng prompt ẩn",
+    )
     ap.add_argument("--env-file", type=Path, action="append")
     a = ap.parse_args(argv)
     _load_env(a.env_file or [Path(".env"), Path("deploy/.env")])
@@ -130,7 +151,7 @@ def create_user_main(argv: list[str]) -> int:
 
     try:
         username = users.normalize_username(a.username)
-        password = _prompt_new_password()
+        password = _read_password_stdin() if a.password_stdin else _prompt_new_password()
         if password is None:
             return 1
         created = asyncio.run(_create_user(username, password))
@@ -144,10 +165,49 @@ def create_user_main(argv: list[str]) -> int:
     return 0
 
 
+async def _has_active_users() -> bool:
+    from co2.api import users
+    from co2.api.db import make_async_engine, make_sessionmaker
+
+    engine = make_async_engine()
+    try:
+        async with make_sessionmaker(engine)() as session:
+            return await users.has_active(session)
+    finally:
+        await engine.dispose()
+
+
+def has_users_main(argv: list[str]) -> int:
+    """`has-users`: in `1` và thoát 0 nếu có ít nhất một người dùng hoạt động, in `0` và thoát 1 nếu chưa
+    có; thoát 2 (lý do ở stderr, không in gì ở stdout) nếu lỗi cấu hình/CSDL, kể cả chưa chạy migration."""
+    ap = argparse.ArgumentParser(
+        prog="python -m co2.api has-users",
+        description="Kiểm tra đã có người dùng đang hoạt động chưa",
+    )
+    ap.add_argument("--env-file", type=Path, action="append")
+    a = ap.parse_args(argv)
+    _load_env(a.env_file or [Path(".env"), Path("deploy/.env")])
+
+    from co2.storage.config import ConfigError
+
+    try:
+        found = asyncio.run(_has_active_users())
+    except ConfigError as exc:
+        print(f"Lỗi cấu hình: {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # noqa: BLE001 - mọi lỗi kết nối/truy vấn đều là "không xác định" (mã 2)
+        print(f"Lỗi CSDL: {type(exc).__name__}", file=sys.stderr)
+        return 2
+    print("1" if found else "0")
+    return 0 if found else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] == "create-user":
         return create_user_main(argv[1:])
+    if argv and argv[0] == "has-users":
+        return has_users_main(argv[1:])
     if argv and argv[0] == "reset-password":
         return reset_password_main(argv[1:])
     a = build_parser().parse_args(argv)

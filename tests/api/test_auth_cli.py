@@ -134,3 +134,118 @@ def test_reset_password_unknown_user(monkeypatch, capsys):
     _answers(monkeypatch, "mat-khau-moi-hop-le", "mat-khau-moi-hop-le")
     assert cli.main(["reset-password", "--username", "ghost", "--env-file", "/nonexistent"]) == 1
     assert "không có người dùng" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- create-user --password-stdin
+def _stdin(monkeypatch, text):
+    import io
+    import sys
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO(text))
+
+
+def _forbid_prompt(monkeypatch):
+    def boom(prompt=""):
+        raise AssertionError("không được hỏi prompt khi dùng --password-stdin")
+
+    monkeypatch.setattr(getpass, "getpass", boom)
+
+
+def test_password_stdin_reads_one_line_without_prompt(monkeypatch, capsys):
+    seen = {}
+
+    async def fake(username, password):
+        seen.update(username=username, password=password)
+        return username
+
+    monkeypatch.setattr(cli, "_create_user", fake)
+    _forbid_prompt(monkeypatch)
+    _stdin(monkeypatch, "mat-khau-hop-le-1\r\ndong-thua\n")
+    argv = ["create-user", "--username", "Alice", "--password-stdin", "--env-file", "/nonexistent"]
+    assert cli.main(argv) == 0
+    assert seen == {"username": "alice", "password": "mat-khau-hop-le-1"}
+    captured = capsys.readouterr()
+    assert "mat-khau-hop-le-1" not in captured.out + captured.err
+
+
+def test_password_stdin_keeps_inner_and_trailing_spaces(monkeypatch):
+    seen = {}
+
+    async def fake(username, password):
+        seen["password"] = password
+        return username
+
+    monkeypatch.setattr(cli, "_create_user", fake)
+    _stdin(monkeypatch, " mat khau co dau cach \n")
+    argv = ["create-user", "--username", "alice", "--password-stdin", "--env-file", "/nonexistent"]
+    assert cli.main(argv) == 0
+    assert seen["password"] == " mat khau co dau cach "
+
+
+def test_password_stdin_rejects_weak_password(monkeypatch, capsys):
+    _forbid_db(monkeypatch)
+    _stdin(monkeypatch, "ngan\n")
+    argv = ["create-user", "--username", "alice", "--password-stdin", "--env-file", "/nonexistent"]
+    assert cli.main(argv) == 1
+    assert "ít nhất" in capsys.readouterr().err
+
+
+def test_password_stdin_empty_input_is_rejected(monkeypatch, capsys):
+    _forbid_db(monkeypatch)
+    _stdin(monkeypatch, "")
+    argv = ["create-user", "--username", "alice", "--password-stdin", "--env-file", "/nonexistent"]
+    assert cli.main(argv) == 1
+    assert "Lỗi" in capsys.readouterr().err
+
+
+def test_password_flag_is_not_an_abbreviation_of_password_stdin(capsys):
+    # allow_abbrev=False: `--password` không được lặng lẽ thành `--password-stdin`
+    with pytest.raises(SystemExit):
+        cli.main(["create-user", "--username", "alice", "--password"])
+    assert "unrecognized arguments" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- has-users
+def _has_users_returns(monkeypatch, value=None, exc=None):
+    async def fake():
+        if exc is not None:
+            raise exc
+        return value
+
+    monkeypatch.setattr(cli, "_has_active_users", fake)
+
+
+def test_has_users_yes(monkeypatch, capsys):
+    _has_users_returns(monkeypatch, True)
+    assert cli.main(["has-users", "--env-file", "/nonexistent"]) == 0
+    assert capsys.readouterr().out.strip() == "1"
+
+
+def test_has_users_no(monkeypatch, capsys):
+    _has_users_returns(monkeypatch, False)
+    assert cli.main(["has-users", "--env-file", "/nonexistent"]) == 1
+    assert capsys.readouterr().out.strip() == "0"
+
+
+def test_has_users_config_error(monkeypatch, capsys):
+    from co2.storage.config import ConfigError
+
+    _has_users_returns(monkeypatch, exc=ConfigError("thiếu POSTGRES_PASSWORD"))
+    assert cli.main(["has-users", "--env-file", "/nonexistent"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "POSTGRES_PASSWORD" in captured.err
+
+
+def test_has_users_db_error_does_not_leak_details(monkeypatch, capsys):
+    _has_users_returns(monkeypatch, exc=OSError("postgresql://co2:bi-mat@host/co2 refused"))
+    assert cli.main(["has-users", "--env-file", "/nonexistent"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "bi-mat" not in captured.err
+    assert "OSError" in captured.err
+
+
+def test_has_users_rejects_unknown_arguments():
+    with pytest.raises(SystemExit):
+        cli.main(["has-users", "--password", "x"])
