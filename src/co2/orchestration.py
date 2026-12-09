@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 from datetime import date
 
-from co2 import run_params
+from co2 import domain, run_params
 
 log = logging.getLogger(__name__)
 
@@ -110,9 +110,14 @@ def process_step(
     dask_address: str | None = None,
     client=None,
     today: date | None = None,
+    source: str | None = None,
     **run_kwargs,
 ) -> dict:
     """Xử lý (QC → AOI → lưới ngày + sounding) các tệp RAW **chưa xử lý** với tham số hiện tại.
+
+    ``source``: ``"oco2"``/``"gosat2"`` xử lý một nguồn; ``"all"`` hoặc để trống (mà không truyền
+    ``version``) xử lý lần lượt cả hai nguồn. Truyền ``version`` (test) mà không chọn ``source``
+    thì giữ hành vi cũ: chỉ OCO-2. Kết quả có thêm ``ok_days_by_source``.
 
     Không có ``start``/``end``: quét toàn bộ danh mục (``TIME_START`` → hôm nay) và chỉ xử lý tệp
     chưa có dòng ``OK`` trong ``processing_runs`` — nên cũng tự thử lại tệp lỗi của lần trước và
@@ -125,6 +130,11 @@ def process_step(
     """
     from co2.processing.pipeline import run
 
+    if source == "all" or (source is None and "version" not in run_kwargs):
+        sources: tuple[str, ...] = (domain.OCO2_SOURCE, domain.GOSAT2_SOURCE)
+    else:
+        sources = (source or domain.OCO2_SOURCE,)
+
     try:
         s, e = run_params.resolve_process_window(start, end, force=bool(force), today=today)
     except run_params.ParamError as exc:
@@ -136,40 +146,65 @@ def process_step(
 
         client = own_client = Client(dask_address, timeout="30s")
         log.info("Dask: %s, %d worker", dask_address, len(client.scheduler_info()["workers"]))
+    summaries = {}
     try:
-        summary = run(s, e, client=client, force=bool(force), **run_kwargs)
+        for src in sources:
+            kw = {"version": None, **run_kwargs}  # nhiều nguồn: mọi phiên bản của từng nguồn
+            summaries[src] = run(s, e, client=client, force=bool(force), source=src, **kw)
     finally:
         if own_client is not None:
             own_client.close()  # chỉ đóng kết nối; cluster là dịch vụ riêng
 
-    log.info("\n%s", summary.format())
+    for src, summary in summaries.items():
+        log.info("[%s]\n%s", src, summary.format())
+    ok_by_source = {
+        src: sorted(d.isoformat() for d in sm.ok_days) for src, sm in summaries.items()
+    }
+    first_summary = next(iter(summaries.values()))
     return {
         "start": s.isoformat(),
         "end": e.isoformat(),
-        "params_hash": summary.params_hash,
-        "n_files": summary.n_files,
-        "skipped": summary.skipped,
-        "ok": summary.ok,
-        "ok_days": sorted(d.isoformat() for d in summary.ok_days),
-        "errors": [[n, why] for n, why in summary.errors],
+        "params_hash": first_summary.params_hash,  # cùng `Params` nên mọi nguồn cùng băm
+        "n_files": sum(sm.n_files for sm in summaries.values()),
+        "skipped": sum(sm.skipped for sm in summaries.values()),
+        "ok": sum(sm.ok for sm in summaries.values()),
+        "ok_days": sorted({d for days in ok_by_source.values() for d in days}),
+        "ok_days_by_source": ok_by_source,
+        "errors": [[n, why] for sm in summaries.values() for n, why in sm.errors],
     }
 
 
-def monthly_step(ok_days: list[str], **run_kwargs) -> dict:
+def monthly_step(ok_days: list[str] | dict[str, list[str]], **run_kwargs) -> dict:
     """Gộp lại lưới tháng của **các tháng có ngày vừa xử lý xong** (lưới tháng không tự cập nhật).
 
-    Rỗng (không có ngày mới) → không làm gì. ``run_kwargs`` chuyển cho ``run_monthly``.
+    ``ok_days`` là danh sách ngày (một nguồn, mặc định OCO-2 hoặc ``source=`` trong ``run_kwargs``)
+    hoặc ``{nguồn: [ngày]}`` (từ ``process_step``). Với nhiều nguồn, nhãn tháng có tiền tố
+    ``"<nguồn>:"``. Rỗng (không có ngày mới) → không làm gì. ``run_kwargs`` chuyển cho
+    ``run_monthly``.
     """
     from co2.processing.monthly import run_monthly
 
-    months = sorted({(d.year, d.month) for d in (date.fromisoformat(x) for x in ok_days)})
-    written = []
-    for year, month in months:
-        first = date(year, month, 1)
-        summary = run_monthly(first, first, **run_kwargs)
-        log.info("\n%s", summary.format())
-        written += [m.label for m in summary.months if m.written]
-    return {"months": [f"{y:04d}-{m:02d}" for y, m in months], "written": written}
+    if isinstance(ok_days, dict):
+        by_source = ok_days
+        prefix = len(by_source) > 1
+    else:
+        by_source = {run_kwargs.pop("source", domain.OCO2_SOURCE): ok_days}
+        prefix = False
+
+    all_months: list[str] = []
+    written: list[str] = []
+    for src, days in by_source.items():
+        if not days:
+            continue
+        months = sorted({(d.year, d.month) for d in (date.fromisoformat(x) for x in days)})
+        for year, month in months:
+            first = date(year, month, 1)
+            summary = run_monthly(first, first, source=src, **run_kwargs)
+            log.info("[%s]\n%s", src, summary.format())
+            tag = f"{src}:" if prefix else ""
+            written += [f"{tag}{m.label}" for m in summary.months if m.written]
+        all_months += [f"{src}:{y:04d}-{m:02d}" if prefix else f"{y:04d}-{m:02d}" for y, m in months]
+    return {"months": all_months, "written": written}
 
 
 __all__ = [

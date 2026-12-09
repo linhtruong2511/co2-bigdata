@@ -8,8 +8,9 @@ DAG mỏng: logic nằm ở `co2.orchestration` -> `co2.processing.run()` / `run
 
 - `process_daily` chỉ xử lý tệp **chưa** có dòng OK cùng `params_hash` (idempotent). Lỗi một tệp
   không chặn tệp khác và **không** làm task fail; lần chạy sau tự thử lại đúng tệp đó.
-- `aggregate_monthly` gộp lại lưới tháng cho **các tháng có ngày vừa xử lý** (lưới tháng không tự
-  cập nhật theo lưới ngày).
+- `process_daily` xử lý lần lượt OCO-2 rồi GOSAT-2 (mỗi nguồn một lưới Zarr riêng).
+- `aggregate_monthly` gộp lại lưới tháng cho **các tháng (của từng nguồn) có ngày vừa xử lý**
+  (lưới tháng không tự cập nhật theo lưới ngày).
 - `check_errors` làm run **failed** (nhìn thấy trên UI) nếu có tệp lỗi, nhưng phần đã xử lý
   được vẫn gộp tháng và phát Asset.
 - Không có gì để xử lý: run thành công, không phát Asset.
@@ -35,7 +36,7 @@ DASK_POOL = "dask_jobs"
 
 with DAG(
     dag_id="dag_process_xco2",
-    description="QC -> cắt AOI -> lưới ngày (Dask) -> lưới tháng, từ RAW OCO-2",
+    description="QC -> cắt AOI -> lưới ngày (Dask) -> lưới tháng, từ RAW OCO-2 và GOSAT-2",
     doc_md=__doc__,
     schedule=[RAW_XCO2],
     start_date=datetime(2026, 12, 1, tzinfo=UTC),
@@ -77,7 +78,8 @@ with DAG(
 
     @task
     def aggregate_monthly(summary: dict) -> dict:
-        return orchestration.monthly_step(summary["ok_days"])
+        # `ok_days_by_source` (OCO-2 + GOSAT-2); XCom cũ chỉ có `ok_days` (chỉ OCO-2)
+        return orchestration.monthly_step(summary.get("ok_days_by_source", summary["ok_days"]))
 
     @task(outlets=[PROCESSED_GRID])
     def announce_new_grid(monthly: dict) -> None:

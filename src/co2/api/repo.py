@@ -2,7 +2,7 @@
 
 Chỉ đọc, bất đồng bộ (asyncpg), dùng model của `co2.storage.models` (nguồn sự thật của schema).
 
-**Trạng thái xử lý của một tệp RAW** (chỉ tính cho tệp OCO-2 `REGISTERED`, công đoạn `grid`), so với
+**Trạng thái xử lý của một tệp RAW** (chỉ tính cho tệp OCO-2 và GOSAT-2 `REGISTERED`, công đoạn `grid`), so với
 `params_hash` **hiện hành** (băm của `Params()` mặc định, đúng cái `processing.run()` dùng):
 
 - ``OK``      có dòng `OK` cùng băm → không cần xử lý lại;
@@ -10,7 +10,7 @@ Chỉ đọc, bất đồng bộ (asyncpg), dùng model của `co2.storage.model
 - ``STALE``   chỉ có dòng ở băm khác (tham số đã đổi) → sẽ bị xử lý lại;
 - ``PENDING`` chưa từng xử lý.
 
-Tệp khác (REJECTED, nguồn không phải OCO-2) không có trạng thái xử lý (``None``). `OK` thắng `ERROR`: một lần
+Tệp khác (REJECTED, nguồn không phải vệ tinh) không có trạng thái xử lý (``None``). `OK` thắng `ERROR`: một lần
 `force` lỗi sau lần xử lý thành công không làm tệp thành "cần xử lý lại" (khớp `runs.filter_needing_processing`).
 Băm không phủ thay đổi code (xem `co2.storage.runs`).
 """
@@ -61,7 +61,11 @@ def _files_select(params_hash: str):
         .group_by(pr.raw_file_id)
         .subquery()
     )
-    applicable = and_(RawFile.source == domain.OCO2_SOURCE, RawFile.status == "REGISTERED")
+    # Tệp vệ tinh (OCO-2 + GOSAT-2) mới có trạng thái xử lý; nguồn khác (trạm) thì NULL.
+    applicable = and_(
+        RawFile.source.in_((domain.OCO2_SOURCE, domain.GOSAT2_SOURCE)),
+        RawFile.status == "REGISTERED",
+    )
     state = case(
         (~applicable, None),
         (agg.c.ok.is_(True), "OK"),
@@ -192,7 +196,7 @@ async def overview(session: AsyncSession) -> dict[str, Any]:
         "processing": {
             "stage": GRID_STAGE,
             "params_hash": h,
-            # mỗi ngày một tệp OCO-2 (`processing.discover`), nên số tệp OK ≈ số ngày đã xử lý
+            # mỗi ngày một tệp mỗi nguồn (`processing.discover`), nên số tệp OK ≈ số ngày đã xử lý
             "by_state": {k: int(counts.get(k, 0)) for k in PROCESSING_STATES},
         },
     }

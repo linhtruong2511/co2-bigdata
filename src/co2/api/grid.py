@@ -4,6 +4,8 @@
 - ``GET /grid/{kind}/point?lat&lon``     chuỗi thời gian tại một ô;
 - ``GET /grid/{kind}/{time}?vars=``      một lát cắt, **chỉ các ô có quan trắc** (dạng cột).
 
+Mọi endpoint nhận ``source=oco2|gosat2`` (mặc định ``oco2``): mỗi nguồn có store Zarr riêng.
+
 Lưới sau M4 rất thưa (quỹ đạo, mây; tháng 9/2026 chỉ ~3% ô có dữ liệu), nên lát cắt trả danh sách ô
 có ``n_obs > 0`` thay vì mảng đầy 200×180 phần tử ``null``. Ô trống = không có quan trắc, **không**
 được nội suy (bản đồ liên tục là việc của M5).
@@ -43,6 +45,7 @@ from co2.storage.s3 import get_filesystem
 log = logging.getLogger(__name__)
 
 Kind = Literal["daily", "monthly"]
+Source = Literal["oco2", "gosat2"]
 KINDS: tuple[str, ...] = ("daily", "monthly")
 # Biến dùng để biết thời điểm nào có chunk (mọi thời điểm có dữ liệu đều có chunk của n_obs).
 COUNT_VAR = "n_obs"
@@ -120,8 +123,9 @@ class GridStore:
         self._ttl = ttl_s
         self._clock = clock
         self._lock = threading.Lock()
-        self._opened: dict[str, _Opened] = {}
-        self._times: dict[str, tuple[float, tuple[date, ...]]] = {}
+        # khóa (nguồn, loại): mỗi nguồn vệ tinh có store Zarr riêng
+        self._opened: dict[tuple[str, str], _Opened] = {}
+        self._times: dict[tuple[str, str], tuple[float, tuple[date, ...]]] = {}
 
     @classmethod
     def from_env(cls) -> GridStore:
@@ -135,15 +139,15 @@ class GridStore:
             self._times.clear()
 
     # -- vị trí
-    def _path(self, kind: str) -> str:
+    def _path(self, kind: str, source: str = domain.OCO2_SOURCE) -> str:
         if kind == "daily":
-            return paths.grid_xco2_zarr(self._res_deg)
+            return paths.grid_xco2_zarr(self._res_deg, source=source)
         if kind == "monthly":
-            return paths.grid_xco2_monthly_zarr(self._res_deg)
+            return paths.grid_xco2_monthly_zarr(self._res_deg, source=source)
         raise ValueError(f"kind phải là daily hoặc monthly, nhận {kind!r}")
 
-    def _location(self, kind: str) -> str:
-        path = self._path(kind)
+    def _location(self, kind: str, source: str = domain.OCO2_SOURCE) -> str:
+        path = self._path(kind, source)
         return path if self._root is None else f"{self._root}/{path}"
 
     def _fs(self):
@@ -166,26 +170,27 @@ class GridStore:
             log.warning("grid: không đọc được object storage", exc_info=True)
             raise GridError("Không đọc được kho lưới (object storage không truy cập được)") from exc
 
-    def exists(self, kind: str) -> bool:
+    def exists(self, kind: str, source: str = domain.OCO2_SOURCE) -> bool:
         with self._io():
             fs = self._fs()
             fs.invalidate_cache()  # tránh đọc danh sách thư mục cũ do s3fs cache
-            loc = self._location(kind)
+            loc = self._location(kind, source)
             return any(fs.exists(f"{loc}/{marker}") for marker in ("zarr.json", ".zgroup"))
 
     # -- mở store
-    def _open(self, kind: str) -> _Opened | None:
+    def _open(self, kind: str, source: str = domain.OCO2_SOURCE) -> _Opened | None:
         """Dataset đã mở; ``None`` nếu store chưa tồn tại (M4 chưa chạy)."""
+        key = (source, kind)
         with self._lock:
-            cached = self._opened.get(kind)
+            cached = self._opened.get(key)
         if cached is not None:
             return cached
-        if not self.exists(kind):
+        if not self.exists(kind, source):
             return None
         with self._io():
-            loc = self._location(kind)
+            loc = self._location(kind, source)
             if self._root is None:
-                ds = zarr_io.open_grid(self._path(kind))
+                ds = zarr_io.open_grid(self._path(kind, source))
             else:
                 ds = xr.open_zarr(loc, consolidated=False)
             time_chunks = ds[COUNT_VAR].chunks[0] if COUNT_VAR in ds else (1,)
@@ -195,17 +200,17 @@ class GridStore:
             # mỗi chunk thời gian là một mốc (M4 đang ghi như vậy). Sai thì báo lỗi to thay vì trả ngày sai.
             ds.close()
             raise GridError(
-                f"Lưới {kind} có chunk thời gian > 1 (M4 phải ghi mỗi mốc một chunk); không đọc được danh sách mốc"
+                f"Lưới {source}/{kind} có chunk thời gian > 1 (M4 phải ghi mỗi mốc một chunk); không đọc được danh sách mốc"
             )
         with self._lock:
-            return self._opened.setdefault(kind, opened)
+            return self._opened.setdefault(key, opened)
 
-    def info(self, kind: str) -> GridInfo | None:
-        o = self._open(kind)
+    def info(self, kind: str, source: str = domain.OCO2_SOURCE) -> GridInfo | None:
+        o = self._open(kind, source)
         return None if o is None else o.info
 
     # -- thời điểm có dữ liệu
-    def times(self, kind: str) -> tuple[date, ...]:
+    def times(self, kind: str, source: str = domain.OCO2_SOURCE) -> tuple[date, ...]:
         """Các ngày (``daily``) hoặc ngày đầu tháng (``monthly``) có dữ liệu, tăng dần.
 
         Zarr **bỏ chunk rỗng**: thời điểm không có sounding nào không có chunk. Nên chỉ cần liệt kê
@@ -215,18 +220,19 @@ class GridStore:
         Đã xử lý nhưng không có dữ liệu thì không phân biệt được với chưa xử lý (xem
         ``processing_runs``).
         """
+        key = (source, kind)
         now = self._clock()
         with self._lock:
-            hit = self._times.get(kind)
+            hit = self._times.get(key)
             if hit is not None and now - hit[0] < self._ttl:
                 return hit[1]
-        opened = self._open(kind)
+        opened = self._open(kind, source)
         if opened is None:
             return ()
         with self._io():
             fs = self._fs()
             fs.invalidate_cache()
-            files = fs.find(f"{self._location(kind)}/{COUNT_VAR}/c")
+            files = fs.find(f"{self._location(kind, source)}/{COUNT_VAR}/c")
             stamps = opened.ds.indexes["time"]
             marker = f"/{COUNT_VAR}/c/"
             idx = set()
@@ -236,13 +242,15 @@ class GridStore:
                     idx.add(int(head))
             result = tuple(stamps[i].date() for i in sorted(idx) if i < len(stamps))
         with self._lock:
-            self._times[kind] = (now, result)
+            self._times[key] = (now, result)
         return result
 
     # -- đọc dữ liệu
-    def read_slice(self, kind: str, day: date, names: list[str]) -> dict[str, np.ndarray]:
+    def read_slice(
+        self, kind: str, day: date, names: list[str], source: str = domain.OCO2_SOURCE
+    ) -> dict[str, np.ndarray]:
         """``{biến: mảng (lat, lon)}`` của một thời điểm (đã kiểm có trong :meth:`times`)."""
-        opened = self._open(kind)
+        opened = self._open(kind, source)
         if opened is None:
             raise GridError("Chưa có lưới (store chưa được tạo)")
         with self._io():
@@ -250,10 +258,16 @@ class GridStore:
             return {n: np.asarray(opened.ds[n].isel(time=i).values) for n in names}
 
     def read_series(
-        self, kind: str, days: list[date], i: int, j: int, names: list[str]
+        self,
+        kind: str,
+        days: list[date],
+        i: int,
+        j: int,
+        names: list[str],
+        source: str = domain.OCO2_SOURCE,
     ) -> dict[str, np.ndarray]:
         """``{biến: mảng (thời điểm,)}`` tại ô ``(i, j)`` cho các ``days`` (thứ tự như ``days``)."""
-        opened = self._open(kind)
+        opened = self._open(kind, source)
         if opened is None:
             raise GridError("Chưa có lưới (store chưa được tạo)")
         with self._io():
@@ -349,10 +363,10 @@ router = APIRouter(prefix="/grid", tags=["grid"])
 GridDep = Annotated[GridStore, Depends(get_grid)]
 
 
-def _require_info(grid: GridStore, kind: str) -> GridInfo:
-    info = grid.info(kind)
+def _require_info(grid: GridStore, kind: str, source: str = domain.OCO2_SOURCE) -> GridInfo:
+    info = grid.info(kind, source)
     if info is None:
-        raise HTTPException(404, f"Chưa có lưới {kind} (M4 chưa tạo store)")
+        raise HTTPException(404, f"Chưa có lưới {source}/{kind} (M4 chưa tạo store)")
     return info
 
 
@@ -369,8 +383,8 @@ def _parse_vars(raw: str | None, info: GridInfo, default: list[str]) -> list[str
 
 
 @router.get("/times", response_model=GridTimes, summary="Các thời điểm có dữ liệu lưới")
-def grid_times(kind: Kind, grid: GridDep) -> GridTimes:
-    times = list(grid.times(kind))
+def grid_times(kind: Kind, grid: GridDep, source: Source = "oco2") -> GridTimes:
+    times = list(grid.times(kind, source))
     return GridTimes(
         kind=kind, times=times, first=times[0] if times else None, last=times[-1] if times else None
     )
@@ -390,8 +404,9 @@ def grid_point(
     start: date | None = None,
     end: date | None = None,
     vars: str | None = None,
+    source: Source = "oco2",
 ) -> GridPoint:
-    info = _require_info(grid, kind)
+    info = _require_info(grid, kind, source)
     cell = info.cell_of(lat, lon)
     if cell is None:
         raise HTTPException(
@@ -402,7 +417,7 @@ def grid_point(
     i, j = cell
     if start and end and end < start:
         raise HTTPException(422, "end trước start")
-    days = [d for d in grid.times(kind) if (not start or d >= start) and (not end or d <= end)]
+    days = [d for d in grid.times(kind, source) if (not start or d >= start) and (not end or d <= end)]
     if len(days) > MAX_POINT_STEPS:
         raise HTTPException(
             422,
@@ -411,7 +426,7 @@ def grid_point(
         )
     names = _parse_vars(vars, info, [v for v in info.variables])
     read = list(dict.fromkeys([*names, COUNT_VAR]))
-    data = grid.read_series(kind, days, i, j, read) if days else {n: np.array([]) for n in read}
+    data = grid.read_series(kind, days, i, j, read, source) if days else {n: np.array([]) for n in read}
     seen = data[COUNT_VAR] > 0
     clat, clon = info.center_of(i, j)
     return GridPoint(
@@ -433,14 +448,16 @@ def grid_point(
     response_model=GridSlice,
     summary="Lát cắt lưới tại một ngày/tháng (chỉ các ô có quan trắc)",
 )
-def grid_slice(kind: Kind, time: str, grid: GridDep, vars: str | None = None) -> GridSlice:
+def grid_slice(
+    kind: Kind, time: str, grid: GridDep, vars: str | None = None, source: Source = "oco2"
+) -> GridSlice:
     day = parse_time(kind, time)
-    info = _require_info(grid, kind)
+    info = _require_info(grid, kind, source)
     names = _parse_vars(vars, info, [v for v in info.variables])
-    if day not in set(grid.times(kind)):
-        raise HTTPException(404, f"Lưới {kind} không có dữ liệu ở {day}")
+    if day not in set(grid.times(kind, source)):
+        raise HTTPException(404, f"Lưới {source}/{kind} không có dữ liệu ở {day}")
     read = list(dict.fromkeys([*names, COUNT_VAR]))
-    arrays = grid.read_slice(kind, day, read)
+    arrays = grid.read_slice(kind, day, read, source)
     ii, jj = np.nonzero(arrays[COUNT_VAR] > 0)
     cells: dict[str, list[float | int | None]] = {"i": ii.tolist(), "j": jj.tolist()}
     for n in names:

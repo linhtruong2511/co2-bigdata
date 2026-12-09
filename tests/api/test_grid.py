@@ -337,3 +337,51 @@ def test_read_slice_equals_raw_zarr(grid_data, grid_store):
     assert float(arrays["xco2_mean"][2, 3]) == pytest.approx(420.75)
     assert int(arrays["n_obs"][2, 3]) == 6
     assert np.isnan(arrays["xco2_mean"][5, 5]) and int(arrays["n_obs"][5, 5]) == 0
+
+
+# ---------------------------------------------------------------- nhiều nguồn (GOSAT-2)
+async def test_grid_store_reads_gosat2_separately(make_client, dead_engine, tmp_path):
+    """Mỗi nguồn có Zarr riêng (`processed/grid/gosat2/...`); không `source` = OCO-2 (không có store)."""
+    import pandas as pd
+    import xarray as xr
+
+    from co2.storage import paths
+
+    n_lat, n_lon = 20, 18
+    mean = np.full((1, n_lat, n_lon), np.nan, dtype="f4")
+    n_obs = np.zeros((1, n_lat, n_lon), dtype="i4")
+    mean[0, 0, 0], n_obs[0, 0, 0] = 415.25, 3
+    ds = xr.Dataset(
+        {
+            "xco2_mean": (("time", "lat", "lon"), mean),
+            "n_obs": (("time", "lat", "lon"), n_obs),
+        },
+        coords={
+            "time": pd.date_range("2021-01-20", periods=1),
+            "lat": 5.5 + np.arange(n_lat),
+            "lon": 100.5 + np.arange(n_lon),
+        },
+        attrs={"source": "gosat2", "product_version": "v0220"},
+    )
+    path = tmp_path / paths.grid_xco2_zarr(1.0, source="gosat2")
+    path.parent.mkdir(parents=True)
+    ds.chunk({"time": 1}).to_zarr(path, mode="w-", consolidated=False)
+
+    store = GridStore(root=tmp_path, res_deg=1.0)
+    async with make_client(engine=dead_engine, grid_store=store) as c:
+        t_oco = (await c.get(f"{URL}/times", params={"kind": "daily", "source": "oco2"})).json()
+        t_gos = (await c.get(f"{URL}/times", params={"kind": "daily", "source": "gosat2"})).json()
+        assert t_oco["times"] == []
+        assert t_gos["times"] == ["2021-01-20"]
+        sl = (await c.get(f"{URL}/daily/2021-01-20", params={"source": "gosat2"})).json()
+        assert sl["source"] == "gosat2" and sl["cells"]["xco2_mean"] == [415.25]
+        pt = (
+            await c.get(
+                f"{URL}/daily/point", params={"lat": 5.5, "lon": 100.5, "source": "gosat2"}
+            )
+        ).json()
+        assert pt["series"]["xco2_mean"] == [415.25]
+        # mặc định OCO-2 (chưa có store) → 404; nguồn lạ → 422
+        assert (await c.get(f"{URL}/daily/2021-01-20")).status_code == 404
+        bad = await c.get(f"{URL}/times", params={"kind": "daily", "source": "x"})
+        assert bad.status_code == 422

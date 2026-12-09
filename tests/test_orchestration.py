@@ -243,3 +243,58 @@ def test_ingest_lookback_out_of_range_is_fatal(fake_ingest, bad):
     with pytest.raises(orch.FatalError, match="lookback_days"):
         orch.ingest_step(lookback_days=bad)
     assert calls == []  # chưa gọi run_ingest: sai tham số thì không đụng NASA/S3
+
+
+# --- nhiều nguồn (OCO-2 + GOSAT-2), không cần hạ tầng ---------------------------------------------
+def test_process_step_all_sources_and_monthly_by_source(monkeypatch):
+    from co2.processing import monthly as m_mod
+    from co2.processing import pipeline as p_mod
+    from co2.processing.monthly import MonthlySummary, MonthResult
+    from co2.processing.pipeline import RunSummary
+
+    ran = []
+
+    def fake_run(start, end, **kw):
+        src = kw["source"]
+        ran.append((src, kw.get("version")))
+        s = RunSummary(start, end, "h", n_files=1, ok=1)
+        if src == "gosat2":
+            s.ok_days = [date(2021, 1, 20)]
+        return s
+
+    m_ran = []
+
+    def fake_monthly(start, end, **kw):
+        m_ran.append((kw.get("source"), start))
+        ms = MonthlySummary(start, end)
+        ms.months.append(MonthResult(start.year, start.month, True, 1, 31, 10, 2))
+        return ms
+
+    monkeypatch.setattr(p_mod, "run", fake_run)
+    monkeypatch.setattr(m_mod, "run_monthly", fake_monthly)
+
+    out = orch.process_step(start="2021-01-01", end="2021-01-31")
+    assert ran == [("oco2", None), ("gosat2", None)]
+    assert out["ok_days_by_source"] == {"oco2": [], "gosat2": ["2021-01-20"]}
+    assert out["ok_days"] == ["2021-01-20"] and out["n_files"] == 2 and out["params_hash"] == "h"
+
+    mout = orch.monthly_step(out["ok_days_by_source"])
+    assert m_ran == [("gosat2", date(2021, 1, 1))]
+    assert mout["written"] == ["gosat2:2021-01"]
+    assert mout["months"] == ["gosat2:2021-01"]
+
+
+def test_process_step_single_source_and_version_keep_oco2_only(monkeypatch):
+    from co2.processing import pipeline as p_mod
+    from co2.processing.pipeline import RunSummary
+
+    ran = []
+
+    def fake_run(start, end, **kw):
+        ran.append((kw["source"], kw.get("version")))
+        return RunSummary(start, end, "h")
+
+    monkeypatch.setattr(p_mod, "run", fake_run)
+    orch.process_step(start="2021-01-01", end="2021-01-31", source="gosat2")
+    orch.process_step(start="2021-01-01", end="2021-01-31", version="vX")  # hành vi cũ: chỉ OCO-2
+    assert ran == [("gosat2", None), ("oco2", "vX")]
