@@ -79,6 +79,8 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Gốc repo vào sys.path để test import được `desktop` (ứng dụng Desktop nằm ngoài `src/`)
+pythonpath = ["."]
 markers = [
     "integration: cần Postgres + S3 thật (docker compose up trong deploy/); bỏ qua bằng -m 'not integration'",
 ]
@@ -87,6 +89,9 @@ markers = [
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["desktop"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI khai báo phụ thuộc/tham số ngay trong giá trị mặc định (B008 báo nhầm)

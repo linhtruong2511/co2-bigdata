@@ -39,6 +39,10 @@ Thumbs.db
 web/node_modules/
 web/dist/
 
+# Ứng dụng Desktop cài đặt nhanh (PyInstaller): sản phẩm build, không commit
+desktop/dist/
+desktop/build/
+
 # Backup dữ liệu (python -m co2.backup): dump DB + gương S3, chứa dữ liệu thật và băm mật khẩu, không commit
 backups/
 
