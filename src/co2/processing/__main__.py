@@ -35,6 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--force", action="store_true", help="xử lý lại cả tệp đã xử lý")
     ap.add_argument("--no-soundings", action="store_true", help="không ghi Parquet sounding")
     ap.add_argument("--res", type=float, default=domain.GRID_RES_DEG)
+    ap.add_argument("--source", choices=["oco2", "gosat2", "all"], default="oco2")
     ap.add_argument("--dashboard", default=None, help="vd :8787 (mặc định: tắt)")
     ap.add_argument("--env-file", type=Path, action="append")
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -58,22 +59,42 @@ def main(argv: list[str] | None = None) -> int:
         from co2.processing.cluster import make_client
 
         client = make_client(a.workers, dashboard=a.dashboard)
+    errors = 0
     try:
-        summary = run(
-            a.start,
-            a.end,
-            Params(res_deg=a.res),
-            client=client,
-            force=a.force,
-            write_soundings=not a.no_soundings,
-        )
+        if a.source == "oco2":  # mặc định: giữ nguyên lời gọi cũ (không truyền source)
+            summaries = [
+                run(
+                    a.start,
+                    a.end,
+                    Params(res_deg=a.res),
+                    client=client,
+                    force=a.force,
+                    write_soundings=not a.no_soundings,
+                )
+            ]
+        else:
+            sources = ("oco2", "gosat2") if a.source == "all" else (a.source,)
+            summaries = [
+                run(
+                    a.start,
+                    a.end,
+                    Params(res_deg=a.res),
+                    client=client,
+                    force=a.force,
+                    write_soundings=not a.no_soundings,
+                    source=s,
+                )
+                for s in sources
+            ]
     finally:
         if client is not None:
             from co2.processing.cluster import close_client
 
             close_client(client)
-    print(summary.format())
-    return 1 if summary.n_errors else 0
+    for summary in summaries:
+        print(summary.format())
+        errors += summary.n_errors
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":  # bắt buộc trên Windows (spawn)

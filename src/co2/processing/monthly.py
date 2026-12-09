@@ -117,14 +117,17 @@ def run_monthly(
     params: Params | None = None,
     *,
     source: str = domain.OCO2_SOURCE,
-    version: str = domain.OCO2_VERSION,
+    version: str | None = None,
     layout: Layout = DEFAULT_LAYOUT,
 ) -> MonthlySummary:
-    """Tổng hợp mọi tháng có ngày trong ``[start, end]`` từ lưới ngày sang lưới tháng."""
+    """Tổng hợp mọi tháng có ngày trong ``[start, end]`` từ lưới ngày sang lưới tháng của ``source``.
+
+    ``version`` chỉ ghi vào ``attrs`` lúc tạo store tháng (``None`` → ``"multi"``).
+    """
     params = params or Params()
     summary = MonthlySummary(start, end)
 
-    daily_path = layout.grid_zarr(params.res_deg)
+    daily_path = layout.grid_zarr(params.res_deg, source=source)
     if not zarr_io.store_exists(daily_path):
         raise FileNotFoundError(
             f"Chưa có lưới ngày {daily_path}; chạy `python -m co2.processing` trước"
@@ -142,7 +145,7 @@ def run_monthly(
                 log.info("%04d-%02d: bỏ qua, lưới ngày chưa có dữ liệu", year, month)
                 continue
             grids, days_with_data = res
-            write_grid_month(params, year, month, grids, layout=layout)
+            write_grid_month(params, year, month, grids, source=source, layout=layout)
             m = MonthResult(
                 year,
                 month,
@@ -183,6 +186,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--start", type=date.fromisoformat, required=True)
     ap.add_argument("--end", type=date.fromisoformat, required=True)
     ap.add_argument("--res", type=float, default=domain.GRID_RES_DEG)
+    ap.add_argument("--source", choices=["oco2", "gosat2", "all"], default="oco2")
     ap.add_argument("--env-file", type=Path, action="append")
     ap.add_argument("-v", "--verbose", action="store_true")
     return ap
@@ -197,8 +201,16 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(message)s",
     )
     _load_env(a.env_file or [Path(".env"), Path("deploy/.env")])
-    summary = run_monthly(a.start, a.end, Params(res_deg=a.res))
-    print(summary.format())
+    sources = ("oco2", "gosat2") if a.source == "all" else (a.source,)
+    for src in sources:
+        try:
+            summary = run_monthly(a.start, a.end, Params(res_deg=a.res), source=src)
+        except FileNotFoundError:
+            if a.source != "all":
+                raise
+            print(f"[m4-monthly] {src}: chưa có lưới ngày, bỏ qua")  # nguồn chưa xử lý lần nào
+            continue
+        print(summary.format())
     return 0
 
 

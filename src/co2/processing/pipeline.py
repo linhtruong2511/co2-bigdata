@@ -133,8 +133,8 @@ def run(
     write_soundings: bool = True,
     record_runs: bool = True,
     source: str = domain.OCO2_SOURCE,
-    product: str = domain.OCO2_SHORT_NAME,
-    version: str = domain.OCO2_VERSION,
+    product: str | None = None,
+    version: str | None = None,
     layout: Layout = DEFAULT_LAYOUT,
     tmp_root: str | Path | None = None,
     engine=None,
@@ -144,7 +144,9 @@ def run(
 
     ``client=None``: chạy tuần tự trong tiến trình hiện tại (test, gỡ lỗi); truyền
     ``dask.distributed.Client`` để chạy song song (``fs`` chỉ dùng khi tuần tự, vì không gửi sang
-    worker được). ``write_soundings=False`` bỏ qua Parquet (benchmark chỉ lưới).
+    worker được). ``product=None`` → sản phẩm mặc định của ``source``; ``version=None`` → mọi phiên
+    bản (mỗi ngày vẫn một tệp; Parquet ghi đúng phiên bản của tệp, xem ``RawTask.version``).
+    ``write_soundings=False`` bỏ qua Parquet (benchmark chỉ lưới).
     ``record_runs=False`` không ghi ``processing_runs`` (benchmark không được làm bẩn lịch sử; nên
     đi kèm ``force=True`` và một ``layout`` tạm).
     """
@@ -187,7 +189,6 @@ def run(
             write_soundings,
             record_runs,
             source,
-            version,
             layout,
             engine,
         )
@@ -220,7 +221,7 @@ def _results(todo, params, client, tmp_root, fs):
 
 
 def _handle(
-    task, res, params, summary, write_soundings, record_runs, source, version, layout, engine
+    task, res, params, summary, write_soundings, record_runs, source, layout, engine
 ) -> None:
     """Ghi kết quả của một tệp (driver) và ghi ``processing_runs``. Không ném lỗi của tệp."""
     status, error = res["status"], res.get("error") or "lỗi không rõ"
@@ -232,10 +233,10 @@ def _handle(
                     day=task.day,
                     params=params,
                     source=source,
-                    version=version,
+                    version=task.version,
                     layout=layout,
                 )
-            write_grid_day(params, task.day, res["grids"], layout=layout)
+            write_grid_day(params, task.day, res["grids"], source=source, layout=layout)
         except Exception as e:  # noqa: BLE001 - lỗi ghi của một tệp: ghi ERROR, chạy tiếp
             status, error = "ERROR", f"ghi kết quả lỗi: {type(e).__name__}: {e}"
             log.error("%s: %s", task.file_name, error)

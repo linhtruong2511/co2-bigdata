@@ -48,11 +48,11 @@ class Layout:
     def _rebase(self, path: str) -> str:
         return self.prefix + path[len(paths.PROCESSED) :]
 
-    def grid_zarr(self, resolution_deg: float) -> str:
-        return self._rebase(paths.grid_xco2_zarr(resolution_deg))
+    def grid_zarr(self, resolution_deg: float, source: str = domain.OCO2_SOURCE) -> str:
+        return self._rebase(paths.grid_xco2_zarr(resolution_deg, source=source))
 
-    def grid_monthly_zarr(self, resolution_deg: float) -> str:
-        return self._rebase(paths.grid_xco2_monthly_zarr(resolution_deg))
+    def grid_monthly_zarr(self, resolution_deg: float, source: str = domain.OCO2_SOURCE) -> str:
+        return self._rebase(paths.grid_xco2_monthly_zarr(resolution_deg, source=source))
 
     def soundings(self, source: str, day: date) -> str:
         """Tệp sounding của một ngày."""
@@ -70,15 +70,16 @@ def init_grid_store(
     params: Params,
     *,
     source: str = domain.OCO2_SOURCE,
-    version: str = domain.OCO2_VERSION,
+    version: str | None = domain.OCO2_VERSION,
     layout: Layout = DEFAULT_LAYOUT,
 ) -> str:
     """Tạo (nếu chưa có) Zarr lưới ngày; đã có thì kiểm tra khớp lưới. Trả đường dẫn store.
 
-    ``attrs`` ghi lưới và nguồn tại lúc tạo. Tham số QC *theo từng ngày* không nằm ở đây mà ở
-    ``processing_runs.params_hash`` và cột ``params_hash`` của sounding.
+    ``attrs`` ghi lưới và nguồn tại lúc tạo (``version=None`` → ``product_version = "multi"``).
+    Tham số QC *theo từng ngày* không nằm ở đây mà ở ``processing_runs.params_hash`` và cột
+    ``params_hash`` của sounding.
     """
-    path = layout.grid_zarr(params.res_deg)
+    path = layout.grid_zarr(params.res_deg, source=source)
     lat, lon = gridding.coords(params)
     zarr_io.create_grid_store(
         path,
@@ -88,7 +89,7 @@ def init_grid_store(
         variables=GRID_VARIABLES,
         attrs={
             "source": source,
-            "product_version": version,
+            "product_version": version or "multi",
             "aoi_west_south_east_north": list(params.aoi),
             "resolution_deg": params.res_deg,
             "std_definition": "population (ddof=0)",
@@ -104,10 +105,11 @@ def write_grid_day(
     day: date,
     grids: dict[str, np.ndarray],
     *,
+    source: str = domain.OCO2_SOURCE,
     layout: Layout = DEFAULT_LAYOUT,
 ) -> None:
     """Ghi (hoặc ghi đè) đúng một ngày của Zarr lưới."""
-    zarr_io.write_grid_day(layout.grid_zarr(params.res_deg), day, grids)
+    zarr_io.write_grid_day(layout.grid_zarr(params.res_deg, source=source), day, grids)
 
 
 MONTHLY_VARIABLES = {**GRID_VARIABLES, "n_days": np.int32}
@@ -125,15 +127,15 @@ def init_monthly_store(
     params: Params,
     *,
     source: str = domain.OCO2_SOURCE,
-    version: str = domain.OCO2_VERSION,
+    version: str | None = domain.OCO2_VERSION,
     layout: Layout = DEFAULT_LAYOUT,
 ) -> str:
     """Tạo (nếu chưa có) Zarr lưới **tháng**; trục ``time`` là ngày đầu mỗi tháng. Trả đường dẫn.
 
     Cùng lưới ``lat/lon`` với lưới ngày. Mỗi tháng là một chunk nên ghi lại một tháng chỉ ghi đè
-    đúng tháng đó (giống lưới ngày).
+    đúng tháng đó (giống lưới ngày). ``version=None`` → ``product_version = "multi"``.
     """
-    path = layout.grid_monthly_zarr(params.res_deg)
+    path = layout.grid_monthly_zarr(params.res_deg, source=source)
     lat, lon = gridding.coords(params)
     zarr_io.create_grid_store(
         path,
@@ -143,7 +145,7 @@ def init_monthly_store(
         variables=MONTHLY_VARIABLES,
         attrs={
             "source": source,
-            "product_version": version,
+            "product_version": version or "multi",
             "aoi_west_south_east_north": list(params.aoi),
             "resolution_deg": params.res_deg,
             "aggregation": "n_obs-weighted mean and pooled std (ddof=0) of the daily grids",
@@ -160,10 +162,13 @@ def write_grid_month(
     month: int,
     grids: dict[str, np.ndarray],
     *,
+    source: str = domain.OCO2_SOURCE,
     layout: Layout = DEFAULT_LAYOUT,
 ) -> None:
     """Ghi (hoặc ghi đè) đúng một tháng của Zarr lưới tháng."""
-    zarr_io.write_grid_day(layout.grid_monthly_zarr(params.res_deg), date(year, month, 1), grids)
+    zarr_io.write_grid_day(
+        layout.grid_monthly_zarr(params.res_deg, source=source), date(year, month, 1), grids
+    )
 
 
 def _to_geodataframe(

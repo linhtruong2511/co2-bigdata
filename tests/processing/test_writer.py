@@ -76,7 +76,37 @@ def test_custom_layout_rebases_only_the_prefix():
     )
 
 
+def test_layout_separates_zarr_by_source():
+    lay = Layout("processed")
+    assert lay.grid_zarr(0.1) == "processed/grid/xco2_daily_0p1deg.zarr"
+    assert lay.grid_zarr(0.1, source="oco2") == "processed/grid/xco2_daily_0p1deg.zarr"
+    assert lay.grid_zarr(0.1, source="gosat2") == "processed/grid/gosat2/xco2_daily_0p1deg.zarr"
+    assert (
+        lay.grid_monthly_zarr(0.1, source="gosat2")
+        == "processed/grid/gosat2/xco2_monthly_0p1deg.zarr"
+    )
+    assert lay.grid_monthly_zarr(0.1) == "processed/grid/xco2_monthly_0p1deg.zarr"
+
+
 # --- Zarr --------------------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+def test_gosat2_grid_store_is_separate_from_oco2(layout):
+    p_g = init_grid_store(P, source="gosat2", version=None, layout=layout)
+    p_o = init_grid_store(P, layout=layout)
+    assert p_g == layout.grid_zarr(0.5, source="gosat2") and p_g != p_o
+    write_grid_day(P, date(2026, 1, 5), grid_day(soundings(), P), source="gosat2", layout=layout)
+
+    g = zarr_io.open_grid(p_g)
+    o = zarr_io.open_grid(p_o)
+    try:
+        assert g.attrs["source"] == "gosat2" and g.attrs["product_version"] == "multi"
+        assert int(g.sel(time="2026-01-05")["n_obs"].sum()) == 3
+        assert int(o.sel(time="2026-01-05")["n_obs"].sum()) == 0  # lưới OCO-2 không bị ghi
+    finally:
+        g.close()
+        o.close()
 
 
 @pytest.mark.integration

@@ -108,6 +108,9 @@ def _run_processing(day_ranges: dict, *, workers: int, dask_address: str | None)
             summary = run(d_min, d_max, Params(), client=client, source=src_name)
             print(summary.format())
             errors += summary.n_errors
+            # không có ngày OK → có thể chưa có lưới ngày (tránh FileNotFoundError)
+            if not summary.ok_days:
+                continue
             monthly = run_monthly(d_min, d_max, Params(), source=src_name)
             print(monthly.format())
     finally:

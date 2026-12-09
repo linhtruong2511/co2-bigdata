@@ -68,6 +68,31 @@ def test_exit_code_is_1_when_any_file_failed(fake):
     assert cli.main(["--start", "2026-01-01", "--end", "2026-01-03", "--workers", "0"]) == 1
 
 
+def test_m4_cli_supports_source_all(fake):
+    calls, summary = fake
+    summary.errors.append(("a.nc4", "lỗi"))  # lỗi của cả hai nguồn phải được cộng dồn
+    rc = cli.main(
+        ["--start", "2023-02-01", "--end", "2023-02-02", "--workers", "0", "--source", "all"]
+    )
+    assert rc == 1
+    assert [c[3].get("source") for c in calls["run"]] == ["oco2", "gosat2"]
+
+
+def test_m4_cli_all_exit_0_when_no_errors(fake):
+    calls, _ = fake
+    assert cli.main(["--start", "2023-02-01", "--end", "2023-02-02", "--workers", "0",
+                     "--source", "all"]) == 0  # fmt: skip
+    assert len(calls["run"]) == 2
+
+
+def test_m4_cli_gosat2(fake):
+    calls, _ = fake
+    cli.main(
+        ["--start", "2023-02-01", "--end", "2023-02-02", "--workers", "0", "--source", "gosat2"]
+    )
+    assert len(calls["run"]) == 1 and calls["run"][0][3]["source"] == "gosat2"
+
+
 def test_start_and_end_are_required():
     with pytest.raises(SystemExit) as e:
         cli.main(["--start", "2026-01-01"])
