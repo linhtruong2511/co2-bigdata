@@ -110,6 +110,11 @@ def detect_sounding_source(file_name: str) -> str:
         return OCO2_SOURCE
     if _GOSAT2_NAME.match(file_name):
         return GOSAT2_SOURCE
+    lower = file_name.lower()
+    if lower.endswith(".nc4"):
+        return OCO2_SOURCE
+    if lower.endswith(".h5"):
+        return GOSAT2_SOURCE
     raise ValueError(f"không nhận diện được nguồn dữ liệu từ tên tệp: {file_name!r}")
 
 
