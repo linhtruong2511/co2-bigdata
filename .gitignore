@@ -41,3 +41,7 @@ web/dist/
 
 # Backup dữ liệu (python -m co2.backup): dump DB + gương S3, chứa dữ liệu thật và băm mật khẩu, không commit
 backups/
+
+
+# Dữ liệu ranh giới / tệp thô cục bộ
+/data/
