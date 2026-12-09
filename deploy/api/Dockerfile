@@ -30,6 +30,10 @@ WORKDIR /app
 COPY --chown=co2:co2 pyproject.toml ./
 COPY --chown=co2:co2 docs/architecture.md ./docs/architecture.md
 COPY --chown=co2:co2 src ./src
+# Alembic: để khởi tạo hệ thống trắng bằng `docker compose run --rm api alembic upgrade head`
+# mà host không cần cài Python (env.py đọc kết nối từ biến môi trường POSTGRES_*).
+COPY --chown=co2:co2 alembic.ini ./alembic.ini
+COPY --chown=co2:co2 migrations ./migrations
 
 RUN pip install ".[api]" && pip check
 

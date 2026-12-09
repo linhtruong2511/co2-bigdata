@@ -6,7 +6,9 @@ web/
 stations/
 tests/
 scripts/
-migrations/
+desktop/
+desktop/dist/
+desktop/build/
 dask-worker-space/
 **/__pycache__/
 *.egg-info/
