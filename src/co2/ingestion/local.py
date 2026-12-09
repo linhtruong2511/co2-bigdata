@@ -100,12 +100,12 @@ class LocalIngestSummary:
             else f"đăng ký mới {self.registered}, REJECTED {len(self.rejected)}, "
             f"lỗi {len(self.failed)}"
         )
-        lines = [
-            head,
+        stats = (
             f"  tìm thấy {self.found}, trùng trên đĩa {self.duplicates_skipped}, "
             f"đã có {self.skipped_existing}, bỏ qua tên lạ {len(self.ignored)}, "
-            f"xung đột {len(self.conflicts)}, {tail}",
-        ]
+            f"xung đột {len(self.conflicts)}, {tail}"
+        )
+        lines = [head, stats]
         lines += [f"  sẽ nạp: {n}" for n in self.pending]
         lines += [f"  XUNG ĐỘT (đã bỏ qua): {c}" for c in self.conflicts]
         lines += [f"  REJECTED {n}: {why}" for n, why in self.rejected]

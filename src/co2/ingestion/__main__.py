@@ -76,7 +76,9 @@ def build_local_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="sau khi nạp, chạy M4 (lưới ngày + tháng) cho khoảng ngày đã quét",
     )
-    ap.add_argument("--workers", type=int, default=0, help="(--process) số worker Dask; 0 = tuần tự")
+    ap.add_argument(
+        "--workers", type=int, default=0, help="(--process) số worker Dask; 0 = tuần tự"
+    )
     ap.add_argument("--dask-address", help="(--process) địa chỉ Dask scheduler có sẵn")
     ap.add_argument("--env-file", type=Path, action="append", help="nạp thêm tệp .env")
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -90,17 +92,16 @@ def _run_processing(day_ranges: dict, *, workers: int, dask_address: str | None)
     from co2.processing.pipeline import run
 
     client = None
-    close = None
+    own_cluster = False
     if dask_address:
         from dask.distributed import Client
 
         client = Client(dask_address)
-        close = client.close
     elif workers > 0:
-        from co2.processing.cluster import close_client, make_client
+        from co2.processing.cluster import make_client
 
         client = make_client(workers)
-        close = lambda: close_client(client)  # noqa: E731
+        own_cluster = True
     errors = 0
     try:
         for src_name, (d_min, d_max) in day_ranges.items():
@@ -110,8 +111,12 @@ def _run_processing(day_ranges: dict, *, workers: int, dask_address: str | None)
             monthly = run_monthly(d_min, d_max, Params(), source=src_name)
             print(monthly.format())
     finally:
-        if close is not None:
-            close()
+        if own_cluster:
+            from co2.processing.cluster import close_client
+
+            close_client(client)
+        elif client is not None:
+            client.close()
     return 1 if errors else 0
 
 
