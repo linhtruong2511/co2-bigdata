@@ -104,12 +104,14 @@ Thứ tự đã chốt: **A → B → C** (D, E chạy nền/xen kẽ).
 - [ ] Ảnh chụp UI để trình diễn và đo thời gian một run đầy đủ
 
 ### B. M5 baseline: nội suy → độ bất định → COG → `products`
-Chưa có nội suy XCO2 vệ tinh (nền tảng cũ chỉ nội suy từ dữ liệu trạm). Phụ thuộc quyết định ở mục 3.
-- [ ] Chốt tên mô hình trong COG (`m<model>`: có kèm phiên bản không) và `model_name/model_version` ở `products`
-- [ ] `src/co2/ml/`: IDW làm baseline trước (Kriging sau); đầu vào lưới tháng (rồi lưới ngày); đầu ra bản đồ liên tục + bản đồ độ bất định
-- [ ] Ghi COG (`storage.cog_io.write_cog`) + `catalog.upsert_product` (`xco2_monthly`, `unc_monthly`); CLI `python -m co2.ml ...`
-- [ ] Đánh giá baseline theo khối không gian–thời gian (RMSE/MAE/bias) để có mốc cho champion sau này
-- [ ] `dags/dag_extract_co2.py` (Asset `processed_grid` → `product_xco2`)
+Baseline IDW trên lưới tháng **xong 2026-12-10** (nhánh `m5-baseline`, chi tiết ở `session.md`). Phụ thuộc quyết định ở mục 3.
+- [ ] Chốt tên mô hình trong COG (`m<model>`: có kèm phiên bản không) và `model_name/model_version` ở `products` (đang tạm `idw` / `v1`; `xco2_monthly` + `xco2_unc_monthly`)
+- [x] `src/co2/ml/`: IDW baseline trên lưới tháng, đầu ra bản đồ liên tục + độ bất định (`idw`, `evaluate`, `product`)
+- [x] Ghi COG (`storage.cog_io.write_cog`) + `catalog.upsert_product`; CLI `python -m co2.ml idw|evaluate`
+- [x] Đánh giá baseline theo khối không gian (RMSE/MAE/bias/R², coverage): RMSE 1,03 ppm, mốc trung bình 1,30
+- [ ] Chạy `python -m co2.ml idw` cho các tháng còn lại (mới ghi 2026-01); tháng < 100 ô tự bị bỏ qua
+- [ ] IDW cho lưới ngày (hiện chỉ tháng); Kriging so với IDW
+- [ ] `dags/dag_extract_co2.py` (Asset `processed_grid` → `product_xco2`): **làm sau S5** (S5 sửa `dags/` và `co2_assets.py`)
 
 ### C. M7 publish sang GeoNode
 Người dùng đã có project chạy trên nền GeoNode; nếu bản đồ do hệ thống đó tạo và hiển thị thì C có thể giảm hoặc bỏ (xem mục 3).

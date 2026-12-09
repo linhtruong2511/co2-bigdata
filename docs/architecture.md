@@ -43,7 +43,7 @@ Kết quả cuối cần đạt: bản đồ XCO2 + độ bất định tự đ�
 | M2 | Điều phối | Lập lịch, phụ thuộc (Asset), retry, cảnh báo | Airflow 3.3.2 (`apache/airflow:3.3.2-python3.12`) | Làm – **đã cài (Compose), 2 DAG (ingest, process) xong**; cảnh báo lỗi hoãn |
 | M3 | Lưu trữ | Object storage + CSDL, lớp truy cập chung | PostgreSQL/PostGIS, S3 = SeaweedFS (TimescaleDB **[HOÃN]**) | **Xong** |
 | M4 | Xử lý song song | QC, cắt AOI, gộp lưới (ngày, tháng) | Dask, h5py, Xarray/Zarr, DuckDB | **Xong** (CLI); ERA5 và ghép trạm chưa port |
-| M5 | Chiết xuất CO2 | Huấn luyện, suy luận, sinh bản đồ + độ bất định | sklearn, XGBoost, MLflow (PyTorch **[HOÃN]**) | Làm – chưa bắt đầu |
+| M5 | Chiết xuất CO2 | Huấn luyện, suy luận, sinh bản đồ + độ bất định | sklearn, XGBoost, MLflow (PyTorch **[HOÃN]**) | Làm – **baseline IDW tháng xong** (`src/co2/ml/`, 2026-12-10); chưa có Kriging, ML, MLflow, DAG |
 | M6 | API | Dữ liệu, tile, quản trị – cửa ngõ duy nhất ra ngoài | FastAPI, TiTiler | Làm (đường găng, xem task_checklist: mục U đã xong và chuyển sang task_checklist_archive, phần còn lại ở U-4) – **đã có khung, `/health`, 5 endpoint sounding** |
 | M7 | GeoNode Publisher | Publish sản phẩm được chọn sang GeoNode | GeoNode REST API v2 | Làm – chưa bắt đầu |
 | M8 | CO2 App | Web (`web/`): Explorer sounding, admin, sau này lưới và pipeline | React 19, Vite, MapLibre, deck.gl, ECharts | **Đang làm** (lấy từ `legacy/co2_frontend`; Explorer chạy trên API mới, xem mục M8) |
@@ -131,7 +131,7 @@ TimescaleDB (hypertable, nén, continuous aggregate) **[HOÃN]**: dữ liệu nh
 
 ### M5 – Chiết xuất CO2
 - M5.1 Feature Builder, M5.2 Model Zoo (IDW, Kriging → RF/XGBoost/LightGBM; cùng giao diện `fit()/predict()`; U-Net, ConvLSTM **[HOÃN]**), M5.3 Trainer (chia theo khối không gian–thời gian, tránh rò rỉ), M5.4 Evaluator (RMSE, MAE, R², bias; so baseline; TCCON nếu có), M5.5 Model Registry (MLflow, nhãn champion), M5.6 Inference Engine (Dask CPU; GPU worker **[HOÃN]**), M5.7 Post-processor (COG EPSG:4326, ô 512×512, overview, DEFLATE), M5.8 Product Registrar.
-- **Bắt đầu từ baseline nội suy**; ML chỉ có giá trị khi vượt baseline trên cùng tập kiểm tra. Bước đầu của MVP: IDW trên lưới tháng → COG (`storage.cog_io`) → `products` (chưa chốt `<model>` trong tên COG có kèm phiên bản hay không).
+- **Bắt đầu từ baseline nội suy**; ML chỉ có giá trị khi vượt baseline trên cùng tập kiểm tra. Bước đầu của MVP **đã làm (2026-12-10)**: `python -m co2.ml idw` – IDW trên lưới tháng → COG (`storage.cog_io`) → `products` (`xco2_monthly`, `xco2_unc_monthly`, `model_name=idw`, `model_version=v1`; chưa chốt `<model>` trong tên COG có kèm phiên bản hay không). Độ bất định = phân tán láng giềng + sai số đo + số hạng theo khoảng cách (hiệu chỉnh bằng kiểm định chéo khối); đánh giá `co2.ml.evaluate`; tháng < 100 ô quan trắc bị bỏ qua. Mốc: RMSE 1,03 ppm (kiểm định chéo khối 2°, OCO-2).
 - Champion mới phải thắng champion cũ theo RMSE trên tập kiểm tra cố định.
 - **Độ bất định là bắt buộc** (phương sai Kriging, quantile regression, ensemble).
 - Đặc trưng dùng cho champion: tọa độ, ngày trong năm, XCO2 lân cận, ERA5, độ cao địa hình. Đặc trưng trạm **không** nằm trong champion (xem mục "Dữ liệu trạm").
