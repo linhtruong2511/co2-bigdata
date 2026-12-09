@@ -36,8 +36,8 @@ const KIND_HELP: Record<string, { accept: string; help: React.ReactNode }> = {
     accept: '.csv',
     help: (
       <>
-        XCO2 vệ tinh: <code>source (OCO-2 | GOSAT | GOSAT-2), time, latitude, longitude, xco2, quality_flag</code>, ví dụ{' '}
-        <code>xco2_merged.csv</code>. OCO-2/GOSAT-2 đã ingest vào Parquet Lake dùng được trực tiếp.
+        XCO2 vệ tinh: <code>source (OCO-2 | GOSAT | GOSAT-2 | ACOS GOSAT | OCO-3), time, latitude, longitude, xco2, quality_flag</code>, ví dụ{' '}
+        <code>xco2_merged.csv</code>. Nguồn đã ingest vào Parquet Lake (OCO-2, GOSAT-2, ACOS GOSAT, OCO-3) dùng được trực tiếp.
       </>
     ),
   },
@@ -213,14 +213,14 @@ export const DataInputsTab: React.FC = () => {
         />
         <InputCard
           kind="xco2"
-          label="4. XCO2 vệ tinh (GOSAT, GOSAT-2, OCO-2)"
+          label="4. XCO2 vệ tinh (OCO-2, GOSAT-2, ACOS GOSAT, OCO-3, GOSAT)"
           files={ov.inputs.xco2?.files || []}
           onChanged={load}
           extra={
             <p className="text-[11px] text-slate-500">
               {ov.xco2.csv.map((c) => `${c.file}: ${c.rows ?? '?'} dòng ${c.sources ? JSON.stringify(c.sources) : ''}`).join(' · ')}
-              {ov.xco2.csv.length ? ' · ' : ''}Parquet Lake: OCO-2 {ov.xco2.parquet['OCO-2'] || 0} file, GOSAT-2{' '}
-              {ov.xco2.parquet['GOSAT-2'] || 0} file
+              {ov.xco2.csv.length ? ' · ' : ''}Parquet Lake:{' '}
+              {Object.entries(ov.xco2.parquet).map(([label, n]) => `${label} ${n || 0} file`).join(', ')}
             </p>
           }
         />

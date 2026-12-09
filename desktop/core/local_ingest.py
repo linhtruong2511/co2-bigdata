@@ -40,11 +40,36 @@ EXIT_BAD_ARGS = 2
 
 # (giá trị CLI, nhãn hiển thị)
 SOURCE_CHOICES: tuple[tuple[str, str], ...] = (
-    ("all", "Tất cả (OCO-2 + GOSAT-2)"),
+    ("all", "Tất cả (OCO-2 + GOSAT-2 + ACOS + OCO-3)"),
     ("oco2", "OCO-2 (.nc4)"),
     ("gosat2", "GOSAT-2 (.h5)"),
+    ("acos", "ACOS GOSAT (.nc4)"),
+    ("oco3", "OCO-3 (.nc4)"),
 )
-_SUFFIX_TO_SOURCE = {".nc4": "oco2", ".h5": "gosat2"}
+# (nguồn, đuôi, nhãn) theo thứ tự hiển thị; ERA5 không nạp từ thư mục cục bộ ở màn này
+_SOURCE_INFO = (
+    ("oco2", ".nc4", "OCO-2"),
+    ("gosat2", ".h5", "GOSAT-2"),
+    ("acos", ".nc4", "ACOS GOSAT"),
+    ("oco3", ".nc4", "OCO-3"),
+)
+# `.nc4` dùng chung cho ba nguồn Lite: phân biệt bằng tiền tố tên tệp (`acos_`, `oco3_`, `oco2_`);
+# tên lạ giữ hành vi cũ (OCO-2), giống `co2.domain.detect_sounding_source`
+_NC4_PREFIX = {"acos_": "acos", "oco3_": "oco3", "oco2_": "oco2"}
+
+
+def _source_of(name: str) -> str | None:
+    """Nguồn của một tệp theo tên/đuôi; None nếu không phải dữ liệu vệ tinh."""
+    lower = name.lower()
+    if lower.endswith(".h5"):
+        return "gosat2"
+    if lower.endswith(".nc4"):
+        return next(
+            (src for prefix, src in _NC4_PREFIX.items() if lower.startswith(prefix)), "oco2"
+        )
+    return None
+
+
 DEFAULT_MAX_COUNT = 200_000
 
 
@@ -83,20 +108,30 @@ class LocalIngestResult(InitResult):
 class FolderCount:
     """Số tệp theo đuôi trong một thư mục (đếm đệ quy, chỉ nhìn đuôi tệp, không đọc nội dung)."""
 
-    oco2: int = 0  # *.nc4
+    oco2: int = 0  # oco2_*.nc4 (và .nc4 tên lạ)
     gosat2: int = 0  # *.h5
     truncated: bool = False  # dừng sớm vì quá `max_files`
+    acos: int = 0  # acos_*.nc4
+    oco3: int = 0  # oco3_*.nc4
 
     @property
     def total(self) -> int:
-        return self.oco2 + self.gosat2
+        return self.oco2 + self.gosat2 + self.acos + self.oco3
 
     def for_source(self, source: str) -> int:
-        return {"oco2": self.oco2, "gosat2": self.gosat2}.get(source, self.total)
+        return {"oco2": self.oco2, "gosat2": self.gosat2, "acos": self.acos, "oco3": self.oco3}.get(
+            source, self.total
+        )
 
     def describe(self) -> str:
         more = "+" if self.truncated else ""
-        return f"{self.oco2}{more} tệp .nc4 (OCO-2), {self.gosat2}{more} tệp .h5 (GOSAT-2)"
+        parts = [
+            f"{self.for_source(src)}{more} tệp {suffix} ({label})"
+            for src, suffix, label in _SOURCE_INFO
+            # OCO-2 và GOSAT-2 luôn hiện (kể cả 0) để người dùng thấy rõ thiếu gì; nguồn mới chỉ khi có
+            if src in ("oco2", "gosat2") or self.for_source(src)
+        ]
+        return ", ".join(parts)
 
 
 # ---------------------------------------------------------------- tiện ích cho GUI
@@ -132,18 +167,18 @@ def count_local_files(src_dir: Path | str, *, max_files: int = DEFAULT_MAX_COUNT
     root = Path(src_dir)
     if not root.is_dir():
         raise LocalIngestError(f"Không phải thư mục: {root}")
-    counts = {"oco2": 0, "gosat2": 0}
+    counts = {"oco2": 0, "gosat2": 0, "acos": 0, "oco3": 0}
     seen = 0
     for _dirpath, _dirs, names in os.walk(root):
         for name in names:
-            source = _SUFFIX_TO_SOURCE.get(os.path.splitext(name)[1].lower())
+            source = _source_of(name)
             if source is None:
                 continue
             counts[source] += 1
             seen += 1
             if seen >= max_files:
-                return FolderCount(counts["oco2"], counts["gosat2"], truncated=True)
-    return FolderCount(counts["oco2"], counts["gosat2"])
+                return FolderCount(**counts, truncated=True)
+    return FolderCount(**counts)
 
 
 def validate_options(opts: LocalIngestOptions) -> None:

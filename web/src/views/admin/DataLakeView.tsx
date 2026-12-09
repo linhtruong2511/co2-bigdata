@@ -12,6 +12,7 @@ import type {
 } from '../../types/admin.ts';
 import { fmtBytes, fmtDate } from '../../utils/format.ts';
 import { StatusBadge } from './components/StatusBadge.tsx';
+import { SOURCES, sourceInfo } from '../../config/sources.ts';
 
 const PAGE = 50;
 type Tab = 'files' | 'runs' | 'partitions';
@@ -112,6 +113,7 @@ const ErrorLine: React.FC<{ error: string | null }> = ({ error }) =>
 const RawFilesTab: React.FC = () => {
   const [status, setStatus] = useState('');
   const [processing, setProcessing] = useState<ProcessingState | ''>('');
+  const [source, setSource] = useState('');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const badRange = !!start && !!end && start > end;
@@ -120,13 +122,14 @@ const RawFilesTab: React.FC = () => {
     (off) =>
       adminService.rawFiles({
         status: status || undefined,
+        source: source || undefined,
         processing: processing || undefined,
         start: start || undefined,
         end: end || undefined,
         limit: PAGE,
         offset: off,
       }),
-    [status, processing, start, end],
+    [status, source, processing, start, end],
   );
 
   return (
@@ -138,6 +141,15 @@ const RawFilesTab: React.FC = () => {
             <option value="">Tất cả</option>
             <option value="REGISTERED">REGISTERED</option>
             <option value="REJECTED">REJECTED</option>
+          </select>
+        </label>
+        <label className="text-[11px] font-semibold text-slate-500">
+          Nguồn
+          <select className={`${input} block mt-1`} value={source} onChange={(e) => setSource(e.target.value)}>
+            <option value="">Tất cả</option>
+            {SOURCES.map((s) => (
+              <option key={s.id} value={s.id}>{s.label}</option>
+            ))}
           </select>
         </label>
         <label className="text-[11px] font-semibold text-slate-500">
@@ -208,7 +220,8 @@ const RawFilesTab: React.FC = () => {
                     <span className="text-rose-700">{f.processing_error}</span>
                   ) : f.reject_reason ? (
                     <span className="text-rose-700">{f.reject_reason}</span>
-                  ) : !f.has_footprint && f.status === 'REGISTERED' ? (
+                  ) : !f.has_footprint && f.status === 'REGISTERED' && sourceInfo(f.source)?.kind !== 'aux' ? (
+                    // ERA5 là lưới theo giờ, không có điểm sounding nên không có footprint: không phải "ngoài AOI"
                     <span className="text-slate-400">Không có sounding trong AOI</span>
                   ) : (
                     ''

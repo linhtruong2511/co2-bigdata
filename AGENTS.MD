@@ -28,7 +28,7 @@ src/co2/
   analysis/          # Phân hệ Xử lý dữ liệu CO2 (U4.2, đang phát triển; dùng volume cục bộ ANALYSIS_DIR)
   backup/            # Sao lưu/khôi phục thủ công Postgres (pg_dump -Fc) và gương S3 (CLI + API)
   api/               # M6: FastAPI dưới /api/v1 (asyncpg cho Postgres, DuckDB cho Parquet, xarray cho Zarr, httpx cho Airflow)
-dags/                # DAG Airflow mỏng (dag_ingest_oco2, dag_process_xco2, co2_assets)
+dags/                # DAG Airflow mỏng (dag_ingest_sources, dag_process_xco2, co2_assets)
 migrations/          # Alembic migrations (alembic.ini ở gốc)
 web/                 # Giao diện React 19 + TypeScript + Vite + deck.gl + MapLibre + ECharts + Zustand
 deploy/              # Docker Compose (Postgres+PostGIS, SeaweedFS, Airflow 3.3.2, Dask, api, web)

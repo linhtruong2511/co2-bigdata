@@ -44,16 +44,18 @@ def ingest_step(
     end: str | date | None = None,
     lookback_days: int | None = None,
     retry_rejected: bool = False,
+    source: str | None = None,
     **run_kwargs,
 ) -> dict:
-    """Một lượt thu nhận OCO-2 (``run_ingest``), có phân loại kết quả cho DAG.
+    """Một lượt thu nhận của ``source`` (``run_ingest``; mặc định OCO-2), có phân loại kết quả cho DAG.
 
-    - Không có ``start``: tăng dần từ watermark; có ``start``: backfill.
+    - Không có ``start``: tăng dần từ watermark **của nguồn đó**; có ``start``: backfill.
     - Không có tệp mới (NASA đăng trễ): **thành công** với ``registered = 0``.
     - Tệp ``REJECTED`` (hỏng thật ở nguồn): ghi cảnh báo, **không** làm fail (lần sau bị bỏ qua).
     - Tệp **lỗi** (mạng, ghi S3...): ``IngestIncomplete`` để Airflow retry; tệp đã đăng ký không
       bị tải lại nên retry rẻ.
     - Sai xác thực hoặc thiếu watermark mà không có ``start``: ``FatalError``.
+    - ``source`` sai (không thuộc ``domain.SOURCES``): ``FatalError``.
 
     ``run_kwargs`` chuyển thẳng cho ``run_ingest`` (test truyền ``connector``, ``engine``...).
     """
@@ -61,6 +63,7 @@ def ingest_step(
     from co2.ingestion.pipeline import DEFAULT_LOOKBACK_DAYS
 
     try:
+        src = run_params.check_ingest_source(source)
         s, e = run_params.check_ingest_window(start, end)
         lookback = (
             DEFAULT_LOOKBACK_DAYS
@@ -68,6 +71,7 @@ def ingest_step(
             else run_params.check_lookback_days(lookback_days)
         )
         summary = run_ingest(
+            source=src,
             start=s,
             end=e,
             lookback_days=lookback,
@@ -82,7 +86,7 @@ def ingest_step(
 
     log.info("\n%s", summary.format())
     if summary.auth_error:
-        raise FatalError(f"lỗi xác thực NASA Earthdata: {summary.auth_error}")
+        raise FatalError(f"lỗi xác thực nguồn {src}: {summary.auth_error}")
     if summary.rejected:
         log.warning("%d tệp bị REJECTED (hỏng ở nguồn, sẽ bị bỏ qua)", len(summary.rejected))
     if summary.failed:
@@ -91,6 +95,7 @@ def ingest_step(
             + "; ".join(f"{n}: {why}" for n, why in summary.failed[:3])
         )
     return {
+        "source": src,
         "mode": summary.mode,
         "start": summary.start.isoformat(),
         "end": summary.end.isoformat(),
@@ -102,6 +107,10 @@ def ingest_step(
 
 
 # ---------------------------------------------------------------- M4
+#: Tham số hạ tầng của ``process_step`` mà ``run_aux`` nhận (``product``/``write_soundings`` chỉ có ở ``run``).
+_AUX_KWARGS = frozenset({"version", "layout", "tmp_root", "engine", "fs", "record_runs"})
+
+
 def process_step(
     *,
     start: str | date | None = None,
@@ -115,9 +124,11 @@ def process_step(
 ) -> dict:
     """Xử lý (QC → AOI → lưới ngày + sounding) các tệp RAW **chưa xử lý** với tham số hiện tại.
 
-    ``source``: ``"oco2"``/``"gosat2"`` xử lý một nguồn; ``"all"`` hoặc để trống (mà không truyền
-    ``version``) xử lý lần lượt cả hai nguồn. Truyền ``version`` (test) mà không chọn ``source``
-    thì giữ hành vi cũ: chỉ OCO-2. Kết quả có thêm ``ok_days_by_source``.
+    ``source``: một nguồn sounding (``domain.SOUNDING_SOURCES``) xử lý riêng nguồn đó → lưới XCO2;
+    ``"era5"`` → lưới phụ trợ (M4.6, ``co2.processing.auxiliary``); ``"all"`` hoặc để trống (mà không truyền
+    ``version``) xử lý lần lượt mọi nguồn sounding rồi ERA5 (nguồn chưa có RAW thì không có gì để
+    làm). Truyền ``version`` (test) mà không chọn ``source`` thì giữ hành vi cũ: chỉ OCO-2. Kết quả
+    có thêm ``ok_days_by_source``.
 
     Không có ``start``/``end``: quét toàn bộ danh mục (``TIME_START`` → hôm nay) và chỉ xử lý tệp
     chưa có dòng ``OK`` trong ``processing_runs`` — nên cũng tự thử lại tệp lỗi của lần trước và
@@ -128,10 +139,16 @@ def process_step(
     hai trống thì chạy tuần tự trong tiến trình. Lỗi của từng tệp **không** ném ra: nằm trong
     ``errors`` để DAG quyết định (xem ``dags/dag_process_xco2.py``).
     """
+    from co2.processing.auxiliary import run_aux
     from co2.processing.pipeline import run
 
+    if source is not None:
+        try:
+            run_params.check_process_source(source)
+        except run_params.ParamError as exc:
+            raise FatalError(str(exc)) from exc
     if source == "all" or (source is None and "version" not in run_kwargs):
-        sources: tuple[str, ...] = (domain.OCO2_SOURCE, domain.GOSAT2_SOURCE)
+        sources: tuple[str, ...] = (*domain.SOUNDING_SOURCES, *domain.AUX_SOURCES)
     else:
         sources = (source or domain.OCO2_SOURCE,)
 
@@ -150,16 +167,18 @@ def process_step(
     try:
         for src in sources:
             kw = {"version": None, **run_kwargs}  # nhiều nguồn: mọi phiên bản của từng nguồn
-            summaries[src] = run(s, e, client=client, force=bool(force), source=src, **kw)
+            if domain.SOURCES[src].is_sounding:
+                summaries[src] = run(s, e, client=client, force=bool(force), source=src, **kw)
+            else:  # ERA5 → lưới phụ trợ; chỉ nhận các tham số hạ tầng của run_aux
+                aux_kw = {k: v for k, v in kw.items() if k in _AUX_KWARGS}
+                summaries[src] = run_aux(s, e, client=client, force=bool(force), **aux_kw)
     finally:
         if own_client is not None:
             own_client.close()  # chỉ đóng kết nối; cluster là dịch vụ riêng
 
     for src, summary in summaries.items():
         log.info("[%s]\n%s", src, summary.format())
-    ok_by_source = {
-        src: sorted(d.isoformat() for d in sm.ok_days) for src, sm in summaries.items()
-    }
+    ok_by_source = {src: sorted(d.isoformat() for d in sm.ok_days) for src, sm in summaries.items()}
     first_summary = next(iter(summaries.values()))
     return {
         "start": s.isoformat(),
@@ -174,6 +193,11 @@ def process_step(
     }
 
 
+def _is_sounding(source: str) -> bool:
+    """ERA5 chỉ có lưới ngày phụ trợ: không có lưới tháng XCO2 để gộp."""
+    return source in domain.SOURCES and domain.SOURCES[source].is_sounding
+
+
 def monthly_step(ok_days: list[str] | dict[str, list[str]], **run_kwargs) -> dict:
     """Gộp lại lưới tháng của **các tháng có ngày vừa xử lý xong** (lưới tháng không tự cập nhật).
 
@@ -185,7 +209,7 @@ def monthly_step(ok_days: list[str] | dict[str, list[str]], **run_kwargs) -> dic
     from co2.processing.monthly import run_monthly
 
     if isinstance(ok_days, dict):
-        by_source = ok_days
+        by_source = {src: days for src, days in ok_days.items() if _is_sounding(src)}
         prefix = len(by_source) > 1
     else:
         by_source = {run_kwargs.pop("source", domain.OCO2_SOURCE): ok_days}
@@ -203,7 +227,9 @@ def monthly_step(ok_days: list[str] | dict[str, list[str]], **run_kwargs) -> dic
             log.info("[%s]\n%s", src, summary.format())
             tag = f"{src}:" if prefix else ""
             written += [f"{tag}{m.label}" for m in summary.months if m.written]
-        all_months += [f"{src}:{y:04d}-{m:02d}" if prefix else f"{y:04d}-{m:02d}" for y, m in months]
+        all_months += [
+            f"{src}:{y:04d}-{m:02d}" if prefix else f"{y:04d}-{m:02d}" for y, m in months
+        ]
     return {"months": all_months, "written": written}
 
 

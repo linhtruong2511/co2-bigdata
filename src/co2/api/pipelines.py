@@ -18,12 +18,14 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from co2 import run_params
+from co2 import domain, run_params
 from co2.api.airflow import AirflowClient, AirflowNotFound
 from co2.api.deps import get_airflow
 
 # Hai DAG của nền tảng (thứ tự = thứ tự hiển thị: thu nhận trước, xử lý sau).
-PIPELINE_DAGS: tuple[str, ...] = ("dag_ingest_oco2", "dag_process_xco2")
+INGEST_DAG = "dag_ingest_sources"
+PROCESS_DAG = "dag_process_xco2"
+PIPELINE_DAGS: tuple[str, ...] = (INGEST_DAG, PROCESS_DAG)
 
 router = APIRouter(prefix="/admin/pipelines", tags=["admin"])
 
@@ -195,6 +197,13 @@ class RunRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    source: str | None = Field(
+        None,
+        description=(
+            f"nguồn: thu nhận nhận một trong {sorted(domain.SOURCES)}; "
+            f"xử lý nhận thêm {run_params.PROCESS_ALL!r} (mặc định)"
+        ),
+    )
     start: str | None = Field(None, description="YYYY-MM-DD")
     end: str | None = Field(None, description="YYYY-MM-DD")
     lookback_days: Annotated[int, Field(strict=True)] | None = Field(
@@ -210,8 +219,8 @@ class RunRequest(BaseModel):
 
 #: Tham số mỗi DAG nhận (khớp `params` trong `dags/`).
 RUN_PARAMS: dict[str, frozenset[str]] = {
-    "dag_ingest_oco2": frozenset({"start", "end", "lookback_days", "retry_rejected"}),
-    "dag_process_xco2": frozenset({"start", "end", "force"}),
+    INGEST_DAG: frozenset({"source", "start", "end", "lookback_days", "retry_rejected"}),
+    PROCESS_DAG: frozenset({"source", "start", "end", "force"}),
 }
 
 
@@ -226,7 +235,8 @@ def build_conf(dag_id: str, body: RunRequest) -> dict[str, Any]:
             422, f"{dag_id} không nhận tham số {', '.join(unknown)} (chỉ nhận: {allowed})"
         )
     try:
-        if dag_id == "dag_ingest_oco2":
+        if dag_id == INGEST_DAG:
+            source = run_params.check_ingest_source(body.source)
             s, e = run_params.check_ingest_window(body.start, body.end)
             lookback = (
                 run_params.check_lookback_days(body.lookback_days)
@@ -234,6 +244,7 @@ def build_conf(dag_id: str, body: RunRequest) -> dict[str, Any]:
                 else None
             )
             values = {
+                "source": source,
                 "start": s,
                 "end": e,
                 "lookback_days": lookback,
@@ -241,8 +252,10 @@ def build_conf(dag_id: str, body: RunRequest) -> dict[str, Any]:
             }
         else:
             force = bool(body.force)
+            source = run_params.check_process_source(body.source)
             run_params.resolve_process_window(body.start, body.end, force=force)
             values = {
+                "source": source,
                 "start": run_params.parse_day(body.start, "start"),
                 "end": run_params.parse_day(body.end, "end"),
                 "force": body.force,

@@ -3,8 +3,8 @@ import { ChevronLeft, ChevronRight, Loader2, AlertTriangle } from 'lucide-react'
 import { useCo2Store } from '../../store/useCo2Store.ts';
 import { useGridStore } from '../../store/useGridStore.ts';
 import { availableGridVars, formatGridTime } from '../../utils/gridColor.ts';
+import { sourceFullLabel } from '../../config/sources.ts';
 
-const SOURCE_LABELS: Record<string, string> = { oco2: 'OCO-2 (NASA)', gosat2: 'GOSAT-2 (JAXA)' };
 
 export const GridPanel: React.FC<{ className?: string }> = ({ className = '' }) => {
   const mode = useGridStore((s) => s.mode);
@@ -37,7 +37,7 @@ export const GridPanel: React.FC<{ className?: string }> = ({ className = '' }) 
         {isLoading && <Loader2 className="h-3.5 w-3.5 text-emerald-600 animate-spin" />}
       </div>
 
-      {/* Mỗi nguồn vệ tinh có lưới riêng (không trộn OCO-2 với GOSAT-2: khác sensor, khác phiên bản) */}
+      {/* Mỗi nguồn vệ tinh có lưới riêng (không trộn các nguồn với nhau: khác sensor, khác phiên bản) */}
       <div className="mt-2 grid grid-cols-2 gap-1" role="group" aria-label="Nguồn lưới">
         {sourceOptions.map((s) => (
           <button
@@ -51,7 +51,7 @@ export const GridPanel: React.FC<{ className?: string }> = ({ className = '' }) 
                 : 'border-slate-200 text-slate-600 hover:bg-slate-50'
             }`}
           >
-            {SOURCE_LABELS[s] ?? s.toUpperCase()}
+            {sourceFullLabel(s)}
           </button>
         ))}
       </div>
@@ -65,7 +65,7 @@ export const GridPanel: React.FC<{ className?: string }> = ({ className = '' }) 
 
       {!error && list.length === 0 && !isLoading && (
         <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 p-2 text-amber-800">
-          Chưa có lưới {mode === 'daily' ? 'ngày' : 'tháng'} của {SOURCE_LABELS[source] ?? source}. Chạy xử lý M4 (
+          Chưa có lưới {mode === 'daily' ? 'ngày' : 'tháng'} của {sourceFullLabel(source)}. Chạy xử lý M4 (
           <code className="font-mono">dag_process_xco2</code>) để tạo lưới.
         </p>
       )}

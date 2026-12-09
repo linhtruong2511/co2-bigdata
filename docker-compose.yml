@@ -129,13 +129,17 @@ services:
     <<: *airflow-common
     command: scheduler
     # Task chạy trong tiến trình con của scheduler (LocalExecutor), nên chỉ service này nhận thông tin
-    # đăng nhập Earthdata (khai báo tường minh, không nạp cả .env để không lộ secret Postgres/JWT).
+    # đăng nhập các nguồn (Earthdata, GOSAT-2, CDS) (khai báo tường minh, không nạp cả .env để không lộ secret Postgres/JWT).
     # Để trống nếu chưa điền trong .env: connector sẽ báo thiếu thông tin đăng nhập khi chạy.
     environment:
       <<: *airflow-env
       EARTHDATA_USERNAME: ${EARTHDATA_USERNAME:-}
       EARTHDATA_PASSWORD: ${EARTHDATA_PASSWORD:-}
       EARTHDATA_TOKEN: ${EARTHDATA_TOKEN:-}
+      GOSAT2_USER: ${GOSAT2_USER:-}
+      GOSAT2_PASSWORD: ${GOSAT2_PASSWORD:-}
+      CDSAPI_KEY: ${CDSAPI_KEY:-}
+      CDSAPI_URL: ${CDSAPI_URL:-}
     healthcheck:
       test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
       interval: 30s

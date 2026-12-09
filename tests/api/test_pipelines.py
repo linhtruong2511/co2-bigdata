@@ -86,7 +86,7 @@ async def get_pipelines(make_client, dead_engine, fake: FakeAirflow) -> httpx.Re
 async def test_lists_both_dags_in_fixed_order_with_latest_run(make_client, dead_engine):
     fake = FakeAirflow(
         {
-            "dag_ingest_oco2": dag("dag_ingest_oco2"),
+            "dag_ingest_sources": dag("dag_ingest_sources"),
             "dag_process_xco2": dag(
                 "dag_process_xco2",
                 is_paused=False,
@@ -143,7 +143,9 @@ async def test_asks_airflow_for_exactly_one_run_per_dag(make_client, dead_engine
 
 
 async def test_dag_not_yet_loaded_by_airflow_is_reported_not_dropped(make_client, dead_engine):
-    fake = FakeAirflow({"dag_ingest_oco2": dag("dag_ingest_oco2")})  # dag_process_xco2 chưa nạp
+    fake = FakeAirflow(
+        {"dag_ingest_sources": dag("dag_ingest_sources")}
+    )  # dag_process_xco2 chưa nạp
     r = await get_pipelines(make_client, dead_engine, fake)
     assert r.status_code == 200
     process = r.json()[1]
@@ -442,16 +444,30 @@ async def test_unsent_params_are_left_out_so_dag_defaults_apply(make_client, dea
     assert r.status_code == 202
     assert posts(fake)[0]["conf"] == {}
     r, fake = await trigger(
-        make_client, dead_engine, "dag_ingest_oco2", {"start": None, "lookback_days": 3}
+        make_client, dead_engine, "dag_ingest_sources", {"start": None, "lookback_days": 3}
     )
     assert posts(fake)[0]["conf"] == {"lookback_days": 3}  # null = như không gửi
 
 
 async def test_trigger_ingest_run_with_all_params(make_client, dead_engine):
     body = {"start": "2026-01-01", "end": "2026-01-31", "lookback_days": 0, "retry_rejected": True}
-    r, fake = await trigger(make_client, dead_engine, "dag_ingest_oco2", body)
+    r, fake = await trigger(make_client, dead_engine, "dag_ingest_sources", body)
     assert r.status_code == 202
     assert posts(fake)[0]["conf"] == body
+
+
+@pytest.mark.parametrize("source", ["oco2", "gosat2", "acos", "oco3", "era5"])
+async def test_trigger_ingest_with_each_source(make_client, dead_engine, source):
+    r, fake = await trigger(make_client, dead_engine, "dag_ingest_sources", {"source": source})
+    assert r.status_code == 202
+    assert posts(fake)[0]["conf"] == {"source": source}
+
+
+@pytest.mark.parametrize("source", ["all", "oco2", "gosat2", "acos", "oco3", "era5"])
+async def test_trigger_process_with_each_source(make_client, dead_engine, source):
+    r, fake = await trigger(make_client, dead_engine, "dag_process_xco2", {"source": source})
+    assert r.status_code == 202
+    assert posts(fake)[0]["conf"] == {"source": source}
 
 
 @pytest.mark.parametrize(
@@ -462,12 +478,15 @@ async def test_trigger_ingest_run_with_all_params(make_client, dead_engine):
         ("dag_process_xco2", {"start": "01/09/2026"}, "start"),
         ("dag_process_xco2", {"start": "2026-10-01", "end": "2026-09-01"}, "sau end"),
         ("dag_process_xco2", {"start": "2026-10-01", "force": "yes"}, "force"),
-        ("dag_ingest_oco2", {"lookback_days": -1}, "lookback_days"),
-        ("dag_ingest_oco2", {"lookback_days": 10_000}, "lookback_days"),
-        ("dag_ingest_oco2", {"lookback_days": "7"}, "lookback_days"),  # kiểu chặt
-        ("dag_ingest_oco2", {"lookback_days": True}, "lookback_days"),
-        ("dag_ingest_oco2", {"start": "2026-02-01", "end": "2026-01-01"}, "sau end"),
-        ("dag_ingest_oco2", {"end": "không phải ngày"}, "end"),
+        ("dag_ingest_sources", {"lookback_days": -1}, "lookback_days"),
+        ("dag_ingest_sources", {"lookback_days": 10_000}, "lookback_days"),
+        ("dag_ingest_sources", {"lookback_days": "7"}, "lookback_days"),  # kiểu chặt
+        ("dag_ingest_sources", {"lookback_days": True}, "lookback_days"),
+        ("dag_ingest_sources", {"start": "2026-02-01", "end": "2026-01-01"}, "sau end"),
+        ("dag_ingest_sources", {"end": "không phải ngày"}, "end"),
+        ("dag_ingest_sources", {"source": "all"}, "source"),  # `all` chỉ dành cho xử lý
+        ("dag_ingest_sources", {"source": "modis"}, "source"),
+        ("dag_process_xco2", {"source": "modis"}, "source"),
     ],
 )
 async def test_invalid_params_are_422_and_never_reach_airflow(
@@ -484,8 +503,8 @@ async def test_invalid_params_are_422_and_never_reach_airflow(
     [
         ("dag_process_xco2", {"lookback_days": 3}),  # tham số của DAG kia
         ("dag_process_xco2", {"retry_rejected": True}),
-        ("dag_ingest_oco2", {"force": True, "start": "2026-01-01"}),
-        ("dag_ingest_oco2", {"tham_so_la": 1}),
+        ("dag_ingest_sources", {"force": True, "start": "2026-01-01"}),
+        ("dag_ingest_sources", {"tham_so_la": 1}),
     ],
 )
 async def test_params_of_another_dag_or_unknown_are_422(make_client, dead_engine, dag_id, body):

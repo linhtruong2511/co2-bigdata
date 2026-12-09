@@ -1,6 +1,7 @@
-"""CLI thu nhận OCO-2: ``python -m co2.ingestion [tùy chọn]``.
+"""CLI thu nhận: ``python -m co2.ingestion [--source oco2|gosat2|acos|oco3|era5] [tùy chọn]``.
 
-  python -m co2.ingestion                                  # tăng dần từ watermark
+  python -m co2.ingestion                                  # OCO-2, tăng dần từ watermark
+  python -m co2.ingestion --source oco3 --start 2026-09-01 --end 2026-09-03   # nguồn khác
   python -m co2.ingestion --start 2026-09-01 --end 2026-09-03   # backfill
   python -m co2.ingestion --dry-run                        # chỉ liệt kê tệp sẽ tải
   python -m co2.ingestion local --src D:/data/carbon       # nhập thư mục cục bộ (xem local --help)
@@ -17,6 +18,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from co2 import domain
+from co2.domain import SOUNDING_SOURCES
 from co2.ingestion.errors import IngestionError, NoWatermarkError
 from co2.ingestion.pipeline import DEFAULT_LOOKBACK_DAYS, run_ingest
 
@@ -34,6 +37,16 @@ def _load_env(files: list[Path]) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m co2.ingestion", description=__doc__.split("\n")[0])
+    ap.add_argument(
+        "--source",
+        choices=list(domain.SOURCES),
+        default=domain.OCO2_SOURCE,
+        help="nguồn dữ liệu [%(default)s]; mỗi nguồn có watermark riêng",
+    )
+    ap.add_argument(
+        "--version",
+        help="phiên bản sản phẩm (chỉ GOSAT-2 chọn được: 0220|0221|0230; mặc định theo nguồn)",
+    )
     ap.add_argument("--start", type=date.fromisoformat, help="ngày bắt đầu (YYYY-MM-DD): backfill")
     ap.add_argument("--end", type=date.fromisoformat, help="ngày kết thúc (mặc định: hôm nay UTC)")
     ap.add_argument(
@@ -59,14 +72,16 @@ def build_parser() -> argparse.ArgumentParser:
 def build_local_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="python -m co2.ingestion local",
-        description="Nhập tệp OCO-2 (.nc4) / GOSAT-2 (.h5) từ thư mục cục bộ vào RAW + raw_files",
+        description="Nhập tệp OCO-2/OCO-3/ACOS (.nc4) và GOSAT-2 (.h5) từ thư mục cục bộ vào RAW + raw_files",
     )
     ap.add_argument("--src", type=Path, required=True, help="thư mục chứa tệp (quét đệ quy)")
-    ap.add_argument("--source", choices=["all", "oco2", "gosat2"], default="all")
+    ap.add_argument("--source", choices=["all", *SOUNDING_SOURCES], default="all")
     ap.add_argument("--start", type=date.fromisoformat, help="chỉ nhận tệp có ngày >= (YYYY-MM-DD)")
     ap.add_argument("--end", type=date.fromisoformat, help="chỉ nhận tệp có ngày <= (YYYY-MM-DD)")
     ap.add_argument("--limit", type=int, help="tối đa N tệp mới (áp dụng sau khi bỏ tệp đã có)")
-    ap.add_argument("--version", help="ghi đè phiên bản (chỉ khi --source oco2|gosat2)")
+    ap.add_argument(
+        "--version", help="ghi đè phiên bản (chỉ khi chọn một nguồn, không dùng với all)"
+    )
     ap.add_argument("--dry-run", action="store_true", help="chỉ liệt kê, không chạm S3/DB")
     ap.add_argument(
         "--retry-rejected", action="store_true", help="nạp lại cả tệp đã bị REJECTED trước đó"
@@ -170,6 +185,8 @@ def main(argv: list[str] | None = None) -> int:
     _load_env(a.env_file or [Path(".env")])
     try:
         summary = run_ingest(
+            source=a.source,
+            version=a.version,
             start=a.start,
             end=a.end,
             lookback_days=a.lookback_days,
@@ -182,6 +199,9 @@ def main(argv: list[str] | None = None) -> int:
     except IngestionError as e:  # tìm kiếm thất bại (hết retry / lỗi vĩnh viễn)
         print(f"LỖI: {e}", file=sys.stderr)
         return 1
+    except ValueError as e:  # sai tham số (start sau end, version không hợp lệ với nguồn...)
+        print(f"LỖI: {e}", file=sys.stderr)
+        return 2
     print(summary.format())
     return summary.exit_code
 

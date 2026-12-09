@@ -1,6 +1,7 @@
 import React from 'react';
 import { getXco2Category, getColorHex } from '../../utils/colorScale.ts';
 import { Clock, MapPin, Satellite, Hash, CheckCircle2 } from 'lucide-react';
+import { sourceLabel } from '../../config/sources.ts';
 
 export interface SoundingHoverInfo {
   x: number;
@@ -94,7 +95,7 @@ export const SoundingTooltip: React.FC<SoundingTooltipProps> = ({ info }) => {
         <div className="flex items-center justify-between pt-1 border-t border-slate-100">
           <div className="flex items-center gap-1.5 text-slate-600">
             <Satellite className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-            <span className="font-semibold text-slate-700">{satellite}</span>
+            <span className="font-semibold text-slate-700">{sourceLabel(satellite)}</span>
           </div>
           <div className="flex items-center gap-1 text-[10px] text-emerald-600 font-medium">
             <CheckCircle2 className="h-3 w-3" />

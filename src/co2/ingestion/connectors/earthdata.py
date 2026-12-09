@@ -1,4 +1,4 @@
-"""Connector NASA Earthdata (GES DISC) cho OCO-2 Lite, dựa trên thư viện ``earthaccess``.
+"""Connector NASA Earthdata (GES DISC) cho sản phẩm Lite (OCO-2, OCO-3, ACOS GOSAT), dựa trên ``earthaccess``.
 
 ``earthaccess`` chỉ được import **trong hàm** (extra ``ingestion``); test truyền ``client`` giả.
 Phân loại lỗi (để pipeline biết retry hay dừng):
@@ -20,7 +20,6 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from co2 import domain
-from co2.domain import oco2_day_from_name
 from co2.ingestion.base import RemoteFile, SourceConnector
 from co2.ingestion.errors import AuthenticationError, DownloadError, TransientDownloadError
 from co2.ingestion.validator import Validation, validate_lite
@@ -37,16 +36,28 @@ _AUTH_TEXT = re.compile(
 
 
 class EarthdataConnector(SourceConnector):
-    """OCO-2 Lite trên GES DISC. ``concept_id`` gắn với đúng một phiên bản sản phẩm."""
+    """Sản phẩm Lite trên GES DISC của một nguồn (``oco2`` mặc định, ``oco3``, ``acos``).
+
+    ``concept_id`` (lấy từ ``SourceSpec``, ghi đè được) gắn với đúng một phiên bản sản phẩm. Tên
+    tệp tìm thấy phải khớp mẫu tên của nguồn (``oco3_LtCO2_...``…); tệp khác bị bỏ qua có cảnh báo.
+    """
 
     def __init__(
         self,
         *,
-        concept_id: str = domain.OCO2_CONCEPT_ID,
+        source: str = domain.OCO2_SOURCE,
+        concept_id: str | None = None,
         aoi: tuple[float, float, float, float] = domain.AOI,
         client=None,
     ):
-        self.concept_id = concept_id
+        spec = domain.source_spec(source)
+        if spec.transport != "earthdata":
+            raise ValueError(
+                f"nguồn {source!r} không tải qua Earthdata (transport={spec.transport!r})"
+            )
+        self.source = source
+        self.spec = spec
+        self.concept_id = concept_id or spec.concept_id
         self.aoi = aoi
         self._client = client
         self._logged_in = False
@@ -137,21 +148,31 @@ class EarthdataConnector(SourceConnector):
             return None
         name = links[0].split("?")[0].rsplit("/", 1)[-1]
         try:
-            day = oco2_day_from_name(name)  # cùng quy tắc với registrar
+            day = domain.source_day_from_name(self.source, name)  # cùng quy tắc với registrar
         except ValueError as e:
             log.warning("%s: bỏ qua", e)
             return None
-        size, checksum = _umm_file_info(granule, name)
-        return RemoteFile(name=name, day=day, ref=granule, size_bytes=size, checksum=checksum)
+        size, checksum = _umm_file_info(granule, name, unit_bytes=self.spec.umm_size_unit)
+        return RemoteFile(
+            name=name,
+            day=day,
+            ref=granule,
+            size_bytes=size,
+            checksum=checksum,
+            size_tolerance=self.spec.umm_size_tolerance,
+        )
 
 
-def _umm_file_info(granule, name: str) -> tuple[int | None, str | None]:
+def _umm_file_info(granule, name: str, unit_bytes: int = 2**20) -> tuple[int | None, str | None]:
     """Kích thước (byte) và SHA-256 mà NASA công bố trong UMM, nếu có.
 
     Quan sát với OCO-2 Lite trên GES DISC (đối chiếu 3 tệp, khớp từng byte): UMM **không có
     checksum**, ``Name`` là ``"Not provided"``, ``Size`` là **MiB** (``SizeUnit`` ghi "MB"):
     ``round(Size * 2**20)`` đúng bằng số byte của tệp. Vì vậy dùng kích thước để phát hiện tải
     cụt; checksum chỉ nhận khi có và là SHA-256 (danh mục lưu SHA-256).
+
+    ``unit_bytes`` là số byte của một "MB" trong ``Size`` **theo bộ sản phẩm**: OCO-2/OCO-3 dùng MiB
+    (``2**20``), ACOS dùng MB thập phân (``10**6``): xem ``SourceSpec.umm_size_unit``.
     """
     try:
         infos = granule["umm"]["DataGranule"]["ArchiveAndDistributionInformation"]
@@ -165,7 +186,7 @@ def _umm_file_info(granule, name: str) -> tuple[int | None, str | None]:
     info = chosen[0]
     size = info.get("SizeInBytes")
     if size is None and info.get("Size") is not None and info.get("SizeUnit") in ("MB", "MiB"):
-        size = round(float(info["Size"]) * 2**20)
+        size = round(float(info["Size"]) * unit_bytes)
     checksum = None
     ck = info.get("Checksum") or {}
     algo = str(ck.get("Algorithm", "")).upper().replace("-", "")

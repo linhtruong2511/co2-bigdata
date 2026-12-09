@@ -26,7 +26,7 @@ from co2.storage.s3 import get_filesystem
 _SUFFIX = ".tif"
 
 
-def _use_bundled_geo_data() -> None:
+def use_bundled_geo_data() -> None:
     """Ưu tiên dữ liệu PROJ/GDAL đi kèm bản rasterio đang cài, bỏ qua biến môi trường của máy.
 
     Trình cài PostgreSQL/PostGIS trên Windows đặt ``PROJ_LIB`` và ``GDAL_DATA`` ở cấp hệ thống,
@@ -42,7 +42,7 @@ def _use_bundled_geo_data() -> None:
         os.environ["GDAL_DATA"] = str(gdal)
 
 
-_use_bundled_geo_data()
+use_bundled_geo_data()
 
 
 def _spacing(values: np.ndarray, name: str) -> float:

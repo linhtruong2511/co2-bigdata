@@ -2,10 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Loader2, Pause, Play, RefreshCw, Rocket } from 'lucide-react';
 import { apiError, pipelineService } from '../../services/adminApi.ts';
 import { StatusBadge } from './components/StatusBadge.tsx';
+import { sourceFullLabel, sourceLabel } from '../../config/sources.ts';
 import type { IPipeline, IPipelineRun, IPipelineRunDetail } from '../../types/pipeline.ts';
 import {
   EMPTY_FORM,
   INGEST_DAG,
+  PROCESS_ALL,
+  defaultSource,
+  sourceChoices,
   MAX_LOOKBACK_DAYS,
   PROCESS_DAG,
   buildRequest,
@@ -26,7 +30,7 @@ const StateBadge: React.FC<{ state: string | null }> = ({ state }) => (
 );
 
 const DAG_TITLE: Record<string, string> = {
-  [INGEST_DAG]: 'Thu nhận OCO-2 (M1)',
+  [INGEST_DAG]: 'Thu nhận dữ liệu (M1)',
   [PROCESS_DAG]: 'Xử lý lưới (M4)',
 };
 
@@ -225,6 +229,15 @@ export const PipelinesView: React.FC = () => {
             )}
             <div className="flex flex-wrap items-end gap-3">
               <label className="text-xs font-semibold text-slate-600">
+                source
+                <select className={`${input} block mt-1`} value={form.source} onChange={(e) => set('source', e.target.value)}>
+                  <option value="">mặc định ({defaultSource(dagId)})</option>
+                  {sourceChoices(dagId).map((id) => (
+                    <option key={id} value={id}>{id === PROCESS_ALL ? 'all (mọi nguồn)' : sourceFullLabel(id)}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-slate-600">
                 start (YYYY-MM-DD)
                 <input className={`${input} block mt-1`} value={form.start} onChange={(e) => set('start', e.target.value)} placeholder={dagId === INGEST_DAG ? 'trống = tăng dần' : 'trống = mọi tệp chưa xử lý'} />
               </label>
@@ -286,7 +299,7 @@ export const PipelinesView: React.FC = () => {
                   <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400">Chưa có run nào.</td></tr>
                 ) : runs.map((r) => (
                   <tr key={r.run_id} onClick={() => chooseRun(r.run_id === runId ? null : r.run_id)} className={`cursor-pointer hover:bg-slate-50 ${r.run_id === runId ? 'bg-emerald-50' : ''}`}>
-                    <td className="px-4 py-2 font-mono text-[11px] text-slate-700">{r.run_id}</td>
+                    <td className="px-4 py-2 font-mono text-[11px] text-slate-700">{r.run_id}{typeof r.conf.source === 'string' && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 font-sans font-semibold text-slate-600">{sourceLabel(r.conf.source)}</span>}</td>
                     <td className="px-4 py-2"><StateBadge state={r.state} /></td>
                     <td className="px-4 py-2 text-slate-600">{r.run_type}</td>
                     <td className="px-4 py-2 text-slate-600">{fmt(r.start_date ?? r.queued_at)}</td>

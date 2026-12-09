@@ -52,6 +52,10 @@ _REQUIRED_PORTS = ("POSTGRES_PORT", "S3_PORT", "SEAWEEDFS_PORT", "SEAWEEDFS_FILE
 _DEFAULT_SEAWEEDFS_TAG = "latest"
 
 EARTHDATA_KEYS = ("EARTHDATA_USERNAME", "EARTHDATA_PASSWORD", "EARTHDATA_TOKEN")
+GOSAT2_KEYS = ("GOSAT2_USER", "GOSAT2_PASSWORD")  # NIES SFTP (nguồn gosat2)
+CDS_KEYS = ("CDSAPI_KEY", "CDSAPI_URL")  # Copernicus CDS (nguồn era5)
+#: Mọi khóa tài khoản nguồn dữ liệu (tùy chọn) mà màn Cấu hình `.env` cho nhập; Compose chuyển cho airflow-scheduler
+SOURCE_ACCOUNT_KEYS = EARTHDATA_KEYS + GOSAT2_KEYS + CDS_KEYS
 
 _LINE_RE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")
 _SAFE_VALUE_RE = re.compile(r"^[A-Za-z0-9_@%+=:,./-]*$")
@@ -380,6 +384,27 @@ def read_earthdata(repo_root: Path | str) -> dict[str, str]:
     """Các khóa Earthdata không rỗng trong `.env`. Chứa mật khẩu/token: đừng ghi log."""
     values = parse_env(_read_text(Path(repo_root) / ENV_NAME) or "")
     return {k: values[k] for k in EARTHDATA_KEYS if values.get(k, "").strip()}
+
+
+def read_source_accounts(repo_root: Path | str) -> dict[str, str]:
+    """Các khóa tài khoản nguồn (Earthdata, GOSAT-2, CDS) không rỗng trong `.env`. Chứa secret: đừng ghi log."""
+    values = parse_env(_read_text(Path(repo_root) / ENV_NAME) or "")
+    return {k: values[k] for k in SOURCE_ACCOUNT_KEYS if values.get(k, "").strip()}
+
+
+def save_source_accounts(repo_root: Path | str, values: dict[str, str | None]) -> tuple[str, ...]:
+    """Ghi các khóa tài khoản nguồn **không rỗng** vào `.env` (rỗng/None giữ nguyên, không xóa) và giữ
+    nguyên mọi khóa khác. Khóa ngoài `SOURCE_ACCOUNT_KEYS` bị từ chối. Trả về tên khóa đã ghi (không phải giá trị)."""
+    unknown = sorted(set(values) - set(SOURCE_ACCOUNT_KEYS))
+    if unknown:
+        raise EnvConfigError(f"Khóa tài khoản không hợp lệ: {', '.join(unknown)}")
+    given = {k: v.strip() for k, v in values.items() if v is not None and v.strip()}
+    if not given:
+        return ()
+    path = Path(repo_root) / ENV_NAME
+    new_text = apply_values(_read_text(path) or "", given)
+    write_text_atomic(path, new_text)
+    return tuple(given)
 
 
 def save_earthdata(

@@ -12,6 +12,7 @@ import { useCo2Store } from '../../store/useCo2Store.ts';
 import { KpiCards } from './KpiCards.tsx';
 import { TimeSeriesChart } from './TimeSeriesChart.tsx';
 import { HistogramChart } from './HistogramChart.tsx';
+import { SOUNDING_SUMMARY } from '../../config/sources.ts';
 
 export interface AnalyticsPanelProps {
   className?: string;
@@ -159,7 +160,7 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
             </span>
           </div>
           <div className="text-[10px] text-slate-500 mb-2">
-            So sánh nồng độ trung bình tháng giữa OCO-2 (NASA) và GOSAT-2 (JAXA)
+            So sánh nồng độ trung bình tháng giữa các nguồn vệ tinh ({SOUNDING_SUMMARY})
           </div>
           <div className="bg-slate-50/50 border border-slate-200/70 rounded-xl p-2.5">
             <TimeSeriesChart timeseries={timeseries} isLoading={isLoading} />

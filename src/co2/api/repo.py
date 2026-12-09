@@ -2,8 +2,9 @@
 
 Chỉ đọc, bất đồng bộ (asyncpg), dùng model của `co2.storage.models` (nguồn sự thật của schema).
 
-**Trạng thái xử lý của một tệp RAW** (chỉ tính cho tệp OCO-2 và GOSAT-2 `REGISTERED`, công đoạn `grid`), so với
-`params_hash` **hiện hành** (băm của `Params()` mặc định, đúng cái `processing.run()` dùng):
+**Trạng thái xử lý của một tệp RAW** (chỉ tính cho tệp `REGISTERED` của nguồn sounding (OCO-2, GOSAT-2, ACOS, OCO-3;
+công đoạn `grid`) và ERA5 (công đoạn `aux`)), so với `params_hash` **hiện hành** (băm của `Params()` / `AuxParams()`
+mặc định, đúng cái `processing.run()` / `run_aux()` dùng):
 
 - ``OK``      có dòng `OK` cùng băm → không cần xử lý lại;
 - ``ERROR``   chưa có `OK`, và có dòng `ERROR` cùng băm → lần sau tự thử lại;
@@ -25,17 +26,24 @@ from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from co2 import domain
-from co2.processing.params import Params
+from co2.processing.params import AuxParams, Params
 from co2.storage.models import RAW_FILE_STATUSES, ProcessingRun, RawFile
 
 #: Công đoạn của M4 (khớp `co2.processing.pipeline.STAGE`; có test giữ hai nơi đồng nhất).
 GRID_STAGE = "grid"
+#: Công đoạn M4.6 (ERA5 → lưới phụ trợ; khớp `co2.processing.auxiliary.STAGE`).
+AUX_STAGE = "aux"
 PROCESSING_STATES = ("OK", "ERROR", "STALE", "PENDING")
 
 
 def current_grid_hash() -> str:
     """`params_hash` mà `processing.run()` đang dùng (tham số mặc định)."""
     return Params().hash()
+
+
+def current_aux_hash() -> str:
+    """`params_hash` mà `processing.auxiliary.run_aux()` đang dùng (tham số mặc định)."""
+    return AuxParams().hash()
 
 
 def _bounds(start: date | None, end: date | None) -> list[Any]:
@@ -48,22 +56,30 @@ def _bounds(start: date | None, end: date | None) -> list[Any]:
     return conds
 
 
-def _files_select(params_hash: str):
+def _files_select(params_hash: str, aux_hash: str | None = None):
     """`SELECT` tệp RAW + trạng thái xử lý (`processing`) + lỗi gần nhất (`processing_error`); mỗi tệp đúng một dòng."""
     pr = ProcessingRun
+    aux_hash = aux_hash or current_aux_hash()
+    is_aux = RawFile.source.in_(domain.AUX_SOURCES)
+    # Công đoạn và băm hiện hành phụ thuộc nguồn: sounding → (grid, Params), ERA5 → (aux, AuxParams).
+    # Dòng của công đoạn khác không được tính (dù trùng băm).
+    own_stage = case((is_aux, AUX_STAGE), else_=GRID_STAGE)
+    own_hash = case((is_aux, aux_hash), else_=params_hash)
+    current = and_(pr.stage == own_stage, pr.params_hash == own_hash)
     agg = (
         select(
             pr.raw_file_id.label("raw_file_id"),
-            func.bool_or(and_(pr.params_hash == params_hash, pr.status == "OK")).label("ok"),
-            func.bool_or(and_(pr.params_hash == params_hash, pr.status == "ERROR")).label("err"),
+            func.bool_or(and_(current, pr.status == "OK")).label("ok"),
+            func.bool_or(and_(current, pr.status == "ERROR")).label("err"),
         )
-        .where(pr.stage == GRID_STAGE)
+        .select_from(pr.__table__.join(RawFile.__table__, RawFile.id == pr.raw_file_id))
+        .where(pr.stage == own_stage)
         .group_by(pr.raw_file_id)
         .subquery()
     )
-    # Tệp vệ tinh (OCO-2 + GOSAT-2) mới có trạng thái xử lý; nguồn khác (trạm) thì NULL.
+    # Tệp sounding vệ tinh (OCO-2, GOSAT-2, ACOS, OCO-3) và ERA5 mới có trạng thái xử lý; nguồn khác thì NULL.
     applicable = and_(
-        RawFile.source.in_((domain.OCO2_SOURCE, domain.GOSAT2_SOURCE)),
+        RawFile.source.in_((*domain.SOUNDING_SOURCES, *domain.AUX_SOURCES)),
         RawFile.status == "REGISTERED",
     )
     state = case(
@@ -77,8 +93,8 @@ def _files_select(params_hash: str):
         select(pr.error)
         .where(
             pr.raw_file_id == RawFile.id,
-            pr.stage == GRID_STAGE,
-            pr.params_hash == params_hash,
+            pr.stage == own_stage,
+            pr.params_hash == own_hash,
             pr.status == "ERROR",
         )
         .order_by(pr.processed_at.desc(), pr.id.desc())
@@ -124,7 +140,7 @@ async def raw_files(
     """Tệp RAW, mới nhất trước (`time_start` giảm dần, rồi `id`), kèm trạng thái xử lý. Tệp thiếu `time_start`
     (REJECTED chưa đọc được) xếp cuối. `start`/`end` loại tệp thiếu thời gian (như `catalog.list_raw_files`)."""
     h = current_grid_hash()
-    sub = _files_select(h).subquery("f")
+    sub = _files_select(h, current_aux_hash()).subquery("f")
     conds: list[Any] = []
     if status is not None:
         conds.append(sub.c.status == status)
@@ -174,16 +190,23 @@ async def overview(session: AsyncSession) -> dict[str, Any]:
     t0s = [r.t0 for r in by if r.t0 is not None]
     t1s = [r.t1 for r in by if r.t1 is not None]
 
-    sub = _files_select(h).subquery("f")
-    counts = dict(
-        (
-            await session.execute(
-                select(sub.c.processing, func.count())
-                .where(sub.c.processing.is_not(None))
-                .group_by(sub.c.processing)
-            )
-        ).all()
-    )
+    aux_h = current_aux_hash()
+    sub = _files_select(h, aux_h).subquery("f")
+
+    async def state_counts(sources) -> dict[str, int]:
+        got = dict(
+            (
+                await session.execute(
+                    select(sub.c.processing, func.count())
+                    .where(sub.c.processing.is_not(None), sub.c.source.in_(sources))
+                    .group_by(sub.c.processing)
+                )
+            ).all()
+        )
+        return {k: int(got.get(k, 0)) for k in PROCESSING_STATES}
+
+    counts = await state_counts(domain.SOUNDING_SOURCES)
+    aux_counts = await state_counts(domain.AUX_SOURCES)
     return {
         "raw": {
             "total": sum(by_status.values()),
@@ -197,8 +220,10 @@ async def overview(session: AsyncSession) -> dict[str, Any]:
             "stage": GRID_STAGE,
             "params_hash": h,
             # mỗi ngày một tệp mỗi nguồn (`processing.discover`), nên số tệp OK ≈ số ngày đã xử lý
-            "by_state": {k: int(counts.get(k, 0)) for k in PROCESSING_STATES},
+            "by_state": counts,
         },
+        # ERA5 (M4.6): công đoạn và băm riêng, không lẫn vào số liệu lưới XCO2 ở trên
+        "processing_aux": {"stage": AUX_STAGE, "params_hash": aux_h, "by_state": aux_counts},
     }
 
 
@@ -212,8 +237,9 @@ async def processing_runs(
     offset: int = 0,
 ) -> tuple[list[dict[str, Any]], int, str]:
     """Lịch sử xử lý, mới nhất trước. Trả `(dòng, tổng, params_hash hiện hành)`; mỗi dòng có `is_current` (cùng
-    băm hiện hành *và* công đoạn `grid`)."""
+    băm hiện hành *và* đúng công đoạn của nó: `grid` với `Params()`, `aux` với `AuxParams()`)."""
     h = current_grid_hash()
+    aux_h = current_aux_hash()
     pr = ProcessingRun
     conds: list[Any] = []
     if status is not None:
@@ -231,7 +257,10 @@ async def processing_runs(
                 RawFile.file_name,
                 pr.stage,
                 pr.params_hash,
-                ((pr.stage == GRID_STAGE) & (pr.params_hash == h)).label("is_current"),
+                (
+                    ((pr.stage == GRID_STAGE) & (pr.params_hash == h))
+                    | ((pr.stage == AUX_STAGE) & (pr.params_hash == aux_h))
+                ).label("is_current"),
                 pr.status,
                 pr.error,
                 pr.n_total,
@@ -252,9 +281,11 @@ async def processing_runs(
 
 
 __all__ = [
+    "AUX_STAGE",
     "GRID_STAGE",
     "PROCESSING_STATES",
     "Page",
+    "current_aux_hash",
     "current_grid_hash",
     "overview",
     "processing_runs",

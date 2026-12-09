@@ -30,7 +30,9 @@ class Province:
     code: str
     name: str
     short_name: str
-    bbox: tuple[float, float, float, float]  # (min_lon, min_lat, max_lon, max_lat) của TOÀN BỘ đa giác
+    bbox: tuple[
+        float, float, float, float
+    ]  # (min_lon, min_lat, max_lon, max_lat) của TOÀN BỘ đa giác
     wkt: str
 
 
@@ -67,4 +69,3 @@ def list_provinces() -> Response:
         media_type="application/geo+json",
         headers={"Cache-Control": "private, max-age=86400"},
     )
-

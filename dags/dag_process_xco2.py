@@ -1,4 +1,4 @@
-"""dag_process_xco2 - xử lý RAW thành lưới ngày/tháng (M4) trên Dask, kích hoạt bởi Asset `raw_xco2`.
+"""dag_process_xco2 - xử lý RAW thành lưới ngày/tháng (M4) trên Dask, kích hoạt bởi Asset `raw_xco2` hoặc `raw_aux`.
 
 DAG mỏng: logic nằm ở `co2.orchestration` -> `co2.processing.run()` / `run_monthly()`.
 
@@ -8,7 +8,9 @@ DAG mỏng: logic nằm ở `co2.orchestration` -> `co2.processing.run()` / `run
 
 - `process_daily` chỉ xử lý tệp **chưa** có dòng OK cùng `params_hash` (idempotent). Lỗi một tệp
   không chặn tệp khác và **không** làm task fail; lần chạy sau tự thử lại đúng tệp đó.
-- `process_daily` xử lý lần lượt OCO-2 rồi GOSAT-2 (mỗi nguồn một lưới Zarr riêng).
+- `process_daily` xử lý lần lượt từng nguồn vệ tinh (OCO-2, GOSAT-2, ACOS, OCO-3; mỗi nguồn một lưới Zarr
+  riêng) rồi ERA5 (lưới phụ trợ `grid_aux`, không có lưới tháng). Tham số `source` chọn `all` (mặc định),
+  một nguồn, hoặc `era5`.
 - `aggregate_monthly` gộp lại lưới tháng cho **các tháng (của từng nguồn) có ngày vừa xử lý**
   (lưới tháng không tự cập nhật theo lưới ngày).
 - `check_errors` làm run **failed** (nhìn thấy trên UI) nếu có tệp lỗi, nhưng phần đã xử lý
@@ -27,18 +29,18 @@ from datetime import UTC, datetime, timedelta
 
 from airflow.sdk import DAG, Param, get_current_context, task
 from airflow.sdk.exceptions import AirflowFailException, AirflowSkipException
-from co2_assets import PROCESSED_GRID, RAW_XCO2
+from co2_assets import PROCESSED_GRID, RAW_AUX, RAW_XCO2
 
-from co2 import orchestration
+from co2 import domain, orchestration
 
 # Pool `dask_jobs` (1 slot): chỉ một tác vụ gửi việc sang Dask một lúc.
 DASK_POOL = "dask_jobs"
 
 with DAG(
     dag_id="dag_process_xco2",
-    description="QC -> cắt AOI -> lưới ngày (Dask) -> lưới tháng, từ RAW OCO-2 và GOSAT-2",
+    description="QC -> cắt AOI -> lưới ngày (Dask) -> lưới tháng, từ RAW vệ tinh (OCO-2, GOSAT-2, ACOS, OCO-3) và ERA5",
     doc_md=__doc__,
-    schedule=[RAW_XCO2],
+    schedule=(RAW_XCO2 | RAW_AUX),  # một trong hai Asset là đủ kích hoạt
     start_date=datetime(2026, 12, 1, tzinfo=UTC),
     catchup=False,
     max_active_runs=1,
@@ -49,6 +51,12 @@ with DAG(
         "max_retry_delay": timedelta(minutes=15),
     },
     params={
+        "source": Param(
+            "all",
+            type="string",
+            enum=["all", *domain.SOURCES],
+            description="all = mọi nguồn (vệ tinh + ERA5); hoặc một nguồn cụ thể",
+        ),
         "start": Param(
             None,
             type=["null", "string"],
@@ -67,6 +75,7 @@ with DAG(
         p = get_current_context()["params"]
         try:
             return orchestration.process_step(
+                source=p["source"],
                 start=p["start"],
                 end=p["end"],
                 force=p["force"],
@@ -78,7 +87,7 @@ with DAG(
 
     @task
     def aggregate_monthly(summary: dict) -> dict:
-        # `ok_days_by_source` (OCO-2 + GOSAT-2); XCom cũ chỉ có `ok_days` (chỉ OCO-2)
+        # `ok_days_by_source` (mọi nguồn vệ tinh; ERA5 bị bỏ qua); XCom cũ chỉ có `ok_days` (chỉ OCO-2)
         return orchestration.monthly_step(summary.get("ok_days_by_source", summary["ok_days"]))
 
     @task(outlets=[PROCESSED_GRID])

@@ -293,3 +293,114 @@ def test_current_hash_is_the_default_params_hash():
     from co2.processing import Params
 
     assert repo.current_grid_hash() == Params().hash()
+
+
+# ---------------------------------------------------------------- nguồn mới (ACOS, OCO-3)
+async def test_new_satellite_sources_have_processing_state(make_client, repo_engine):
+    """Tệp ACOS/OCO-3 cũng có trạng thái xử lý (OK/PENDING), không bị coi như nguồn không áp dụng."""
+    files = [
+        raw("o3.nc4", 0, source="oco3", product="OCO3_L2_Lite_FP", version="v11r"),
+        raw("ac.nc4", 1, source="acos", product="ACOS_L2_Lite_FP", version="v11.0"),
+        raw("ac2.nc4", 2, source="acos", product="ACOS_L2_Lite_FP", version="v11.0"),
+    ]
+    async with make_sessionmaker(repo_engine)() as s:
+        ids = {}
+        for f in files:
+            ids[f["file_name"]] = (
+                await s.execute(insert(RawFile).values(**f).returning(RawFile.id))
+            ).scalar_one()
+        await s.execute(
+            insert(ProcessingRun),
+            [
+                {
+                    "raw_file_id": ids["ac.nc4"],
+                    "stage": "grid",
+                    "params_hash": CUR,
+                    "status": "OK",
+                    "processed_at": T0 + timedelta(days=30),
+                }
+            ],
+        )
+        await s.commit()
+
+    r = await get(make_client, repo_engine, "/api/v1/admin/raw-files?page_size=50")
+    assert r.status_code == 200
+    items = {i["file_name"]: i for i in r.json()["items"]}
+    assert items["o3.nc4"]["processing"] == "PENDING"
+    assert items["ac.nc4"]["processing"] == "OK"
+    assert items["ac2.nc4"]["processing"] == "PENDING"
+
+    ov = (await get(make_client, repo_engine, "/api/v1/admin/overview")).json()
+    assert ov["raw"]["by_source"] == {"oco3": 1, "acos": 2}
+    assert ov["processing"]["by_state"] == {"OK": 1, "ERROR": 0, "STALE": 0, "PENDING": 2}
+
+
+# ---------------------------------------------------------------- ERA5 (công đoạn aux)
+async def test_era5_files_have_aux_processing_state(make_client, repo_engine):
+    """ERA5 có trạng thái xử lý theo công đoạn `aux` + băm `AuxParams()`, tách khỏi số liệu lưới XCO2."""
+    aux_cur = repo.current_aux_hash()
+    files = [
+        raw(
+            f"era5_sl_2026110{i}.nc",
+            i,
+            source="era5",
+            product="single-levels",
+            version="v1",
+            footprint=None,
+        )
+        for i in (1, 2, 3)
+    ]
+    async with make_sessionmaker(repo_engine)() as s:
+        ids = {}
+        for f in files:
+            ids[f["file_name"]] = (
+                await s.execute(insert(RawFile).values(**f).returning(RawFile.id))
+            ).scalar_one()
+
+        def run(name, h, status, stage="aux"):
+            return {
+                "raw_file_id": ids[name],
+                "stage": stage,
+                "params_hash": h,
+                "status": status,
+                "processed_at": T0 + timedelta(days=30),
+            }
+
+        await s.execute(
+            insert(ProcessingRun),
+            [
+                run("era5_sl_20261101.nc", aux_cur, "OK"),
+                run("era5_sl_20261102.nc", OLD, "OK"),
+                # băm của công đoạn grid không được tính cho tệp ERA5
+                run("era5_sl_20261103.nc", CUR, "OK", stage="grid"),
+            ],
+        )
+        await s.commit()
+
+    r = await get(make_client, repo_engine, "/api/v1/admin/raw-files?source=era5")
+    items = {i["file_name"]: i["processing"] for i in r.json()["items"]}
+    assert items == {
+        "era5_sl_20261101.nc": "OK",
+        "era5_sl_20261102.nc": "STALE",
+        "era5_sl_20261103.nc": "PENDING",  # dòng công đoạn grid không tính cho ERA5
+    }
+
+    ov = (await get(make_client, repo_engine, "/api/v1/admin/overview")).json()
+    assert ov["processing_aux"] == {
+        "stage": "aux",
+        "params_hash": aux_cur,
+        "by_state": {"OK": 1, "ERROR": 0, "STALE": 1, "PENDING": 1},
+    }
+    assert ov["processing"]["by_state"] == {"OK": 0, "ERROR": 0, "STALE": 0, "PENDING": 0}
+
+    runs = (await get(make_client, repo_engine, "/api/v1/admin/processing-runs")).json()["items"]
+    cur = {(i["stage"], i["params_hash"]): i["is_current"] for i in runs}
+    assert cur[("aux", aux_cur)] is True
+    assert cur[("aux", OLD)] is False
+    assert cur[("grid", CUR)] is True
+
+
+def test_aux_stage_constant_matches_the_pipeline():
+    from co2.processing.auxiliary import STAGE
+
+    assert repo.AUX_STAGE == STAGE

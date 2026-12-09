@@ -5,6 +5,7 @@ import { useCo2Store } from '../../store/useCo2Store.ts';
 import { useAuthStore } from '../../store/useAuthStore.ts';
 import { API_BASE } from '../../services/apiBase.ts';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal.tsx';
+import { SOUNDING_SUMMARY } from '../../config/sources.ts';
 
 export const Header: React.FC = () => {
   const user = useAuthStore((state) => state.user);
@@ -31,7 +32,7 @@ export const Header: React.FC = () => {
             </span>
           </div>
           <span className="text-[11px] text-slate-500 font-medium">
-            NASA OCO-2 &amp; JAXA GOSAT-2 • DuckDB Lake
+            {SOUNDING_SUMMARY} • DuckDB Lake
           </span>
         </div>
       </div>

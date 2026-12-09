@@ -34,12 +34,13 @@ class RawSummary(BaseModel):
 class ProcessingSummary(BaseModel):
     stage: str
     params_hash: str  # băm tham số hiện hành (`Params()`); đổi tham số làm băm đổi
-    by_state: dict[str, int]  # OK / ERROR / STALE / PENDING (chỉ tệp OCO-2 REGISTERED)
+    by_state: dict[str, int]  # OK / ERROR / STALE / PENDING (tệp REGISTERED của nguồn sounding)
 
 
 class Overview(BaseModel):
     raw: RawSummary
-    processing: ProcessingSummary
+    processing: ProcessingSummary  # lưới XCO2 (công đoạn grid)
+    processing_aux: ProcessingSummary  # lưới phụ trợ ERA5 (công đoạn aux, băm `AuxParams()`)
 
 
 class RawFileOut(BaseModel):
@@ -74,7 +75,7 @@ class RunOut(BaseModel):
     file_name: str
     stage: str
     params_hash: str
-    is_current: bool  # đúng công đoạn grid và băm hiện hành; false = xử lý bằng tham số cũ
+    is_current: bool  # đúng băm hiện hành của công đoạn (grid/aux); false = xử lý bằng tham số cũ
     status: str
     error: str | None
     n_total: int | None

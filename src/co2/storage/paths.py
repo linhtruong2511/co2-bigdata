@@ -61,19 +61,42 @@ def res_tag(resolution_deg: float) -> str:
 
 
 # ---------------------------------------------------------------- RAW
+def raw_sounding(source: str, version: str, day: date, file_name: str) -> str:
+    """raw/<nguồn>/<version>/YYYY/MM/DD/<tên tệp gốc> (OCO-2, GOSAT-2, ACOS GOSAT, OCO-3)."""
+    return (
+        f"{RAW}/{_segment(source, 'source')}/{normalize_version(version)}/{_ymd(day)}/"
+        f"{_segment(file_name, 'file_name')}"
+    )
+
+
 def raw_oco2(version: str, day: date, file_name: str) -> str:
     """raw/oco2/<version>/YYYY/MM/DD/<tên tệp gốc>"""
-    return f"{RAW}/oco2/{normalize_version(version)}/{_ymd(day)}/{_segment(file_name, 'file_name')}"
+    return raw_sounding("oco2", version, day, file_name)
 
 
 def raw_gosat2(version: str, day: date, file_name: str) -> str:
     """raw/gosat2/<version>/YYYY/MM/DD/<tên tệp gốc>"""
-    return f"{RAW}/gosat2/{normalize_version(version)}/{_ymd(day)}/{_segment(file_name, 'file_name')}"
+    return raw_sounding("gosat2", version, day, file_name)
+
+
+def raw_acos(version: str, day: date, file_name: str) -> str:
+    """raw/acos/<version>/YYYY/MM/DD/<tên tệp gốc>"""
+    return raw_sounding("acos", version, day, file_name)
+
+
+def raw_oco3(version: str, day: date, file_name: str) -> str:
+    """raw/oco3/<version>/YYYY/MM/DD/<tên tệp gốc>"""
+    return raw_sounding("oco3", version, day, file_name)
 
 
 def raw_era5(day: date, variable: str) -> str:
     """raw/era5/YYYY/MM/DD/era5_<biến>.nc"""
     return f"{RAW}/era5/{_ymd(day)}/era5_{_segment(variable, 'variable')}.nc"
+
+
+def raw_era5_day(day: date, file_name: str) -> str:
+    """raw/era5/YYYY/MM/DD/<tên tệp ngày, vd era5_sl_YYYYMMDD.nc> (đủ biến, 24 giờ; không có version)"""
+    return f"{RAW}/era5/{_ymd(day)}/{_segment(file_name, 'file_name')}"
 
 
 def raw_station(batch_id: str, file_name: str) -> str:
@@ -112,7 +135,9 @@ def soundings_month_dir(source: str, year: int, month: int) -> str:
     """processed/soundings/source=<nguồn>/year=YYYY/month=MM (thư mục chứa các tệp ngày của tháng)"""
     if not 1 <= month <= 12:
         raise ValueError(f"month phải trong 1..12, nhận được {month!r}")
-    return f"{soundings_root()}/source={_segment(source, 'source')}/year={year:04d}/month={month:02d}"
+    return (
+        f"{soundings_root()}/source={_segment(source, 'source')}/year={year:04d}/month={month:02d}"
+    )
 
 
 def soundings_parquet(source: str, day: date) -> str:

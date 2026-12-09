@@ -186,7 +186,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--start", type=date.fromisoformat, required=True)
     ap.add_argument("--end", type=date.fromisoformat, required=True)
     ap.add_argument("--res", type=float, default=domain.GRID_RES_DEG)
-    ap.add_argument("--source", choices=["oco2", "gosat2", "all"], default="oco2")
+    ap.add_argument("--source", choices=[*domain.SOUNDING_SOURCES, "all"], default="oco2")
     ap.add_argument("--env-file", type=Path, action="append")
     ap.add_argument("-v", "--verbose", action="store_true")
     return ap
@@ -201,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(message)s",
     )
     _load_env(a.env_file or [Path(".env")])
-    sources = ("oco2", "gosat2") if a.source == "all" else (a.source,)
+    sources = domain.SOUNDING_SOURCES if a.source == "all" else (a.source,)
     for src in sources:
         try:
             summary = run_monthly(a.start, a.end, Params(res_deg=a.res), source=src)

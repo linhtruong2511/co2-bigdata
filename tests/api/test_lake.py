@@ -301,8 +301,9 @@ def test_catalog_is_cached_until_ttl(soundings):
     # thêm một tháng mới vào kho: chưa thấy khi cache còn hạn
     new = soundings.root / "processed/soundings/source=oco2/year=2026/month=10"
     new.mkdir(parents=True)
-    (soundings.root / "processed/soundings/source=oco2/year=2026/month=09/part-20260902.parquet"
-     ).replace(new / "part-20261001.parquet")
+    (
+        soundings.root / "processed/soundings/source=oco2/year=2026/month=09/part-20260902.parquet"
+    ).replace(new / "part-20261001.parquet")
     now[0] += 59
     assert len(lk.catalog().months) == 3
     now[0] += 2  # quá 60 s

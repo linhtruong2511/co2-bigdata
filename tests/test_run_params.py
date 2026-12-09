@@ -70,3 +70,25 @@ def test_process_start_after_end():
     # start mặc định (TIME_START) cũng phải <= end
     with pytest.raises(ParamError, match="sau end"):
         run_params.resolve_process_window(None, "2000-01-01")
+
+
+def test_check_ingest_source():
+    from co2 import run_params as rp
+
+    assert rp.check_ingest_source(None) == rp.check_ingest_source("") == "oco2"
+    for src in ("oco2", "gosat2", "acos", "oco3", "era5"):
+        assert rp.check_ingest_source(src) == src
+    for bad in ("all", "OCO2", "modis", 1, ["oco2"]):
+        with pytest.raises(rp.ParamError, match="source"):
+            rp.check_ingest_source(bad)
+
+
+def test_check_process_source_accepts_all_and_every_source():
+    from co2 import run_params as rp
+
+    assert rp.check_process_source(None) == rp.check_process_source("") == "all"
+    for src in ("all", "oco2", "gosat2", "acos", "oco3", "era5"):
+        assert rp.check_process_source(src) == src
+    for bad in ("modis", "ALL", 0):
+        with pytest.raises(rp.ParamError, match="source"):
+            rp.check_process_source(bad)

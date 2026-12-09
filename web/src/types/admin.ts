@@ -1,7 +1,7 @@
 // Kiểu dữ liệu của /admin/overview, /admin/services, /admin/raw-files, /admin/processing-runs
 // (backend: co2.api.admin_data, co2.api.services).
 
-/** Trạng thái xử lý (công đoạn grid) của một tệp RAW OCO-2, so với params_hash hiện hành. */
+/** Trạng thái xử lý của một tệp RAW so với params_hash hiện hành: công đoạn grid (nguồn vệ tinh) hoặc aux (ERA5). */
 export type ProcessingState = 'OK' | 'ERROR' | 'STALE' | 'PENDING';
 
 export interface IOverview {
@@ -14,6 +14,12 @@ export interface IOverview {
     time_end: string | null;
   };
   processing: {
+    stage: string;
+    params_hash: string;
+    by_state: Record<ProcessingState, number>; // chỉ nguồn vệ tinh (OCO-2, GOSAT-2, ACOS, OCO-3)
+  };
+  /** ERA5 (lưới phụ trợ): công đoạn `aux` và băm riêng, tách khỏi `processing`. */
+  processing_aux: {
     stage: string;
     params_hash: string;
     by_state: Record<ProcessingState, number>;

@@ -69,6 +69,29 @@ def test_count_local_files_by_suffix_recursively_and_case_insensitive(src):
     assert "2 tệp .nc4" in count.describe() and "1 tệp .h5" in count.describe()
 
 
+def test_count_local_files_tells_lite_sources_apart_by_name_prefix(tmp_path):
+    d = tmp_path / "mix"
+    d.mkdir()
+    for name in (
+        "oco2_LtCO2_260901_B11014Ar_x.nc4",
+        "acos_LtCO2_260901_v300301_B11.0_x.nc4",
+        "acos_LtCO2_260902_v300301_B11.0_x.nc4",
+        "oco3_LtCO2_260901_B11080Ar_x.nc4",
+        "la.nc4",  # tên lạ: giữ hành vi cũ (OCO-2)
+    ):
+        (d / name).write_bytes(b"a")
+    count = li.count_local_files(d)
+    assert (count.oco2, count.acos, count.oco3, count.gosat2) == (2, 2, 1, 0)
+    assert count.total == 5 and count.for_source("acos") == 2
+    text = count.describe()
+    assert "2 tệp .nc4 (ACOS GOSAT)" in text and "1 tệp .nc4 (OCO-3)" in text
+    assert "0 tệp .h5 (GOSAT-2)" in text  # OCO-2/GOSAT-2 luôn hiện
+
+
+def test_source_choices_cover_every_sounding_source():
+    assert [k for k, _ in li.SOURCE_CHOICES] == ["all", "oco2", "gosat2", "acos", "oco3"]
+
+
 def test_count_local_files_stops_at_cap(src):
     count = li.count_local_files(src, max_files=2)
     assert count.truncated and count.total == 2

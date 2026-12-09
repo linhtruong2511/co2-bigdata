@@ -24,7 +24,7 @@ Mọi mục cắt dưới đây đã được kiểm tra là không làm mất k
 | Thành phần | Mức giữ |
 | --- | --- |
 | M1 Thu nhận | Chỉ connector OCO-2; idempotent, watermark, backfill |
-| M2 Airflow | 4 DAG: `dag_ingest_oco2`, `dag_process_xco2`, `dag_extract_co2`, `dag_publish_geonode`; thêm `dag_train_model` ở giai đoạn AI |
+| M2 Airflow | 4 DAG: `dag_ingest_sources` (nhiều nguồn, tham số `source`), `dag_process_xco2`, `dag_extract_co2`, `dag_publish_geonode`; thêm `dag_train_model` ở giai đoạn AI |
 | M3 Lưu trữ | PostgreSQL + PostGIS; S3 (SeaweedFS) với 5 bucket `raw`, `processed`, `products`, `models` (MLflow), `tmp` (lifecycle 7 ngày); package `storage`. Bảng: `raw_files`, `products`, và `processing_runs` (thêm ngoài thiết kế gốc, theo dõi tệp RAW đã xử lý); sounding chỉ lưu GeoParquet, không có bảng `xco2_soundings` |
 | M4 Dask | QC → cắt AOI → gộp lưới → Zarr; 1 scheduler + N worker trong Docker Compose (giữ để đo scaling) |
 | M5 | IDW, Kriging (baseline); XGBoost hoặc Random Forest; ERA5 làm đặc trưng; độ bất định (phương sai Kriging, quantile regression); MLflow; đánh giá theo khối không gian–thời gian |
@@ -38,11 +38,11 @@ Mọi mục cắt dưới đây đã được kiểm tra là không làm mất k
 | ~~M8 CO2 App (React)~~ **không còn hoãn (2026-12-07)** | Người dùng chốt giao diện là ưu tiên số 1: `web/` (từ `legacy/co2_frontend`) chạy trên API M6 mới; Trạm/Xử lý/Publish/Cấu hình ẩn bằng cờ, làm sau (U-4). Chi tiết: `task_checklist.md` mục U | Tốn công hơn trang tĩnh; đổi lại có Explorer, admin, pipeline | — |
 | TimescaleDB | Postgres thường; chỉ mục (time) và GiST | Không nén, không continuous aggregate tự động; không ảnh hưởng ở quy mô này | Khi dữ liệu tăng nhiều bậc |
 | Dữ liệu trạm: DAG hằng giờ, connector API, bảng `measurements`, endpoint `/stations` | Nhập một lần, bảng `stations` + Parquet (mục 4) | Không hiện trạm trên API và bản đồ | Nếu có nguồn kết nối thực |
-| GOSAT, GOSAT-2 | Chỉ OCO-2 | Ít nguồn; kiến trúc connector plugin giữ nguyên để thêm sau | Sau khi luồng OCO-2 ổn định |
+| ~~GOSAT, GOSAT-2~~ **không còn hoãn (2026-12-10)** | Đã thêm GOSAT-2 (NIES SFTP), ACOS GOSAT, OCO-3 và ERA5 vào cùng chuỗi connector → RAW → M4 → Zarr (một DAG ingest, tham số `source`) | Nhiều nguồn dùng chung lịch/pause/retry; đổi lại ít DAG | — |
 | U-Net, ConvLSTM, GPU worker | RF/XGBoost | Không có deep learning; chỉ cần champion thắng baseline | Nếu RF/XGBoost đã tối ưu mà không vượt baseline và còn thời gian |
 | Redis, rate limit toàn cục, OAuth2 | **Đảo một phần (2026-12-06):** làm đăng nhập riêng một vai trò + JWT (mục U2a; mọi endpoint trừ `/health` và `/auth/login` cần token, chưa làm xong); giới hạn đăng nhập sai trong bộ nhớ | Không có Redis nên bộ đếm mất khi khởi động lại | Redis/rate limit: trước khi công khai |
 | Prometheus, Grafana, Loki | Airflow UI, Dask dashboard, log container | Không giám sát tập trung; số liệu đo lấy từ Airflow, Dask | Giai đoạn vận hành dài hạn |
-| `dag_maintenance`, `dag_process_station`, `dag_ingest_gosat`, `dag_ingest_station` | Dọn tmp bằng lifecycle bucket; ERA5 gộp vào `dag_ingest_oco2` hoặc script riêng (chốt ở giai đoạn AI) | Ít DAG, ít chỗ hỏng | Khi thêm nguồn tương ứng |
+| `dag_maintenance`, `dag_process_station`, `dag_ingest_gosat`, `dag_ingest_station` | Dọn tmp bằng lifecycle bucket; ERA5 đã gộp vào `dag_ingest_sources` (`source=era5`) | Ít DAG, ít chỗ hỏng | Khi thêm nguồn tương ứng |
 | Sao lưu tự động | `pg_dump` bằng cron + một lần diễn tập khôi phục | Đủ cho tiêu chí khôi phục CSDL | — |
 | Celery/Kubernetes executor | LocalExecutor | — | Khi cần mở rộng |
 

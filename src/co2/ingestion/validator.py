@@ -1,4 +1,5 @@
-"""M1.3 Validator cho tệp OCO-2 Lite: mở được, đủ 6 biến bắt buộc, checksum, thông tin dẫn xuất.
+"""M1.3 Validator: tệp Lite (OCO-2, OCO-3, ACOS), GOSAT-2 HDF5 và ERA5 NetCDF. Với Lite: mở được, đủ
+6 biến bắt buộc, checksum, thông tin dẫn xuất.
 
 Hàm :func:`validate_lite` **không ném lỗi vì dữ liệu hỏng**: tệp hỏng cho kết quả
 ``ok=False`` kèm ``reject_reason`` để người gọi ghi `REJECTED` mà không chặn tệp khác. Chỉ
@@ -14,14 +15,17 @@ Thông tin dẫn xuất (để ghi `raw_files`):
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from shapely.geometry import Polygon, box
 
-from co2.domain import AOI, GOSAT2_VARS, LITE_VARS
+from co2.domain import AOI, ERA5_RANGES, ERA5_SHORT_VARS, GOSAT2_VARS, LITE_VARS
 from co2.storage.raw_io import file_sha256
+
+log = logging.getLogger(__name__)
 
 _EPOCH_UNITS_PREFIX = "seconds since 1970-01-01"
 # Khi mọi sounding trong AOI cùng một điểm/đường thẳng, nới hình chữ nhật để Polygon không suy biến.
@@ -168,9 +172,7 @@ def _inspect_gosat2(path: Path, day: date | None, aoi, var_map) -> LiteInfo:
     return LiteInfo(n_total, n_aoi, time_start, time_end, footprint)
 
 
-def _validate_with(
-    path: str | Path, *, expected_checksum: str | None, inspector
-) -> Validation:
+def _validate_with(path: str | Path, *, expected_checksum: str | None, inspector) -> Validation:
     p = Path(path)
     size = (
         p.stat().st_size
@@ -230,3 +232,98 @@ def validate_gosat2(
         expected_checksum=expected_checksum,
         inspector=lambda p: _inspect_gosat2(p, day, aoi, var_map),
     )
+
+
+ERA5_HOURS = 24
+
+
+def _inspect_era5(path: Path, day: date | None, aoi) -> LiteInfo:
+    """Tệp ERA5 một ngày: đủ biến, đủ 24 mốc giờ của đúng một ngày UTC, lưới phủ AOI, không biến
+    nào toàn NaN. Giá trị ngoài khoảng hợp lý chỉ ghi cảnh báo (không loại tệp)."""
+    import numpy as np
+    import xarray as xr
+
+    try:
+        ds = xr.open_dataset(path, engine="h5netcdf").load()
+    except Exception as e:
+        raise _RejectError(f"không mở được tệp: {type(e).__name__}: {e}") from e
+    with ds:
+        if "expver" in ds.dims:  # lẫn ERA5 và ERA5T: mỗi thời điểm chỉ một bản có giá trị
+            ds = ds.max("expver", skipna=True)
+        missing = [v for v in ERA5_SHORT_VARS if v not in ds.data_vars]
+        if missing:
+            raise _RejectError(f"thiếu biến: {missing}")
+        tname = "valid_time" if "valid_time" in ds.coords else "time"
+        if tname not in ds.coords:
+            raise _RejectError("không có trục thời gian (valid_time/time)")
+        times = ds[tname].values
+        if times.size != ERA5_HOURS:
+            raise _RejectError(f"không đủ {ERA5_HOURS} mốc giờ (có {times.size})")
+        hours = np.sort(times).astype("datetime64[h]")
+        first_day = hours[0].astype("datetime64[D]")
+        expected = first_day.astype("datetime64[h]") + np.arange(ERA5_HOURS).astype(
+            "timedelta64[h]"
+        )
+        if not np.array_equal(hours, expected):
+            raise _RejectError("24 mốc giờ không liên tục trong một ngày UTC")
+        file_day = date.fromisoformat(str(first_day))
+        if day is not None and file_day != day:
+            raise _RejectError(f"dữ liệu của ngày {file_day}, tên tệp ghi ngày {day}")
+        lat = (ds["latitude"] if "latitude" in ds.coords else ds["lat"]).values
+        lon = (ds["longitude"] if "longitude" in ds.coords else ds["lon"]).values
+        west, south, east, north = aoi
+        if lat.min() > south + 1e-6 or lat.max() < north - 1e-6:
+            raise _RejectError(f"lưới không phủ AOI theo vĩ độ: {lat.min()}..{lat.max()}")
+        if lon.min() > west + 1e-6 or lon.max() < east - 1e-6:
+            raise _RejectError(f"lưới không phủ AOI theo kinh độ: {lon.min()}..{lon.max()}")
+        for v in ERA5_SHORT_VARS:
+            a = ds[v].values.astype("float64")
+            finite = np.isfinite(a)
+            if not finite.any():
+                raise _RejectError(f"biến {v} toàn NaN")
+            lo, hi = float(a[finite].min()), float(a[finite].max())
+            rng = ERA5_RANGES.get(v)
+            if rng and (lo < rng[0] or hi > rng[1]):
+                log.warning("%s: %s ngoài khoảng hợp lý %s: %.4g..%.4g", path.name, v, rng, lo, hi)
+    start = datetime(file_day.year, file_day.month, file_day.day, tzinfo=UTC)
+    return LiteInfo(
+        n_total=int(times.size),
+        n_aoi=int(lat.size * lon.size),
+        time_start=start,
+        time_end=start + timedelta(hours=ERA5_HOURS - 1),
+        footprint=box(*aoi),  # lưới phủ trọn AOI (đã kiểm ở trên)
+    )
+
+
+def validate_era5(
+    path: str | Path,
+    *,
+    day: date | None = None,
+    expected_checksum: str | None = None,
+    aoi: tuple[float, float, float, float] = AOI,
+) -> Validation:
+    """Kiểm tra một tệp ERA5 single-levels của một ngày (``era5_sl_YYYYMMDD.nc``).
+
+    ``info.n_total`` = số mốc giờ (24), ``n_aoi`` = số ô lưới ERA5, ``time_start``/``time_end`` = giờ
+    đầu/cuối của ngày (UTC), ``footprint`` = AOI.
+    """
+    return _validate_with(
+        path,
+        expected_checksum=expected_checksum,
+        inspector=lambda p: _inspect_era5(p, day, aoi),
+    )
+
+
+#: Hàm kiểm tra theo ``SourceSpec.validator``.
+VALIDATORS = {"lite": validate_lite, "gosat2": validate_gosat2, "era5": validate_era5}
+
+
+def validator_for(source: str):
+    """Hàm ``validate_*(path, *, day, expected_checksum)`` của ``source`` (tra ``SourceSpec``)."""
+    from co2 import domain
+
+    name = domain.source_spec(source).validator
+    try:
+        return VALIDATORS[name]
+    except KeyError:
+        raise ValueError(f"nguồn không hỗ trợ: {source!r} (chưa có validator {name!r})") from None

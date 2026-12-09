@@ -171,7 +171,9 @@ class Station(Base):
 
     __tablename__ = "stations"
     __table_args__ = (
-        CheckConstraint(_in("coord_status", STATION_COORD_STATUSES), name="ck_stations_coord_status"),
+        CheckConstraint(
+            _in("coord_status", STATION_COORD_STATUSES), name="ck_stations_coord_status"
+        ),
     )
 
     station_code: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -186,9 +188,7 @@ class Station(Base):
     active: Mapped[bool] = mapped_column(Boolean)
     status_raw: Mapped[str | None] = mapped_column(Text)
     has_measurements: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class User(Base):
@@ -211,7 +211,5 @@ class User(Base):
     username: Mapped[str] = mapped_column(Text)
     password_hash: Mapped[str] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

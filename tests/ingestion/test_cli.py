@@ -46,6 +46,8 @@ def test_passes_arguments_through(fake_run):
     assert rc == 0
     assert calls == [
         {
+            "source": "oco2",  # mặc định giữ hành vi cũ
+            "version": None,
             "start": date(2026, 9, 1),
             "end": date(2026, 9, 3),
             "lookback_days": 3,
@@ -53,6 +55,27 @@ def test_passes_arguments_through(fake_run):
             "retry_rejected": True,
         }
     ]
+
+
+@pytest.mark.parametrize("source", ["gosat2", "acos", "oco3", "era5"])
+def test_source_option_is_passed_through(fake_run, source):
+    calls, _ = fake_run
+    assert cli.main(["--source", source, "--start", "2026-09-01"]) == 0
+    assert calls[0]["source"] == source
+
+
+def test_unknown_source_is_usage_error(fake_run):
+    with pytest.raises(SystemExit) as e:
+        cli.main(["--source", "modis"])
+    assert e.value.code == 2
+
+
+def test_version_option_is_passed_through_and_bad_params_exit_2(fake_run):
+    calls, result = fake_run
+    cli.main(["--source", "gosat2", "--version", "0220", "--start", "2026-09-01"])
+    assert calls[0]["version"] == "0220"
+    result["value"] = ValueError("phiên bản gắn với concept_id")
+    assert cli.main(["--source", "oco3", "--version", "9r"]) == 2
 
 
 def test_defaults_are_incremental(fake_run):

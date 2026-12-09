@@ -105,3 +105,115 @@ def test_detect_sounding_source_and_dispatch():
     assert domain.sounding_version_from_name("oco2", oco) == "11.2r"
     assert domain.default_product_for("oco2") == domain.OCO2_SHORT_NAME
     assert domain.default_product_for("gosat2") == domain.GOSAT2_PRODUCT
+
+
+# --- bảng nguồn dữ liệu (SourceSpec) ---------------------------------------------------------
+
+OCO3_NAME = "oco3_LtCO2_190801_B11100Ar_221019213056s.nc4"
+ACOS_NAME = "acos_LtCO2_090420_v11000_230125081212s.nc4"
+GOSAT2_NAME = "GOSAT2TFTS220210120_02SWFPV0220000018.h5"
+ERA5_NAME = "era5_sl_20260115.nc"
+
+
+def test_source_table_lists_sounding_and_aux_sources():
+    assert domain.SOUNDING_SOURCES == ("oco2", "gosat2", "acos", "oco3")
+    assert domain.AUX_SOURCES == ("era5",)
+    assert set(domain.SOURCES) == {*domain.SOUNDING_SOURCES, *domain.AUX_SOURCES}
+    for spec in domain.SOURCES.values():
+        assert spec.source in domain.SOURCES and spec.product and spec.version and spec.pool
+
+
+def test_earthdata_sources_have_concept_id_and_share_pool():
+    earthdata = [s for s in domain.SOURCES.values() if s.transport == "earthdata"]
+    assert {s.source for s in earthdata} == {"oco2", "acos", "oco3"}
+    assert all(s.concept_id and s.reader == "lite" and s.validator == "lite" for s in earthdata)
+    assert {s.pool for s in earthdata} == {"nasa_earthdata"}
+    # GOSAT-2 (NIES) và ERA5 (CDS) mỗi nguồn một pool riêng
+    assert domain.SOURCES["gosat2"].pool == "nies_gosat2"
+    assert domain.SOURCES["era5"].pool == "cds_era5"
+
+
+@pytest.mark.parametrize(
+    ("source", "name", "day"),
+    [
+        ("oco2", "oco2_LtCO2_260101_B11300Ar_260529211516s.nc4", date(2026, 1, 1)),
+        ("oco3", OCO3_NAME, date(2019, 8, 1)),
+        ("acos", ACOS_NAME, date(2009, 4, 20)),
+        ("gosat2", GOSAT2_NAME, date(2021, 1, 20)),
+        ("era5", ERA5_NAME, date(2026, 1, 15)),
+    ],
+)
+def test_source_day_from_name(source, name, day):
+    assert domain.source_day_from_name(source, name) == day
+
+
+@pytest.mark.parametrize(
+    ("source", "bad"),
+    [
+        ("oco3", "oco2_LtCO2_190801_B11100Ar_x.nc4"),  # tên của nguồn khác
+        ("acos", "acos_LtCO2_091301_x.nc4"),  # tháng 13
+        ("oco3", "oco3_LtCO2_190230_x.nc4"),  # 30/02
+        ("era5", "era5_sl_20260230.nc"),
+        ("era5", "era5_sl_202601.nc"),
+        ("gosat2", "GOSAT2TFTS220210120_02SWFPV0220000018.nc4"),
+    ],
+)
+def test_source_day_from_name_rejects_bad_names(source, bad):
+    with pytest.raises(ValueError):
+        domain.source_day_from_name(source, bad)
+
+
+def test_unknown_source_is_rejected_everywhere():
+    for fn in (
+        domain.source_spec,
+        domain.sounding_spec,
+        domain.default_product_for,
+    ):
+        with pytest.raises(ValueError, match="nguồn không hỗ trợ"):
+            fn("khac")
+    with pytest.raises(ValueError, match="nguồn không hỗ trợ"):
+        domain.sounding_day_from_name("khac", "x.nc4")
+
+
+def test_era5_is_not_a_sounding_source():
+    with pytest.raises(ValueError, match="không phải nguồn sounding"):
+        domain.sounding_spec("era5")
+    with pytest.raises(ValueError, match="nguồn không hỗ trợ"):
+        domain.sounding_day_from_name("era5", ERA5_NAME)
+    assert domain.default_product_for("era5") == "single-levels"
+
+
+def test_version_from_name_uses_build_only_where_name_encodes_it():
+    # OCO-2 và GOSAT-2: phiên bản nằm trong tên tệp
+    assert domain.source_version_from_name("oco2", "oco2_LtCO2_230201_B11210Ar_x.nc4") == "11.2r"
+    assert domain.source_version_from_name("gosat2", GOSAT2_NAME) == "0220"
+    # OCO-3, ACOS, ERA5: dùng phiên bản của bộ sản phẩm (không suy từ mã build)
+    assert domain.source_version_from_name("oco3", OCO3_NAME) == domain.OCO3_VERSION
+    assert domain.source_version_from_name("acos", ACOS_NAME) == domain.ACOS_VERSION
+    assert domain.source_version_from_name("era5", ERA5_NAME) == domain.ERA5_VERSION
+
+
+@pytest.mark.parametrize(
+    ("name", "source"),
+    [
+        ("oco2_LtCO2_260101_B11300Ar_x.nc4", "oco2"),
+        (OCO3_NAME, "oco3"),
+        (ACOS_NAME, "acos"),
+        (GOSAT2_NAME, "gosat2"),
+        ("lạ.nc4", "oco2"),  # đuôi .nc4 lạ → oco2, sau đó bị từ chối vì tên sai
+        ("lạ.h5", "gosat2"),
+    ],
+)
+def test_detect_sounding_source(name, source):
+    assert domain.detect_sounding_source(name) == source
+
+
+def test_detect_sounding_source_rejects_unknown_suffix_and_era5():
+    for bad in ("x.txt", ERA5_NAME):
+        with pytest.raises(ValueError, match="không nhận diện"):
+            domain.detect_sounding_source(bad)
+
+
+def test_era5_variables_are_consistent():
+    assert set(domain.ERA5_SHORT_VARS) == set(domain.ERA5_RANGES)
+    assert len(domain.ERA5_VARIABLES) == len(domain.ERA5_SHORT_VARS) == 6

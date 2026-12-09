@@ -10,7 +10,11 @@ import pytest
 def test_import_ingestion_and_processing():
     for name in (
         "co2.ingestion",
+        "co2.ingestion.connectors",
+        "co2.ingestion.connectors.cds_era5",
+        "co2.ingestion.connectors.gosat2_sftp",
         "co2.processing",
+        "co2.processing.auxiliary",
         "co2.orchestration",
         "co2.api",
         "co2.stations",
@@ -26,6 +30,12 @@ def test_import_ingestion_and_processing():
     [
         ("co2.ingestion", ["co2.processing", "co2.orchestration", "co2.api"]),
         ("co2.processing", ["co2.ingestion", "co2.orchestration", "co2.api"]),
+        ("co2.ingestion.connectors.cds_era5", ["co2.processing", "co2.orchestration", "co2.api"]),
+        (
+            "co2.ingestion.connectors.gosat2_sftp",
+            ["co2.processing", "co2.orchestration", "co2.api"],
+        ),
+        ("co2.processing.auxiliary", ["co2.ingestion", "co2.orchestration", "co2.api"]),
         ("co2.orchestration", ["co2.api"]),
         ("co2.stations", ["co2.ingestion", "co2.processing", "co2.orchestration", "co2.api"]),
         ("co2.storage", ["co2.api", "co2.ingestion", "co2.processing", "co2.orchestration"]),
@@ -77,7 +87,11 @@ def test_modules_do_not_import_each_other(module, forbidden):
     "module",
     [
         "co2.ingestion",
+        "co2.ingestion.connectors",
+        "co2.ingestion.connectors.cds_era5",
+        "co2.ingestion.connectors.gosat2_sftp",
         "co2.processing",
+        "co2.processing.auxiliary",
         "co2.orchestration",
         "co2.api",
         "co2.api.app",
@@ -100,7 +114,7 @@ def test_import_does_not_pull_heavy_libraries(module):
     code = (
         "import sys; "
         f"import {module}; "
-        "bad = [m for m in ('earthaccess', 'h5py', 'distributed', 'sklearn', 'torch', 'xgboost', "
+        "bad = [m for m in ('earthaccess', 'h5py', 'paramiko', 'cdsapi', 'h5netcdf', 'distributed', 'sklearn', 'torch', 'xgboost', "
         "'matplotlib') if m in sys.modules]; "
         "sys.exit(','.join(bad) if bad else 0)"
     )

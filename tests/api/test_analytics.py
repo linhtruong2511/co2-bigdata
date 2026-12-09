@@ -134,7 +134,9 @@ async def test_metadata_of_empty_lake(make_client, dead_engine, tmp_path):
 
 async def test_metadata_default_follows_newest_month(lake_client, soundings):
     # thêm tháng 12/2026 vào kho; hết hạn cache bằng cách làm mới danh mục
-    src = soundings.root / "processed/soundings/source=oco2/year=2026/month=09/part-20260913.parquet"
+    src = (
+        soundings.root / "processed/soundings/source=oco2/year=2026/month=09/part-20260913.parquet"
+    )
     dst = soundings.root / "processed/soundings/source=oco2/year=2026/month=12"
     dst.mkdir(parents=True)
     dst.joinpath("part-20261201.parquet").write_bytes(src.read_bytes())

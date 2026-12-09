@@ -24,8 +24,8 @@ from desktop.core.env_config import (
     is_placeholder,
     plan_deploy_env,
     read_deploy_env,
-    read_earthdata,
-    save_earthdata,
+    read_source_accounts,
+    save_source_accounts,
 )
 from desktop.core.init_flow import (
     RESTORE_DB_ORDER,
@@ -82,6 +82,9 @@ _POLL_MS = 80
 
 class LauncherApp(tk.Tk):
     """Ứng dụng Wizard / Điều khiển 5 bước cho hệ thống CO2 (Docker Compose)."""
+
+    #: khóa tài khoản không phải secret: hiện lại khi nạp `.env` (mật khẩu/token thì luôn để trống)
+    _PLAIN_ACCOUNT_KEYS = frozenset({"EARTHDATA_USERNAME", "GOSAT2_USER", "CDSAPI_URL"})
 
     def __init__(self, initial_repo: Path | str | None = None) -> None:
         super().__init__()
@@ -147,9 +150,7 @@ class LauncherApp(tk.Tk):
         self._build_status_bar(outer)
 
     def _build_repo_bar(self, parent: ttk.Frame) -> None:
-        bar = ttk.LabelFrame(
-            parent, text="Thư mục dự án (chứa docker-compose.yml)", padding=8
-        )
+        bar = ttk.LabelFrame(parent, text="Thư mục dự án (chứa docker-compose.yml)", padding=8)
         bar.pack(fill=tk.X)
         ttk.Entry(bar, textvariable=self.repo_var).pack(side=tk.LEFT, fill=tk.X, expand=True)
         ttk.Button(bar, text="Chọn thư mục...", command=self._choose_repo).pack(
@@ -252,25 +253,41 @@ class LauncherApp(tk.Tk):
             )
         opts_frame.columnconfigure(1, weight=1)
 
-        nasa_frame = ttk.LabelFrame(
-            right_col, text="Tài khoản NASA Earthdata (tùy chọn)", padding=8
-        )
-        nasa_frame.pack(fill=tk.X)
-        self.earthdata_user_var = tk.StringVar()
-        self.earthdata_pass_var = tk.StringVar()
-        self.earthdata_token_var = tk.StringVar()
-        for row, (label, var, masked) in enumerate(
+        # Tài khoản các nguồn dữ liệu (tùy chọn): khóa -> (biến Tk, có che ký tự). Chỉ khóa không rỗng được ghi.
+        self.account_vars: dict[str, tk.StringVar] = {}
+        for title, keys in (
             (
-                ("EARTHDATA_USERNAME", self.earthdata_user_var, False),
-                ("EARTHDATA_PASSWORD", self.earthdata_pass_var, True),
-                ("EARTHDATA_TOKEN", self.earthdata_token_var, True),
-            )
+                "Tài khoản NASA Earthdata (OCO-2, ACOS, OCO-3; tùy chọn)",
+                (
+                    ("EARTHDATA_USERNAME", False),
+                    ("EARTHDATA_PASSWORD", True),
+                    ("EARTHDATA_TOKEN", True),
+                ),
+            ),
+            (
+                "Tài khoản NIES GOSAT-2 (SFTP; tùy chọn)",
+                (
+                    ("GOSAT2_USER", False),
+                    ("GOSAT2_PASSWORD", True),
+                ),
+            ),
+            (
+                "Copernicus CDS (ERA5; tùy chọn)",
+                (
+                    ("CDSAPI_KEY", True),
+                    ("CDSAPI_URL", False),
+                ),
+            ),
         ):
-            ttk.Label(nasa_frame, text=label).grid(row=row, column=0, sticky=tk.W, pady=2)
-            ttk.Entry(nasa_frame, textvariable=var, show="*" if masked else "", width=28).grid(
-                row=row, column=1, sticky=tk.EW, padx=(6, 0), pady=2
-            )
-        nasa_frame.columnconfigure(1, weight=1)
+            frame = ttk.LabelFrame(right_col, text=title, padding=8)
+            frame.pack(fill=tk.X, pady=(0, 6))
+            for row, (key, masked) in enumerate(keys):
+                var = self.account_vars[key] = tk.StringVar()
+                ttk.Label(frame, text=key).grid(row=row, column=0, sticky=tk.W, pady=2)
+                ttk.Entry(frame, textvariable=var, show="*" if masked else "", width=28).grid(
+                    row=row, column=1, sticky=tk.EW, padx=(6, 0), pady=2
+                )
+            frame.columnconfigure(1, weight=1)
 
         ttk.Checkbutton(
             parent,
@@ -710,10 +727,10 @@ class LauncherApp(tk.Tk):
                     ".env đã có đủ khóa bảo mật (giữ nguyên trừ khi chọn sinh lại)."
                 )
 
-        ed = read_earthdata(root)
-        self.earthdata_user_var.set(ed.get("EARTHDATA_USERNAME", ""))
-        self.earthdata_pass_var.set("")
-        self.earthdata_token_var.set("")
+        accounts = read_source_accounts(root)
+        for key, var in self.account_vars.items():
+            # Chỉ hiện lại giá trị không phải secret (tên đăng nhập, URL); mật khẩu/token luôn để trống
+            var.set(accounts.get(key, "") if key in self._PLAIN_ACCOUNT_KEYS else "")
 
     def _update_stations_availability(self, root: Path) -> None:
         stations_dir = root / "stations"
@@ -946,18 +963,16 @@ class LauncherApp(tk.Tk):
                 self._collect_env_settings(),
                 regenerate_secrets=self.regen_secrets_var.get(),
             )
-            saved_ed = save_earthdata(
-                root,
-                username=self.earthdata_user_var.get(),
-                password=self.earthdata_pass_var.get(),
-                token=self.earthdata_token_var.get(),
+            saved_ed = save_source_accounts(
+                root, {key: var.get() for key, var in self.account_vars.items()}
             )
         except EnvConfigError as exc:
             messagebox.showerror("Lưu cấu hình thất bại", str(exc))
             return
         self.regen_secrets_var.set(False)
-        self.earthdata_pass_var.set("")
-        self.earthdata_token_var.set("")
+        for key, var in self.account_vars.items():
+            if key not in self._PLAIN_ACCOUNT_KEYS:
+                var.set("")
         self._load_env_into_form(root)
         self._update_urls_summary(root)
         self._log(
@@ -965,7 +980,7 @@ class LauncherApp(tk.Tk):
             f"cập nhật: {', '.join(plan.updated) or '0'})"
         )
         if saved_ed:
-            self._log(f"[.env] Đã ghi tài khoản Earthdata vào .env: {', '.join(saved_ed)}")
+            self._log(f"[.env] Đã ghi tài khoản nguồn dữ liệu vào .env: {', '.join(saved_ed)}")
         if plan.warnings:
             messagebox.showwarning("Cảnh báo cấu hình", "\n".join(plan.warnings))
 

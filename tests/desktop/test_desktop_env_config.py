@@ -382,3 +382,34 @@ def test_earthdata_creates_backup_of_existing_env(repo):
     ec.save_earthdata(repo, username="new")
     assert (repo / ".env.bak").read_text(encoding="utf-8") == "EARTHDATA_USERNAME=old\n"
     assert ec.read_earthdata(repo) == {"EARTHDATA_USERNAME": "new"}
+
+
+# ---------------------------------------------------------------- tài khoản mọi nguồn (Earthdata, GOSAT-2, CDS)
+def test_source_accounts_roundtrip_covers_gosat2_and_cds(repo):
+    (repo / ".env").write_text("POSTGRES_PASSWORD=x\n", encoding="utf-8")
+    written = ec.save_source_accounts(
+        repo,
+        {
+            "GOSAT2_USER": "nies_user",
+            "GOSAT2_PASSWORD": "pw",
+            "CDSAPI_KEY": "0123-abcd",
+            "CDSAPI_URL": "https://cds.climate.copernicus.eu/api",
+            "EARTHDATA_TOKEN": "",  # rỗng: bỏ qua
+        },
+    )
+    assert written == ("GOSAT2_USER", "GOSAT2_PASSWORD", "CDSAPI_KEY", "CDSAPI_URL")
+    got = ec.read_source_accounts(repo)
+    assert got["CDSAPI_URL"] == "https://cds.climate.copernicus.eu/api"
+    assert got["GOSAT2_USER"] == "nies_user" and "EARTHDATA_TOKEN" not in got
+    assert ec.parse_env((repo / ".env").read_text(encoding="utf-8"))["POSTGRES_PASSWORD"] == "x"
+
+
+def test_source_accounts_reject_keys_outside_the_whitelist(repo):
+    with pytest.raises(ec.EnvConfigError, match="POSTGRES_PASSWORD"):
+        ec.save_source_accounts(repo, {"POSTGRES_PASSWORD": "x"})
+    assert not (repo / ".env").exists()
+
+
+def test_source_accounts_blank_does_not_touch_the_filesystem(repo):
+    assert ec.save_source_accounts(repo, {"CDSAPI_KEY": " ", "GOSAT2_USER": None}) == ()
+    assert not (repo / ".env").exists()

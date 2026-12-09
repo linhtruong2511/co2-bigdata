@@ -6,7 +6,7 @@
 
 ## Hiện trạng (2026-12-10)
 
-- **Xong:** M1, M3, M4 (OCO-2 và GOSAT-2, nạp cục bộ), hai DAG (`dag_ingest_oco2`, `dag_process_xco2`), API M6 + giao diện `web/` (Explorer, lưới ngày/tháng, trạm, kho dữ liệu, pipeline, sao lưu, người dùng), đăng nhập một vai trò, sao lưu/khôi phục, Desktop App (phần mã). Mốc demo 1–3 đã nghiệm thu trên dữ liệu thật.
+- **Xong:** M1, M3, M4 (OCO-2, GOSAT-2, ACOS GOSAT, OCO-3 và ERA5; nạp cục bộ hoặc tải từ nguồn), hai DAG (`dag_ingest_sources`, `dag_process_xco2`), API M6 + giao diện `web/` (Explorer, lưới ngày/tháng, trạm, kho dữ liệu, pipeline, sao lưu, người dùng), đăng nhập một vai trò, sao lưu/khôi phục, Desktop App (phần mã). Mốc demo 1–3 đã nghiệm thu trên dữ liệu thật.
 - **Chưa có:** M5 (nội suy → COG), M7 (GeoNode), ERA5, ghép sounding ↔ trạm.
 - **Thứ tự ưu tiên hiện hành:** (0) **S. Thêm nguồn dữ liệu (GOSAT-2, ACOS GOSAT, OCO-3, ERA5) theo yêu cầu 2026-12-10**; (1) U4.2 theo yêu cầu 2026-12-09; (2) đường găng MVP **A → B → C**; (3) dữ liệu và nợ kỹ thuật chạy xen kẽ, không chặn nhau.
 
@@ -19,58 +19,62 @@ Phạm vi đã chốt: **cả chuỗi tới lưới** (connector → RAW → x�
 **Quyết định đã chốt:** dùng **một DAG ingest duy nhất nhận tham số `source`** (không tách DAG theo nguồn), nên đổi tên `dag_ingest_oco2` cho hết nghĩa "chỉ OCO-2" (tên mới đề xuất `dag_ingest_sources`, chốt ở S5). Đánh đổi: ít tệp, ít chỗ hỏng, nhưng các nguồn dùng chung lịch/pause/retry; đổi `dag_id` làm mất lịch sử run cũ trên Airflow UI.
 
 ### S1. Đăng ký nguồn (refactor, không đổi hành vi OCO-2)
-- [ ] Thêm bảng `SourceSpec` ở `co2.domain` (source, product, version, `concept_id`, regex tên tệp → ngày và phiên bản, hậu tố tệp, hàm đường dẫn RAW); khai báo `oco2`, `gosat2` vào bảng trước
-- [ ] Thay các nhánh `if source == ...` ở `domain.sounding_*`/`default_product_for`/`detect_sounding_source`, `ingestion/registrar.py`, `processing/reader.py`, `processing/discover.py` bằng tra bảng
-- [ ] Thêm hàm đường dẫn RAW cho `acos` và `oco3` ở `storage/paths.py` (theo mẫu `raw_oco2`, có test)
-- [ ] Toàn bộ test hiện có của OCO-2/GOSAT-2 **giữ nguyên kết quả** (lưới an toàn của refactor)
+- [x] Thêm bảng `SourceSpec` ở `co2.domain` (source, product, version, `concept_id`, regex tên tệp → ngày và phiên bản, hậu tố tệp, hàm đường dẫn RAW); khai báo `oco2`, `gosat2` vào bảng trước
+- [x] Thay các nhánh `if source == ...` ở `domain.sounding_*`/`default_product_for`/`detect_sounding_source`, `ingestion/registrar.py`, `processing/reader.py`, `processing/discover.py` bằng tra bảng
+- [x] Thêm hàm đường dẫn RAW cho `acos` và `oco3` ở `storage/paths.py` (theo mẫu `raw_oco2`, có test)
+- [x] Toàn bộ test hiện có của OCO-2/GOSAT-2 **giữ nguyên kết quả** (lưới an toàn của refactor)
 
 ### S2. Connector ACOS GOSAT và OCO-3 (Earthdata, dùng chung tài khoản với OCO-2)
-- [ ] Tra `concept_id` và quy ước tên tệp thật trên GES DISC bằng `earthaccess` (ACOS: bản 11.0 theo prototype; OCO-3 Lite): **cần mạng và tài khoản**, ghi kết quả vào `SourceSpec`
-- [ ] Tổng quát hóa `EarthdataConnector` theo `SourceSpec` (thay regex `oco2_LtCO2_` cứng); `run_ingest(source=...)` và CLI `python -m co2.ingestion --source acos|oco3`
-- [ ] `get_watermark` và thu nhận tăng dần tách riêng theo `(source, product, version)`
-- [ ] Test với `client` giả (cùng kiểu test OCO-2); thử `--dry-run` rồi tải thật 1–3 ngày mỗi nguồn
-- [ ] Mở rộng `co2.ingestion local` (`SOURCES`, `_SUFFIX_BY_SOURCE`) cho hai nguồn mới nếu cần nạp từ thư mục
+- [x] Tra `concept_id` và quy ước tên tệp thật trên GES DISC bằng `earthaccess` (ACOS: bản 11.0 theo prototype; OCO-3 Lite): **cần mạng và tài khoản**, ghi kết quả vào `SourceSpec`
+- [x] Tổng quát hóa `EarthdataConnector` theo `SourceSpec` (thay regex `oco2_LtCO2_` cứng); `run_ingest(source=...)` và CLI `python -m co2.ingestion --source acos|oco3`
+- [x] `get_watermark` và thu nhận tăng dần tách riêng theo `(source, product, version)`
+- [x] Test với `client` giả (cùng kiểu test OCO-2); thử `--dry-run` rồi tải thật 1–3 ngày mỗi nguồn
+- [x] Mở rộng `co2.ingestion local` (`SOURCES`, `_SUFFIX_BY_SOURCE`) cho hai nguồn mới nếu cần nạp từ thư mục
 
 ### S2b. Connector GOSAT-2 (NIES SFTP, `prdct.gosat-2.nies.go.jp`)
-- [ ] Port `legacy/m1-thu-nhận/connectors/gosat2_sftp.py` sang `SourceConnector` mới (`paramiko` thành extra `ingestion`); `search` duyệt `<root>/<version>/<năm>` và lấy ngày từ tên tệp bằng `domain.gosat2_day_from_name` (không dùng regex `20\d{6}` lỏng của prototype); `download` ghi `.part` rồi đổi tên, so kích thước `sftp.stat` với kích thước tải về
-- [ ] Biến môi trường `GOSAT2_USER`/`GOSAT2_PASSWORD` (thêm vào `.env.example`; chuyển qua Compose cho `airflow-*` như `EARTHDATA_*`); phân loại lỗi: sai mật khẩu (`paramiko.AuthenticationException`) → `AuthenticationError`, lỗi mạng/timeout/SSH → `TransientDownloadError`, thiếu tệp → `DownloadError`
-- [ ] Chốt `version` của sản phẩm FTS-2 SWFP (prototype chưa chọn; liệt kê bằng `list_versions()` trên tài khoản thật, so với phiên bản 899 tệp đã nạp cục bộ để không tạo khóa `raw_files` trùng nghĩa khác `version`)
-- [ ] **Chặn nhẹ:** prototype **chưa từng chạy** với tài khoản thật, nên đường dẫn `root`, tên tệp và quyền truy cập phải kiểm bằng `--dry-run` trước khi tải; cần mạng tới host NIES
-- [ ] Test với SFTP giả (không cần mạng), rồi tải thật 1–3 ngày; xác nhận `ingest_local_file` nhận `source=gosat2` qua `run_ingest(source='gosat2')` và `validate` dùng `GOSAT2_VARS`
+- [x] Port `legacy/m1-thu-nhận/connectors/gosat2_sftp.py` sang `SourceConnector` mới (`paramiko` thành extra `ingestion`); `search` duyệt `<root>/<version>/<năm>` và lấy ngày từ tên tệp bằng `domain.gosat2_day_from_name` (không dùng regex `20\d{6}` lỏng của prototype); `download` ghi `.part` rồi đổi tên, so kích thước `sftp.stat` với kích thước tải về
+- [x] Biến môi trường `GOSAT2_USER`/`GOSAT2_PASSWORD` (thêm vào `.env.example`; chuyển qua Compose cho `airflow-*` như `EARTHDATA_*`); phân loại lỗi: sai mật khẩu (`paramiko.AuthenticationException`) → `AuthenticationError`, lỗi mạng/timeout/SSH → `TransientDownloadError`, thiếu tệp → `DownloadError`
+- [x] Chốt `version` của sản phẩm FTS-2 SWFP (prototype chưa chọn; liệt kê bằng `list_versions()` trên tài khoản thật, so với phiên bản 899 tệp đã nạp cục bộ để không tạo khóa `raw_files` trùng nghĩa khác `version`)
+- [x] **Chặn nhẹ:** prototype **chưa từng chạy** với tài khoản thật, nên đường dẫn `root`, tên tệp và quyền truy cập phải kiểm bằng `--dry-run` trước khi tải; cần mạng tới host NIES
+- [x] Test với SFTP giả (không cần mạng), rồi tải thật 1–3 ngày; xác nhận `ingest_local_file` nhận `source=gosat2` qua `run_ingest(source='gosat2')` và `validate` dùng `GOSAT2_VARS`
 
 ### S3. Xử lý xuống lưới cho ACOS và OCO-3 (GOSAT-2 đã có M4, chỉ cần chạy cho tệp mới tải)
-- [ ] `processing/reader.py` nhận hai nguồn mới (cùng biến Lite nên dùng lại đường đọc OCO-2)
-- [ ] Chạy M4 ra `processed/grid/<source>/xco2_daily_0p1deg.zarr` và Parquet `processed/soundings/source=<source>/...` (đường dẫn đã hỗ trợ `source`)
-- [ ] `orchestration.process_step` đang **gắn cứng** `("oco2", "gosat2")` khi `source="all"` (và `monthly_step`): đổi sang lấy danh sách nguồn từ `SourceSpec`; `dag_process_xco2` thêm tham số `source` (`all` hoặc một nguồn) để chạy riêng từng nguồn
-- [ ] `run_monthly()` cho nguồn mới; `api/grid.py` (`Source = Literal["oco2", "gosat2"]`, docstring và mọi endpoint `/grid/*`), `api/repo.py` (lọc trạng thái xử lý chỉ cho `oco2|gosat2`: dòng 64–66, nên tệp ACOS/OCO-3 sẽ không có trạng thái OK/ERROR/PENDING), `api/analytics.py` (tên vệ tinh chữ hoa ↔ `source=`), `analysis/datasources.py` nhận `source` mới; `metadata.satellites` hiện đúng danh sách
-- [ ] Test golden/nhỏ cho từng nguồn; kiểm tệp có 0 sounding trong AOI vẫn `REGISTERED` (footprint `NULL`)
+- [x] `processing/reader.py` nhận hai nguồn mới (cùng biến Lite nên dùng lại đường đọc OCO-2)
+- [x] Chạy M4 ra `processed/grid/<source>/xco2_daily_0p1deg.zarr` và Parquet `processed/soundings/source=<source>/...` (đường dẫn đã hỗ trợ `source`)
+- [x] `orchestration.process_step` đang **gắn cứng** `("oco2", "gosat2")` khi `source="all"` (và `monthly_step`): đổi sang lấy danh sách nguồn từ `SourceSpec`; `dag_process_xco2` thêm tham số `source` (`all` hoặc một nguồn) để chạy riêng từng nguồn
+- [x] `run_monthly()` cho nguồn mới; `api/grid.py` (`Source = Literal["oco2", "gosat2"]`, docstring và mọi endpoint `/grid/*`), `api/repo.py` (lọc trạng thái xử lý chỉ cho `oco2|gosat2`: dòng 64–66, nên tệp ACOS/OCO-3 sẽ không có trạng thái OK/ERROR/PENDING), `api/analytics.py` (tên vệ tinh chữ hoa ↔ `source=`), `analysis/datasources.py` nhận `source` mới; `metadata.satellites` hiện đúng danh sách
+- [x] Test golden/nhỏ cho từng nguồn; kiểm tệp có 0 sounding trong AOI vẫn `REGISTERED` (footprint `NULL`)
 
 ### S4. ERA5 (CDS): RAW → lưới phụ trợ
-- [ ] Port `cds_era5.py` sang `SourceConnector` mới: `search` mỗi ngày một `RemoteFile` (cắt theo `ERA5_LATENCY_DAYS`), `download` gom theo tháng, tách theo ngày UTC; phân loại lỗi (401/403/license → `AuthenticationError`, không retry)
-- [ ] Validator ERA5 (biến `u10, v10, t2m, blh, sp, tp`, trục `valid_time`, đủ 24 giờ) và đăng ký `raw_files` (`source='era5'`, `product='single-levels'`) với đường dẫn `paths.raw_era5`; thêm extra `cdsapi` vào `pyproject.toml`, `CDSAPI_KEY`/`CDSAPI_URL` vào `.env.example`
-- [ ] Port `aux_regrid.py` thành bước M4.6: ERA5 → lưới 0,1° ngày ghi `processed/grid/aux_daily_0p1deg.zarr` (`paths.grid_aux_zarr`); khóa idempotent theo `processing_runs` (`stage='aux'`)
-- [ ] **Chặn:** cần token CDS và đã chấp nhận license dataset; CDS xếp hàng chậm (prototype mới tải thật tháng 01/2026)
-- [ ] Test connector với client CDS giả; kiểm một tháng thật
+- [x] Port `cds_era5.py` sang `SourceConnector` mới: `search` mỗi ngày một `RemoteFile` (cắt theo `ERA5_LATENCY_DAYS`), `download` gom theo tháng, tách theo ngày UTC; phân loại lỗi (401/403/license → `AuthenticationError`, không retry)
+- [x] Validator ERA5 (biến `u10, v10, t2m, blh, sp, tp`, trục `valid_time`, đủ 24 giờ) và đăng ký `raw_files` (`source='era5'`, `product='single-levels'`) với đường dẫn `paths.raw_era5`; thêm extra `cdsapi` vào `pyproject.toml`, `CDSAPI_KEY`/`CDSAPI_URL` vào `.env.example`
+- [x] Port `aux_regrid.py` thành bước M4.6: ERA5 → lưới 0,1° ngày ghi `processed/grid/aux_daily_0p1deg.zarr` (`paths.grid_aux_zarr`); khóa idempotent theo `processing_runs` (`stage='aux'`)
+- [x] **Chặn:** cần token CDS và đã chấp nhận license dataset; CDS xếp hàng chậm (prototype mới tải thật tháng 01/2026)
+- [x] Test connector với client CDS giả
+- [ ] Kiểm **một tháng thật** (mới tải thật 2 ngày 2026-11-01/02, ~vài MB/ngày; chưa thử yêu cầu gom cả tháng 30 ngày và hàng đợi CDS lúc đông)
 
 ### S5. DAG, giao diện, tài liệu
-- [ ] Đổi tên `dags/dag_ingest_oco2.py` → `dag_ingest_sources.py` (tên chốt ở đây), thêm tham số `source` (`oco2|gosat2|acos|oco3|era5`); `orchestration.ingest_step` nhận `source`; Asset `raw_xco2` chỉ phát cho nguồn sounding, ERA5 phát `raw_aux` (xem `co2_assets.py`)
-- [ ] **API chạy pipeline:** `co2/api/pipelines.py` (`PIPELINE_DAGS`, `RUN_PARAMS`, `RunRequest` thêm trường `source` kiểu enum, `build_conf` kiểm `source` hợp lệ và nhánh `if dag_id == "dag_ingest_oco2"` đổi theo `dag_id` mới), `co2/run_params.py` (thêm `check_source`; docstring nói "hai DAG"), `tests/api/test_pipelines.py` (12 chỗ), `tests/api/test_airflow.py`. Tham số `source` là **bắt buộc** hay mặc định `oco2`? Chọn mặc định `oco2` để lịch chạy hằng ngày cũ không đổi hành vi
-- [ ] **Màn Pipeline** (`web/src/views/admin/PipelinesView.tsx`, `web/src/utils/pipelineForm.ts`, `web/src/types/pipeline.ts`): đổi hằng `INGEST_DAG`; tiêu đề `DAG_TITLE` hiện "Thu nhận OCO-2 (M1)" thành tên chung; thêm **ô chọn nguồn** (`oco2|gosat2|acos|oco3|era5`) vào form chạy thủ công của cả DAG ingest và DAG xử lý (thêm `source` vào `IRunForm`, `buildRequest`, `formErrors`); cảnh báo theo nguồn (ví dụ ERA5: bị cắt theo độ trễ ~5 ngày, GOSAT-2: cần tài khoản NIES; `lookback_days`/`retry_rejected` chỉ áp cho nguồn có watermark); nhãn lịch sử run hiện `source` của run (đọc từ `conf`); thêm test cho `pipelineForm.ts`
-- [ ] **Màn Kho dữ liệu và Tổng quan** (`DataLakeView.tsx`, `AdminOverviewView.tsx`): bộ lọc nguồn của danh sách tệp RAW và cây phân vùng Parquet hiện nguồn mới; số liệu `by_source` đã sinh động theo dữ liệu nên chỉ cần kiểm lại; tệp ERA5 không có sounding nên phải hiển thị khác (không có cột trạng thái lưới/sounding)
-- [ ] **Giao diện Explorer và lưới** đang có **hai vệ tinh cứng**: `FilterPanel.tsx` (bảng nhãn nguồn, dòng 35, mặc định `['OCO2']`), `TimeSeriesChart.tsx` (chỉ vẽ hai chuỗi `OCO2`/`GOSAT2`, `satKey` cứng), `GridPanel.tsx` (`SOURCE_LABELS` chỉ hai nguồn), `types/grid.ts`, `useGridStore.ts`, `SoundingTooltip.tsx`, `PublishModal.tsx`, và các chuỗi chữ "NASA OCO-2 & JAXA GOSAT-2" ở `Header.tsx`, `ColorLegend.tsx`, `AnalyticsPanel.tsx`, `FilterPanel.tsx`. Cần một bảng nguồn dùng chung (nhãn, cơ quan, màu) thay vì cứng từng nơi, và biểu đồ chuỗi thời gian vẽ động theo số nguồn
-- [ ] **Desktop App** Tab 6 "Nạp dữ liệu vệ tinh" (`desktop/ui/app.py`, `desktop/core/init_flow.py`): ô chọn nguồn nạp cục bộ thêm `acos`/`oco3` nếu S2 mở rộng `co2.ingestion local`; thêm `GOSAT2_USER`/`GOSAT2_PASSWORD` và `CDSAPI_KEY` vào bước cấu hình `.env` (Tab 2, `desktop/core/env_config.py`)
-- [ ] Đổi tên trong tài liệu: `README.md`, `AGENTS.MD`, `architecture.md`, `huong_dan_van_hanh_pipeline.md`, `scope-mvp.md`, `thiet_ke_chi_tiet_...md`; cập nhật `architecture.md` (mục M1, M2, M4, trạng thái GOSAT/ERA5 hết **[HOÃN]**) và `scope-mvp.md` dòng GOSAT
-- [ ] Pool `nasa_earthdata` dùng chung cho `oco2|acos|oco3`; `gosat2` (NIES) và ERA5 (CDS) mỗi nguồn một pool riêng vì máy chủ và hạn mức khác nhau, tạo trong `deploy/airflow/init.sh`
-- [ ] Build lại image `co2-airflow` (đổi code `co2`), khởi động lại `dask-worker`; DAG mới tạo ở trạng thái paused
+- [x] Đổi tên `dags/dag_ingest_oco2.py` → `dag_ingest_sources.py` (tên chốt ở đây), thêm tham số `source` (`oco2|gosat2|acos|oco3|era5`); `orchestration.ingest_step` nhận `source`; Asset `raw_xco2` chỉ phát cho nguồn sounding, ERA5 phát `raw_aux` (xem `co2_assets.py`)
+- [x] **API chạy pipeline:** `co2/api/pipelines.py` (`PIPELINE_DAGS`, `RUN_PARAMS`, `RunRequest` thêm trường `source` kiểu enum, `build_conf` kiểm `source` hợp lệ và nhánh `if dag_id == "dag_ingest_oco2"` đổi theo `dag_id` mới), `co2/run_params.py` (thêm `check_source`; docstring nói "hai DAG"), `tests/api/test_pipelines.py` (12 chỗ), `tests/api/test_airflow.py`. Tham số `source` là **bắt buộc** hay mặc định `oco2`? Chọn mặc định `oco2` để lịch chạy hằng ngày cũ không đổi hành vi
+- [x] **Màn Pipeline** (`web/src/views/admin/PipelinesView.tsx`, `web/src/utils/pipelineForm.ts`, `web/src/types/pipeline.ts`): đổi hằng `INGEST_DAG`; tiêu đề `DAG_TITLE` hiện "Thu nhận OCO-2 (M1)" thành tên chung; thêm **ô chọn nguồn** (`oco2|gosat2|acos|oco3|era5`) vào form chạy thủ công của cả DAG ingest và DAG xử lý (thêm `source` vào `IRunForm`, `buildRequest`, `formErrors`); cảnh báo theo nguồn (ví dụ ERA5: bị cắt theo độ trễ ~5 ngày, GOSAT-2: cần tài khoản NIES; `lookback_days`/`retry_rejected` chỉ áp cho nguồn có watermark); nhãn lịch sử run hiện `source` của run (đọc từ `conf`); thêm test cho `pipelineForm.ts` *(chưa làm: `web/` chưa có test runner (vitest); kiểm bằng `tsc -b` + `oxlint`, chưa chạy thử trên trình duyệt)*
+- [x] **Màn Kho dữ liệu và Tổng quan** (`DataLakeView.tsx`, `AdminOverviewView.tsx`): bộ lọc nguồn của danh sách tệp RAW và cây phân vùng Parquet hiện nguồn mới; số liệu `by_source` đã sinh động theo dữ liệu nên chỉ cần kiểm lại; tệp ERA5 không có sounding nên phải hiển thị khác (không có cột trạng thái lưới/sounding)
+- [x] **Giao diện Explorer và lưới** đang có **hai vệ tinh cứng**: `FilterPanel.tsx` (bảng nhãn nguồn, dòng 35, mặc định `['OCO2']`), `TimeSeriesChart.tsx` (chỉ vẽ hai chuỗi `OCO2`/`GOSAT2`, `satKey` cứng), `GridPanel.tsx` (`SOURCE_LABELS` chỉ hai nguồn), `types/grid.ts`, `useGridStore.ts`, `SoundingTooltip.tsx`, `PublishModal.tsx`, và các chuỗi chữ "NASA OCO-2 & JAXA GOSAT-2" ở `Header.tsx`, `ColorLegend.tsx`, `AnalyticsPanel.tsx`, `FilterPanel.tsx`. Cần một bảng nguồn dùng chung (nhãn, cơ quan, màu) thay vì cứng từng nơi, và biểu đồ chuỗi thời gian vẽ động theo số nguồn
+- [x] **Desktop App** Tab 6 "Nạp dữ liệu vệ tinh" (`desktop/ui/app.py`, `desktop/core/init_flow.py`): ô chọn nguồn nạp cục bộ thêm `acos`/`oco3` nếu S2 mở rộng `co2.ingestion local`; thêm `GOSAT2_USER`/`GOSAT2_PASSWORD` và `CDSAPI_KEY` vào bước cấu hình `.env` (Tab 2, `desktop/core/env_config.py`)
+- [x] Đổi tên trong tài liệu: `README.md`, `AGENTS.MD`, `architecture.md`, `huong_dan_van_hanh_pipeline.md`, `scope-mvp.md`, `thiet_ke_chi_tiet_...md`; cập nhật `architecture.md` (mục M1, M2, M4, trạng thái GOSAT/ERA5 hết **[HOÃN]**) và `scope-mvp.md` dòng GOSAT
+- [x] Pool `nasa_earthdata` dùng chung cho `oco2|acos|oco3`; `gosat2` (NIES) và ERA5 (CDS) mỗi nguồn một pool riêng vì máy chủ và hạn mức khác nhau, tạo trong `deploy/airflow/init.sh`
+- [x] Build lại image `co2-airflow` (đổi code `co2`), khởi động lại `dask-worker`; DAG mới tạo ở trạng thái paused *(2026-12-10: đã build, `docker compose up -d`, pool mới có, `dag_ingest_sources` nạp không lỗi, đang paused; DAG cũ `dag_ingest_oco2` đang **bỏ pause** nên cần bỏ pause DAG mới để giữ lịch hằng ngày)*
+- [ ] Build lại image `co2-api` và `co2-web` (đổi code `co2.api` và `web/`) rồi kiểm giao diện trên trình duyệt: nguồn mới ở Explorer/lưới, form Pipeline (ô `source`), Kho dữ liệu (lọc nguồn, ERA5), Tổng quan (`processing_aux`)
 
 ---
 
 ## 1. Làm ngay
 
-### 1.1 U4.2 Xử lý/nội suy (cờ `processing` đã bật; lát 1 hạ tầng xong 2026-12-09)
-Backend `co2.analysis` + `/admin/processing/*`, tác vụ chạy tiến trình con cục bộ, file/mô hình ở volume `analysis_data` (người dùng chọn, không qua Airflow/S3). Bảy loại tác vụ hiện trả **501**.
-- [ ] **Lát 2 – làm được ngay:** khôi phục dữ liệu thiếu (`imputation_*`) và lõi nội suy `co2_map`; cần extra `analysis` (PyTorch/PyPOTS ở `analysis-dl`)
-- [ ] Thêm `.[api,analysis]` vào `deploy/api/Dockerfile` rồi build lại image `api`; kiểm build image, giao diện trên trình duyệt và S3/Postgres thật (lát 1 chỉ kiểm cú pháp compose và test)
+### 1.1 U4.2 Xử lý/nội suy (cờ `processing` đã bật; lát 1 hạ tầng xong 2026-12-09, lát 2 code xong 2026-12-10)
+Backend `co2.analysis` + `/admin/processing/*`, tác vụ chạy tiến trình con cục bộ, file/mô hình ở volume `analysis_data` (người dùng chọn, không qua Airflow/S3). Ba loại tác vụ chạy được (`imputation_benchmark`, `imputation_run`, `co2_map`); bốn loại còn lại trả **501**.
+- [x] **Lát 2 – khôi phục dữ liệu thiếu (`imputation_*`) và nội suy bản đồ `co2_map`** (`co2.analysis.imputation`, `mapping`, `util`); extra `analysis` thêm `lightgbm`, `scipy`, ghim phiên bản; `analysis-dl` = `torch>=2.2` + `pypots>=0.8`. Test: `tests/analysis/test_imputation.py` (gồm SAITS/BRITS), `test_mapping.py`
+- [x] `deploy/api/Dockerfile` cài `.[api,analysis,analysis-dl]` (torch bản CPU, `libgomp1` cho LightGBM/XGBoost); tắt học sâu bằng `--build-arg INSTALL_DL=false`
+- [ ] Build lại image `co2-api` trên stack đang chạy (`docker compose up -d --build api`) rồi kiểm giao diện `/processing` trên trình duyệt và với S3/Postgres thật: chạy thử `imputation_run` với kho trạm Parquet và `co2_map` với ranh giới Quảng Ninh (mới kiểm bằng dữ liệu giả lập)
+- [ ] Đối chiếu kết quả với số liệu báo cáo (legacy đã đối chiếu: LOSO RMSE 65,5 / 65,3 / 60,5 ppm) khi có dữ liệu CO2 trạm + XCO2; `dl_models.py` (ResMLP, FT-Transformer) chưa port vì chỉ `xco2_*` dùng
 - [ ] *(chặn: cần dữ liệu CO2 máy cầm tay hoặc mô hình đã huấn luyện)* `co_model_train`, `co_to_co2`, `xco2_model_train`, `xco2_to_co2`
 - [ ] Sao lưu volume `analysis_data` (nằm ngoài S3/Postgres nên `co2.backup` chưa bao gồm)
 - [ ] Về sau: chuyển tác vụ sang Airflow/S3 nếu cần (hiện tranh tài nguyên với API)
@@ -81,11 +85,11 @@ Tình trạng (cuối 2026-12-09): GOSAT-2 899/899 đã xong M1 + M4. OCO-2 v11.
 - [ ] Chạy lại `python -m co2.ingestion local --src "D:\data\carbon\Co2Data" --source oco2 --process --workers 4` (idempotent): nạp 179 tệp còn thiếu và chạy M4 cho ~400 tệp chưa xử lý
 - [ ] Chạy `monthly.run_monthly()` trên S3 thật cho các tháng mới và thêm test trong `tests/processing/`
 - [ ] Kiểm tra `processed/soundings/.../month=01/` còn `part-0.parquet` cũ không; nếu còn thì xóa rồi chạy lại `--force` cho tháng 1 (không thì đọc cả thư mục tháng bị trùng dòng)
-- [ ] **Quyết định:** backfill từ NASA (~1 năm, ~24 giờ vì ~0,2 MB/s) còn cần không, khi đã có kho cục bộ? `dag_ingest_oco2` vẫn thu tăng dần phần mới
+- [ ] **Quyết định:** backfill từ NASA (~1 năm, ~24 giờ vì ~0,2 MB/s) còn cần không, khi đã có kho cục bộ? `dag_ingest_sources` (mặc định `source=oco2`) vẫn thu tăng dần phần mới
 
 ### 1.3 Dọn sau khi gộp `.env` (2026-12-10)
-- [ ] Kiểm `.env` đúng rồi xóa `.env.root-old` và `.env.deploy-old` (chứa secret, đã bị `.gitignore` chặn)
-- [ ] `docker compose up -d` lần đầu từ **gốc repo** để tạo lại scheduler theo cấu hình mới; xác nhận `dag_ingest_oco2` vẫn thấy `EARTHDATA_*`
+- [x] Kiểm `.env` đúng rồi xóa `.env.root-old` và `.env.deploy-old` (chứa secret, đã bị `.gitignore` chặn)
+- [ ] `docker compose up -d` lần đầu từ **gốc repo** để tạo lại scheduler theo cấu hình mới; xác nhận `dag_ingest_sources` vẫn thấy `EARTHDATA_*`
 - [ ] Máy khác đang có `deploy/.env` riêng: gộp tay vào `.env` gốc; `BACKUP_HOST_DIR` tương đối giờ tính từ gốc repo (`../x` cũ → `./x`)
 
 ### 1.4 Desktop App (phần mã xong; còn đóng gói và kiểm thật)
@@ -99,7 +103,7 @@ Tình trạng (cuối 2026-12-09): GOSAT-2 899/899 đã xong M1 + M4. OCO-2 v11.
 Thứ tự đã chốt: **A → B → C** (D, E chạy nền/xen kẽ).
 
 ### A. Airflow: xác nhận chuỗi tự động (phần còn lại)
-- [ ] Xác nhận trên stack thật chuỗi `dag_ingest_oco2` → Asset → `dag_process_xco2`: run theo lịch đầu tiên ở chế độ tăng dần phải tải ~22 tệp NASA ≈ 80 phút (~3,8 phút/tệp)
+- [ ] Xác nhận trên stack thật chuỗi `dag_ingest_sources` → Asset → `dag_process_xco2`: run theo lịch đầu tiên ở chế độ tăng dần phải tải ~22 tệp NASA ≈ 80 phút (~3,8 phút/tệp)
 - [ ] Run ingest "không có tệp mới" kết thúc thành công; cách ly một tệp hỏng qua Airflow (đã có test ở mức package)
 - [ ] Ảnh chụp UI để trình diễn và đo thời gian một run đầy đủ
 
@@ -168,7 +172,7 @@ Người dùng đã có project chạy trên nền GeoNode; nếu bản đồ do
 ## 5. Sau MVP
 
 ### AI + MLOps (T11–T15)
-- [ ] ERA5: connector + đưa về lưới 0,1° (regrid; tham chiếu `legacy/m1-thu-nhận/connectors/cds_era5.py`, `legacy/m4-xu-ly-song-song/aux_regrid.py`); quyết định gộp vào `dag_ingest_oco2` hay script riêng. Lưu ý: `GOSAT2_*` và `CDSAPI_KEY` hiện **không** được truyền vào container; thêm lại cho scheduler khi làm
+- [x] ~~ERA5: connector + regrid~~ đã xong trong mục S4 (một DAG `dag_ingest_sources`, `GOSAT2_*`/`CDSAPI_*` đã truyền vào scheduler)
 - [ ] XGBoost/RF + độ bất định (quantile/ensemble), chia theo khối không gian–thời gian; champion phải thắng baseline nội suy theo RMSE trên tập kiểm tra cố định
 - [ ] MLflow (CSDL `mlflow`, artifact bucket `models`), `dag_train_model`
 - [ ] Thí nghiệm ablation đặc trưng trạm (phụ thuộc dữ liệu trạm, mục 4)

@@ -262,7 +262,7 @@ def test_xco2_inventory():
     _write("xco2", "x.csv", XC)
     inv = ds.xco2_inventory()
     assert inv["csv"][0]["rows"] == 5 and inv["csv"][0]["sources"]["OCO-2"] == 3
-    assert inv["parquet"] == {"OCO-2": 0, "GOSAT-2": 0}
+    assert inv["parquet"] == {"OCO-2": 0, "GOSAT-2": 0, "ACOS GOSAT": 0, "OCO-3": 0}
 
 
 def test_lake_file_window_includes_next_day_file(monkeypatch, real_lake_files):
@@ -287,3 +287,23 @@ def test_lake_file_window_includes_next_day_file(monkeypatch, real_lake_files):
 def test_qlabel():
     s = pd.Series(pd.to_datetime(["2025-01-15", "2025-05-01", "2025-12-31"]))
     assert ds.qlabel(s).tolist() == ["Q1-2025", "Q2-2025", "Q4-2025"]
+
+
+def test_satellite_names_cover_every_sounding_source():
+    for key, label in {
+        "OCO2": "OCO-2",
+        "OCO-2": "OCO-2",
+        "GOSAT2": "GOSAT-2",
+        "ACOS": "ACOS GOSAT",
+        "ACOSGOSAT": "ACOS GOSAT",
+        "OCO3": "OCO-3",
+        "OCO-3": "OCO-3",
+        "GOSAT": "GOSAT",
+    }.items():
+        assert ds.SAT_NAMES[key] == label
+    assert ds.LAKE_SOURCES == {
+        "OCO-2": "oco2",
+        "GOSAT-2": "gosat2",
+        "ACOS GOSAT": "acos",
+        "OCO-3": "oco3",
+    }

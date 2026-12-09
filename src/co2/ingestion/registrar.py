@@ -1,4 +1,4 @@
-"""M1.5 Raw Writer & Registrar: kiểm tra một tệp OCO-2 Lite cục bộ, đưa vào RAW, đăng ký `raw_files`.
+"""M1.5 Raw Writer & Registrar: kiểm tra một tệp nguồn cục bộ, đưa vào RAW, đăng ký `raw_files`.
 
 Dùng chung cho tệp vừa tải (4.5) và dữ liệu cũ trên đĩa (4.4), để hai nguồn đăng ký giống hệt nhau.
 
@@ -23,10 +23,17 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from co2 import domain
-from co2.ingestion.validator import LiteInfo, validate_gosat2, validate_lite
+from co2.ingestion.validator import LiteInfo, validator_for
 from co2.storage import paths
 from co2.storage.catalog import get_raw_file, register_raw_file, replace_rejected_raw_file
 from co2.storage.raw_io import upload_file
+
+
+def raw_key(source: str, version: str, day, file_name: str) -> str:
+    """Đường dẫn RAW (``bucket/key``) của một tệp theo nguồn (xem ``storage.paths``)."""
+    if domain.source_spec(source).is_sounding:
+        return paths.raw_sounding(source, version, day, file_name)
+    return paths.raw_era5_day(day, file_name)  # ERA5: không có version trong đường dẫn
 
 
 @dataclass(frozen=True)
@@ -61,24 +68,19 @@ def ingest_local_file(
 ) -> IngestResult:
     """Kiểm tra, tải lên ``raw/<source>/<version>/YYYY/MM/DD/<tên>`` và đăng ký một tệp.
 
-    Hỗ trợ OCO-2 (``.nc4``) và GOSAT-2 (``.h5``). Nếu không truyền ``source``/``product``/
-    ``version``, tự nhận diện từ tên tệp. Tệp hỏng **không** ném lỗi (trả về ``status="REJECTED"``)
-    để vòng lặp qua nhiều tệp không bị chặn.
+    Hỗ trợ mọi nguồn trong ``domain.SOURCES`` (OCO-2, GOSAT-2, ACOS GOSAT, OCO-3, ERA5). Nếu không
+    truyền ``source``/``product``/``version``, tự nhận diện từ tên tệp (tệp sounding; ERA5 phải
+    truyền ``source="era5"``). Tệp hỏng **không** ném lỗi (trả về ``status="REJECTED"``) để vòng
+    lặp qua nhiều tệp không bị chặn.
     """
     p = Path(path)
     src = source or domain.detect_sounding_source(p.name)
-    day = domain.sounding_day_from_name(src, p.name)
-    ver = version or domain.sounding_version_from_name(src, p.name)
-    prod = product or domain.default_product_for(src)
-
-    if src == domain.OCO2_SOURCE:
-        key = paths.raw_oco2(ver, day, p.name)
-        validator = validate_lite
-    elif src == domain.GOSAT2_SOURCE:
-        key = paths.raw_gosat2(ver, day, p.name)
-        validator = validate_gosat2
-    else:
-        raise ValueError(f"nguồn không hỗ trợ: {src!r}")
+    spec = domain.source_spec(src)
+    day = domain.source_day_from_name(src, p.name)
+    ver = version or domain.source_version_from_name(src, p.name)
+    prod = product or spec.product
+    key = raw_key(src, ver, day, p.name)
+    validator = validator_for(src)
 
     ident = {
         "source": src,

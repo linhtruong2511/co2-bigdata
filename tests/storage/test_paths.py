@@ -133,10 +133,37 @@ def test_raw_gosat2_and_grid_by_source():
     assert paths.grid_xco2_zarr(0.1) == "processed/grid/xco2_daily_0p1deg.zarr"
     assert paths.grid_xco2_zarr(0.1, source="oco2") == "processed/grid/xco2_daily_0p1deg.zarr"
     assert (
-        paths.grid_xco2_zarr(0.1, source="gosat2")
-        == "processed/grid/gosat2/xco2_daily_0p1deg.zarr"
+        paths.grid_xco2_zarr(0.1, source="gosat2") == "processed/grid/gosat2/xco2_daily_0p1deg.zarr"
     )
     assert (
         paths.grid_xco2_monthly_zarr(0.1, source="gosat2")
         == "processed/grid/gosat2/xco2_monthly_0p1deg.zarr"
     )
+
+
+def test_raw_acos_oco3_follow_the_same_layout_as_oco2():
+    d = date(2019, 8, 1)
+    assert paths.raw_oco3("11r", d, "oco3_LtCO2_190801_x.nc4") == (
+        "raw/oco3/v11r/2019/08/01/oco3_LtCO2_190801_x.nc4"
+    )
+    assert paths.raw_acos("V11.0", d, "acos_LtCO2_190801_x.nc4") == (
+        "raw/acos/v11.0/2019/08/01/acos_LtCO2_190801_x.nc4"
+    )
+    assert paths.raw_sounding("oco2", "11.3r", d, "f.nc4") == paths.raw_oco2("11.3r", d, "f.nc4")
+
+
+def test_raw_sounding_rejects_unsafe_segments():
+    d = date(2019, 8, 1)
+    for source in ("../x", "a/b", ""):
+        with pytest.raises(ValueError):
+            paths.raw_sounding(source, "v1", d, "f.nc4")
+    with pytest.raises(ValueError):
+        paths.raw_oco3("11r", d, "../f.nc4")
+
+
+def test_raw_era5_day():
+    assert paths.raw_era5_day(date(2026, 1, 15), "era5_sl_20260115.nc") == (
+        "raw/era5/2026/01/15/era5_sl_20260115.nc"
+    )
+    with pytest.raises(ValueError):
+        paths.raw_era5_day(date(2026, 1, 15), "a/b.nc")

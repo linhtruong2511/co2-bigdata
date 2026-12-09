@@ -31,4 +31,6 @@ airflow db migrate
 
 # Pool giới hạn đồng thời (ghi đè nếu đã có, nên chạy lại an toàn). DAG tham chiếu theo tên.
 airflow pools set nasa_earthdata 1 "Kết nối tới NASA Earthdata (nguồn chậm, tránh bị giới hạn)"
+airflow pools set nies_gosat2 1 "Kết nối SFTP tới NIES GOSAT-2 (1 phiên một lúc)"
+airflow pools set cds_era5 1 "Yêu cầu Copernicus CDS (hàng đợi chậm, 1 lượt một lúc)"
 airflow pools set dask_jobs 1 "Tác vụ gửi việc sang Dask (chưa có khóa chống ghi đồng thời)"

@@ -46,9 +46,7 @@ def test_openapi_marks_every_route_but_the_public_ones_as_secured():
         assert secured == ((method, path) not in PUBLIC), f"{method.upper()} {path}"
 
 
-async def test_every_route_but_the_public_ones_answers_401_without_token(
-    make_client, dead_engine
-):
+async def test_every_route_but_the_public_ones_answers_401_without_token(make_client, dead_engine):
     async with make_client(engine=dead_engine, authenticated=False) as c:
         answers_401, other = set(), {}
         for method, path in _operations(c.app):

@@ -43,7 +43,7 @@ def read_lite(
     aoi: tuple[float, float, float, float] = domain.AOI,
     var_map: dict[str, str] = domain.LITE_VARS,
 ) -> tuple[pd.DataFrame, int]:
-    """Đọc một tệp Lite cục bộ và cắt AOI sớm. Trả ``(DataFrame, tổng số sounding của tệp)``.
+    """Đọc một tệp Lite cục bộ (OCO-2, OCO-3, ACOS GOSAT) và cắt AOI sớm. Trả ``(DataFrame, tổng số sounding của tệp)``.
 
     Chỉ đọc lat/lon trước, rồi đọc các biến còn lại tại các chỉ số trong AOI. Cột: ``time`` (UTC),
     ``lat``, ``lon`` (float32), ``xco2``, ``xco2_uncertainty``, ``xco2_quality_flag`` và
@@ -162,12 +162,13 @@ def read_raw(
     Lỗi: ``FileNotFoundError`` (object không còn), ``ChecksumMismatch`` (S3 khác danh mục),
     lỗi HDF5/thiếu biến (``KeyError``, ``OSError``) — người gọi (``pipeline``) ghi nhận ERROR.
     """
-    if task.source == domain.OCO2_SOURCE:
-        reader = read_lite
-    elif task.source == domain.GOSAT2_SOURCE:
-        reader = read_gosat2
-    else:  # kiểm trước khi tải để không tốn băng thông cho nguồn không hỗ trợ
-        raise ValueError(f"nguồn không hỗ trợ: {task.source!r}")
+    # Tra bảng nguồn trước khi tải để không tốn băng thông cho nguồn không hỗ trợ. Hàm đọc được tra
+    # tại đây (không dựng dict lúc import) để test thay thế được `read_lite`/`read_gosat2`.
+    kind = domain.sounding_spec(task.source).reader
+    readers = {"lite": read_lite, "gosat2": read_gosat2}
+    if kind not in readers:
+        raise ValueError(f"nguồn không hỗ trợ: {task.source!r} (chưa có reader {kind!r})")
+    reader = readers[kind]
     workdir = Path(tempfile.mkdtemp(prefix="co2_read_", dir=tmp_root))
     try:
         t0 = time.perf_counter()

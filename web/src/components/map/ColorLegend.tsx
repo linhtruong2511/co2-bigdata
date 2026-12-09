@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Info, Activity } from 'lucide-react';
 import { getColorScaleGradientCss, XCO2_MIN, XCO2_MAX } from '../../utils/colorScale.ts';
+import { SOUNDING_SUMMARY } from '../../config/sources.ts';
 
 export interface ColorLegendProps {
   totalPoints?: number;
@@ -86,7 +87,7 @@ export const ColorLegend: React.FC<ColorLegendProps> = ({ totalPoints, className
           {/* Satellite Data Note */}
           <div className="flex items-center gap-1.5 pt-1 text-[9px] text-slate-600">
             <Info className="h-3 w-3 shrink-0" />
-            <span>Dữ liệu cột khô XCO₂ đo đạc từ NASA OCO-2 &amp; JAXA GOSAT-2</span>
+            <span>Dữ liệu cột khô XCO₂ đo đạc từ vệ tinh {SOUNDING_SUMMARY}</span>
           </div>
         </div>
       )}

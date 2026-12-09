@@ -91,9 +91,9 @@ def test_create_job_rejects_unknown_type():
 def test_create_job_spawns_real_subprocess_and_failure_is_reported():
     """Tiến trình con thật: loại tác vụ chưa port (module chưa có) phải kết thúc `failed`, không treo."""
     assert (
-        "co2_map" not in jobs.IMPLEMENTED_JOB_TYPES
+        "co_to_co2" not in jobs.IMPLEMENTED_JOB_TYPES
     )  # nếu đã port thì đổi sang loại khác chưa port
-    j = jobs.create_job("co2_map", {}, user="tester")
+    j = jobs.create_job("co_to_co2", {}, user="tester")
     assert j["status"] in ("queued", "running", "failed") and j["pid"]
     deadline = time.time() + 60
     while time.time() < deadline:

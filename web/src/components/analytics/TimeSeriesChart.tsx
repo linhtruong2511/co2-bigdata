@@ -3,6 +3,7 @@ import ReactECharts from 'echarts-for-react';
 import type { EChartsOption } from 'echarts-for-react';
 import { Calendar, Loader2 } from 'lucide-react';
 import type { ITimeSeriesPoint } from '../../types/co2.ts';
+import { SOURCE_IDS, sourceFullLabel, sourceInfo } from '../../config/sources.ts';
 
 export interface TimeSeriesChartProps {
   timeseries?: ITimeSeriesPoint[];
@@ -45,64 +46,39 @@ export const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
     const sortedPeriods = Array.from(periodMap.keys()).sort();
     if (sortedPeriods.length === 0) return null;
 
-    // 2. Nhận diện các vệ tinh có trong dữ liệu
-    const hasOco2 = timeseries.some((pt) =>
-      pt.satellite.toUpperCase().includes('OCO')
-    );
-    const hasGosat2 = timeseries.some((pt) =>
-      pt.satellite.toUpperCase().includes('GOSAT')
-    );
-
-    // Bảng tra nhanh: key `${satelliteUpper}_${periodKey}` -> point
-    const pointLookup = new Map<string, ITimeSeriesPoint>();
+    // 2. Nhóm điểm theo nguồn (chuẩn hóa tên: OCO2/OCO-2/oco2 cùng một nguồn); nguồn lạ giữ tên gốc
+    const keyOf = (name: string) => sourceInfo(name)?.id ?? name;
+    const pointLookup = new Map<string, ITimeSeriesPoint>(); // `${nguồn}_${YYYY-MM}` -> điểm
+    const seen: string[] = []; // thứ tự xuất hiện trong bảng nguồn, nguồn lạ xếp cuối
     timeseries.forEach((pt) => {
-      const satKey = pt.satellite.toUpperCase().includes('OCO')
-        ? 'OCO2'
-        : pt.satellite.toUpperCase().includes('GOSAT')
-        ? 'GOSAT2'
-        : pt.satellite;
-      const m = String(pt.month).padStart(2, '0');
-      const key = `${satKey}_${pt.year}-${m}`;
-      pointLookup.set(key, pt);
+      const sat = keyOf(pt.satellite);
+      if (!seen.includes(sat)) seen.push(sat);
+      pointLookup.set(`${sat}_${pt.year}-${String(pt.month).padStart(2, '0')}`, pt);
     });
+    const order = (id: string) => {
+      const i = SOURCE_IDS.indexOf(id);
+      return i < 0 ? SOURCE_IDS.length : i;
+    };
+    seen.sort((x, y) => order(x) - order(y));
 
-    // 3. Xây dựng mảng dữ liệu cho từng chuỗi vệ tinh
-    const oco2Data: (number | null)[] = [];
-    const gosat2Data: (number | null)[] = [];
-
-    sortedPeriods.forEach((period) => {
-      const ocoPt = pointLookup.get(`OCO2_${period}`);
-      oco2Data.push(ocoPt && ocoPt.mean_xco2 > 0 ? Number(ocoPt.mean_xco2.toFixed(2)) : null);
-
-      const gosatPt = pointLookup.get(`GOSAT2_${period}`);
-      gosat2Data.push(
-        gosatPt && gosatPt.mean_xco2 > 0 ? Number(gosatPt.mean_xco2.toFixed(2)) : null
-      );
-    });
-
+    // 3. Mỗi nguồn một chuỗi (màu/nhãn từ bảng nguồn dùng chung)
     const seriesList: any[] = [];
     const legendData: string[] = [];
-
-    // Series OCO-2 (NASA) - Màu xanh ngọc (Emerald)
-    if (hasOco2 || !hasGosat2) {
-      legendData.push('OCO-2 (NASA)');
+    seen.forEach((sat, i) => {
+      const info = sourceInfo(sat);
+      const color = info?.color ?? '#475569';
+      const name = sourceFullLabel(sat);
+      legendData.push(name);
       seriesList.push({
-        name: 'OCO-2 (NASA)',
+        name,
         type: 'line',
         smooth: 0.3,
         connectNulls: true,
-        symbol: 'circle',
+        symbol: ['circle', 'diamond', 'triangle', 'rect', 'roundRect'][i % 5],
         symbolSize: 6,
         showSymbol: true,
-        itemStyle: {
-          color: '#059669',
-          borderColor: '#ffffff',
-          borderWidth: 1.5,
-        },
-        lineStyle: {
-          width: 2.2,
-          color: '#059669',
-        },
+        itemStyle: { color, borderColor: '#ffffff', borderWidth: 1.5 },
+        lineStyle: { width: 2.2, color },
         areaStyle: {
           color: {
             type: 'linear',
@@ -111,52 +87,18 @@ export const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: 'rgba(5, 150, 105, 0.22)' },
-              { offset: 1, color: 'rgba(5, 150, 105, 0.01)' },
+              { offset: 0, color: `${color}38` }, // ~22% alpha
+              { offset: 1, color: `${color}03` },
             ],
           },
         },
-        data: oco2Data,
+        data: sortedPeriods.map((period) => {
+          const pt = pointLookup.get(`${sat}_${period}`);
+          return pt && pt.mean_xco2 > 0 ? Number(pt.mean_xco2.toFixed(2)) : null;
+        }),
+        _sat: sat,
       });
-    }
-
-    // Series GOSAT-2 (JAXA) - Màu hổ phách (Amber)
-    if (hasGosat2) {
-      legendData.push('GOSAT-2 (JAXA)');
-      seriesList.push({
-        name: 'GOSAT-2 (JAXA)',
-        type: 'line',
-        smooth: 0.3,
-        connectNulls: true,
-        symbol: 'diamond',
-        symbolSize: 7,
-        showSymbol: true,
-        itemStyle: {
-          color: '#d97706',
-          borderColor: '#ffffff',
-          borderWidth: 1.5,
-        },
-        lineStyle: {
-          width: 2.2,
-          color: '#d97706',
-          type: 'solid',
-        },
-        areaStyle: {
-          color: {
-            type: 'linear',
-            x: 0,
-            y: 0,
-            x2: 0,
-            y2: 1,
-            colorStops: [
-              { offset: 0, color: 'rgba(217, 119, 6, 0.18)' },
-              { offset: 1, color: 'rgba(217, 119, 6, 0.01)' },
-            ],
-          },
-        },
-        data: gosat2Data,
-      });
-    }
+    });
 
     return {
       backgroundColor: 'transparent',
@@ -193,7 +135,7 @@ export const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
 
           params.forEach((item: any) => {
             if (item.value !== null && item.value !== undefined) {
-              const satKey = item.seriesName.includes('OCO') ? 'OCO2' : 'GOSAT2';
+              const satKey = seriesList[item.seriesIndex]?._sat;
               const pt = pointLookup.get(`${satKey}_${rawPeriod}`);
               const countText = pt ? `${pt.count.toLocaleString('vi-VN')} điểm` : '';
 

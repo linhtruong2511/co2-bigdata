@@ -1,6 +1,7 @@
 """Thu nhận tăng dần + backfill: search → bỏ tệp đã có → tải → kiểm tra → RAW + ``raw_files``.
 
-Một đường code cho cả hai chế độ; khác nhau ở khoảng ngày:
+Một đường code cho mọi nguồn (``source``: oco2, gosat2, acos, oco3, era5) và cả hai chế độ; khác nhau
+ở khoảng ngày. Watermark và danh sách "đã có" tính riêng theo khóa ``(source, product, version)``:
 
 - **tăng dần** (không truyền ``start``): ``[watermark − lookback_days, hôm nay]`` với
   ``watermark = max(time_end)`` của các dòng ``REGISTERED``. Lùi ``lookback_days`` để bắt tệp
@@ -44,6 +45,7 @@ class IngestSummary:
     start: date
     end: date
     mode: str  # "incremental" | "backfill"
+    source: str = domain.OCO2_SOURCE
     found: int = 0  # số tệp nguồn có trong khoảng ngày
     skipped: int = 0  # đã có trong danh mục (không tải)
     pending: list[str] = field(default_factory=list)  # (dry-run) tệp sẽ tải
@@ -63,7 +65,8 @@ class IngestSummary:
 
     def format(self) -> str:
         lines = [
-            f"[{self.mode}] {self.start} → {self.end}" + (" (dry-run)" if self.dry_run else ""),
+            f"[{self.source} {self.mode}] {self.start} → {self.end}"
+            + (" (dry-run)" if self.dry_run else ""),
             f"  tìm thấy {self.found}, đã có {self.skipped}, "
             + (
                 f"sẽ tải {len(self.pending)}"
@@ -126,8 +129,9 @@ def run_ingest(
     dry_run: bool = False,
     retry_rejected: bool = False,
     connector: SourceConnector | None = None,
-    product: str = domain.OCO2_SHORT_NAME,
-    version: str = domain.OCO2_VERSION,
+    source: str = domain.OCO2_SOURCE,
+    product: str | None = None,
+    version: str | None = None,
     engine=None,
     fs=None,
     tmp_root: str | Path | None = None,
@@ -135,13 +139,19 @@ def run_ingest(
     sleep: Callable[[float], None] = time.sleep,
     today: date | None = None,
 ) -> IngestSummary:
-    """Một lượt thu nhận OCO-2 (xem docstring module). Không ném lỗi vì một tệp hỏng/lỗi."""
+    """Một lượt thu nhận của ``source`` (xem docstring module). Không ném lỗi vì một tệp hỏng/lỗi.
+
+    ``product``/``version`` mặc định lấy từ ``SourceSpec`` của nguồn; ``connector`` mặc định theo
+    ``SourceSpec.transport`` (test truyền connector giả).
+    """
+    spec = domain.source_spec(source)
+    product = product or spec.product
     if connector is None:
-        from co2.ingestion.connectors.earthdata import EarthdataConnector
+        from co2.ingestion.connectors import make_connector
 
-        connector = EarthdataConnector()
+        connector = make_connector(source, version=version)
+    version = version or spec.version
 
-    source = domain.OCO2_SOURCE
     today = today or datetime.now(UTC).date()
     watermark = (
         None
@@ -151,7 +161,7 @@ def run_ingest(
     start, end, mode = resolve_window(
         start=start, end=end, watermark=watermark, lookback_days=lookback_days, today=today
     )
-    summary = IngestSummary(start, end, mode, dry_run=dry_run)
+    summary = IngestSummary(start, end, mode, source=source, dry_run=dry_run)
 
     try:
         # Lỗi tạm thời khi tìm kiếm cũng được retry; hết lượt hoặc lỗi vĩnh viễn → ném ra
@@ -182,6 +192,13 @@ def run_ingest(
 
     workdir = Path(tempfile.mkdtemp(prefix="co2_ingest_", dir=tmp_root))
     try:
+        try:
+            connector.prefetch(todo, workdir)  # nguồn tải theo lô (ERA5); mặc định không làm gì
+        except AuthenticationError as e:
+            summary.auth_error = str(e)
+            return summary
+        except Exception as e:  # noqa: BLE001 - tải lô hỏng thì `download` tải từng tệp
+            log.warning("prefetch lỗi (%s: %s); tải từng tệp", type(e).__name__, e)
         for i, f in enumerate(todo, 1):
             log.info("[%d/%d] %s", i, len(todo), f.name)
             path = None
@@ -189,6 +206,7 @@ def run_ingest(
                 path = download_with_retry(connector, f, workdir, delays=delays, sleep=sleep)
                 r = ingest_local_file(
                     path,
+                    source=source,
                     product=product,
                     version=version,
                     expected_checksum=f.checksum,

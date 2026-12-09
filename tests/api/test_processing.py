@@ -78,7 +78,15 @@ async def test_overview_shape(api):
         b["ground_mobile"]["files"] == [] and "error" in b["ground_mobile"]
     )  # chưa có dữ liệu → báo lỗi, không sập
     assert b["station_meta_count"] == 0
-    assert b["xco2"] == {"csv": [], "parquet": {"OCO-2": 0, "GOSAT-2": 0}}
+    assert b["xco2"] == {
+        "csv": [],
+        "parquet": {
+            "OCO-2": 0,
+            "GOSAT-2": 0,
+            "ACOS GOSAT": 0,
+            "OCO-3": 0,
+        },  # mỗi nguồn sounding một mục
+    }
     assert set(b["libraries"]) == {"xgboost", "torch", "pypots"}
     assert b["models"] == {"imputation": 0, "co_co2": 0, "xco2_co2": 0}
 
@@ -192,7 +200,7 @@ async def test_region_preview_bbox_and_none(api):
 # ---------------------------------------------------------------- tác vụ
 async def test_submit_unknown_and_unimplemented_job(api):
     assert (await api.post(f"{BASE}/jobs/xyz", json={})).status_code == 404
-    r = await api.post(f"{BASE}/jobs/co2_map", json={})
+    r = await api.post(f"{BASE}/jobs/co_to_co2", json={})
     assert r.status_code == 501 and "chưa được port" in r.json()["detail"]
     assert (await api.get(f"{BASE}/jobs")).json() == []  # 501 không tạo job rác
 

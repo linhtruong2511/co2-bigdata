@@ -10,7 +10,7 @@ from datetime import date
 
 import pytest
 
-from co2 import ingestion
+from co2 import domain, ingestion
 from co2 import orchestration as orch
 from co2.ingestion import NoWatermarkError, ingest_local_file
 from co2.ingestion.pipeline import IngestSummary
@@ -77,6 +77,30 @@ def test_ingest_passes_params_and_returns_json_types(fake_ingest):
     assert calls[0]["lookback_days"] == 3 and calls[0]["retry_rejected"] is True
     assert out["registered"] == 2 and out["rejected"] == [["a.nc4", "hỏng"]]
     assert out["start"] == "2026-01-01"  # str, đi qua XCom được
+
+
+def test_ingest_defaults_to_oco2_and_passes_source(fake_ingest):
+    calls, box = fake_ingest
+    assert orch.ingest_step()["source"] == "oco2" and calls[0]["source"] == "oco2"
+    box["result"] = _summary(source="gosat2", registered=1)
+    out = orch.ingest_step(source="gosat2", start="2026-09-01")
+    assert calls[1]["source"] == "gosat2" and out["source"] == "gosat2"
+    assert orch.ingest_step(source="")["source"] == "oco2"  # trống = mặc định
+
+
+@pytest.mark.parametrize("bad", ["modis", "OCO2", 3])
+def test_ingest_unknown_source_is_fatal_before_any_work(fake_ingest, bad):
+    calls, _ = fake_ingest
+    with pytest.raises(orch.FatalError, match="source"):
+        orch.ingest_step(source=bad)
+    assert calls == []
+
+
+def test_ingest_auth_error_names_the_source(fake_ingest):
+    _, box = fake_ingest
+    box["result"] = _summary(auth_error="Authentication failed")
+    with pytest.raises(orch.FatalError, match="nguồn gosat2"):
+        orch.ingest_step(source="gosat2")
 
 
 def test_ingest_rejected_files_do_not_fail_the_run(fake_ingest):
@@ -247,12 +271,13 @@ def test_ingest_lookback_out_of_range_is_fatal(fake_ingest, bad):
 
 # --- nhiều nguồn (OCO-2 + GOSAT-2), không cần hạ tầng ---------------------------------------------
 def test_process_step_all_sources_and_monthly_by_source(monkeypatch):
+    from co2.processing import auxiliary as aux_mod
     from co2.processing import monthly as m_mod
     from co2.processing import pipeline as p_mod
     from co2.processing.monthly import MonthlySummary, MonthResult
     from co2.processing.pipeline import RunSummary
 
-    ran = []
+    ran, ran_aux = [], []
 
     def fake_run(start, end, **kw):
         src = kw["source"]
@@ -260,6 +285,12 @@ def test_process_step_all_sources_and_monthly_by_source(monkeypatch):
         s = RunSummary(start, end, "h", n_files=1, ok=1)
         if src == "gosat2":
             s.ok_days = [date(2021, 1, 20)]
+        return s
+
+    def fake_aux(start, end, **kw):
+        ran_aux.append(kw)
+        s = aux_mod.AuxSummary(start, end, "a", n_files=2, ok=2)
+        s.ok_days = [date(2021, 1, 20), date(2021, 1, 21)]
         return s
 
     m_ran = []
@@ -271,17 +302,53 @@ def test_process_step_all_sources_and_monthly_by_source(monkeypatch):
         return ms
 
     monkeypatch.setattr(p_mod, "run", fake_run)
+    monkeypatch.setattr(aux_mod, "run_aux", fake_aux)
     monkeypatch.setattr(m_mod, "run_monthly", fake_monthly)
 
     out = orch.process_step(start="2021-01-01", end="2021-01-31")
-    assert ran == [("oco2", None), ("gosat2", None)]
-    assert out["ok_days_by_source"] == {"oco2": [], "gosat2": ["2021-01-20"]}
-    assert out["ok_days"] == ["2021-01-20"] and out["n_files"] == 2 and out["params_hash"] == "h"
+    # "all" = mọi nguồn sounding (oco2, gosat2, acos, oco3, theo thứ tự cố định) rồi ERA5
+    assert ran == [(src, None) for src in domain.SOUNDING_SOURCES]
+    assert len(ran_aux) == 1 and ran_aux[0]["force"] is False
+    assert out["ok_days_by_source"] == {
+        **{src: (["2021-01-20"] if src == "gosat2" else []) for src in domain.SOUNDING_SOURCES},
+        "era5": ["2021-01-20", "2021-01-21"],
+    }
+    assert out["ok_days"] == ["2021-01-20", "2021-01-21"] and out["params_hash"] == "h"
+    assert out["n_files"] == len(domain.SOUNDING_SOURCES) + 2
 
+    # lưới tháng chỉ có cho nguồn sounding: ngày ERA5 không sinh lời gọi run_monthly
     mout = orch.monthly_step(out["ok_days_by_source"])
     assert m_ran == [("gosat2", date(2021, 1, 1))]
     assert mout["written"] == ["gosat2:2021-01"]
     assert mout["months"] == ["gosat2:2021-01"]
+
+
+def test_process_step_era5_only_runs_aux_and_passes_infra_kwargs(monkeypatch):
+    from co2.processing import auxiliary as aux_mod
+    from co2.processing import pipeline as p_mod
+
+    def boom(*a, **k):
+        raise AssertionError("không được chạy lưới XCO2 khi chỉ chọn ERA5")
+
+    got = {}
+
+    def fake_aux(start, end, **kw):
+        got.update(kw)
+        return aux_mod.AuxSummary(start, end, "a", n_files=1, ok=1)
+
+    monkeypatch.setattr(p_mod, "run", boom)
+    monkeypatch.setattr(aux_mod, "run_aux", fake_aux)
+    out = orch.process_step(
+        start="2026-01-01", end="2026-01-02", source="era5", engine="E", write_soundings=False
+    )
+    assert out["ok_days_by_source"] == {"era5": []} and out["params_hash"] == "a"
+    # tham số riêng của lưới XCO2 (write_soundings) không lọt sang run_aux; tham số hạ tầng thì có
+    assert got["engine"] == "E" and "write_soundings" not in got and got["force"] is False
+
+
+def test_process_step_unknown_source_is_fatal(monkeypatch):
+    with pytest.raises(orch.FatalError, match="source"):
+        orch.process_step(source="modis")
 
 
 def test_process_step_single_source_and_version_keep_oco2_only(monkeypatch):

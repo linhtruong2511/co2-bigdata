@@ -7,7 +7,10 @@ import { JobPanel } from './JobPanel.tsx';
 import { RegionPicker } from './RegionPicker.tsx';
 import { Button, Card, Checkbox, DataTable, Field, inputCls, Notice } from './ui.tsx';
 
-const SATS = ['OCO-2', 'GOSAT', 'GOSAT-2'];
+import { SOUNDING_SOURCES } from '../../../config/sources.ts';
+
+// Nhãn nguồn khớp `analysis.datasources.SAT_NAMES`; "GOSAT" chung chỉ có trong CSV tải lên
+const SATS = [...SOUNDING_SOURCES.map((s) => s.label), 'GOSAT'];
 
 const XcoResult: React.FC<{ job: IJob }> = ({ job }) => {
   const [pts, setPts] = useState<any>(null);
@@ -160,7 +163,7 @@ export const XcoTab: React.FC = () => {
           <Field label="Lấy dữ liệu từ" hint="CSV: inputs/xco2/*.csv. Parquet: kho OCO2/GOSAT2 đã ingest.">
             <select className={inputCls} value={origin} onChange={(e) => setOrigin(e.target.value)}>
               <option value="csv">File CSV đã nạp</option>
-              <option value="parquet">Parquet Lake (OCO2, GOSAT2)</option>
+              <option value="parquet">Parquet Lake (OCO-2, GOSAT-2, ACOS GOSAT, OCO-3)</option>
               <option value="both">Cả hai</option>
             </select>
           </Field>

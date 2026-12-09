@@ -23,18 +23,15 @@ import { STUDY_PROVINCE } from '../../config/domain.ts';
 import { FEATURES } from '../../features.ts';
 import { co2Service } from '../../services/co2Api.ts';
 import { apiError } from '../../services/adminApi.ts';
+import { SOUNDING_SUMMARY, sourceInfo } from '../../config/sources.ts';
 
 export interface FilterPanelProps {
   className?: string;
   defaultCollapsed?: boolean;
 }
 
-// Nhãn hiển thị của các nguồn vệ tinh đã biết; danh sách thực tế lấy từ `metadata.satellites` (nguồn nào
-// đã có dữ liệu trong kho thì mới hiện), nguồn lạ hiện theo mã.
-const SATELLITE_LABELS: Record<string, { label: string; agency: string }> = {
-  OCO2: { label: 'OCO-2', agency: 'NASA' },
-  GOSAT2: { label: 'GOSAT-2', agency: 'JAXA' },
-};
+// Nhãn các nguồn vệ tinh lấy từ bảng nguồn dùng chung (config/sources.ts); danh sách thực tế lấy từ
+// `metadata.satellites` (nguồn nào đã có dữ liệu trong kho thì mới hiện), nguồn lạ hiện theo mã.
 
 // Danh sách 12 tháng chuẩn
 const MONTHS_LIST = [
@@ -175,10 +172,13 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
     return `Tháng ${filters.month}`;
   }, [filters.month, filters.year]);
 
-  // Nguồn vệ tinh có dữ liệu trong kho (GOSAT-2 chỉ hiện khi đã nạp)
+  // Nguồn vệ tinh có dữ liệu trong kho (nguồn nào chưa nạp thì không hiện)
   const satelliteOptions = useMemo(() => {
     const ids = metadata?.satellites && metadata.satellites.length > 0 ? metadata.satellites : ['OCO2'];
-    return ids.map((id) => ({ id, ...(SATELLITE_LABELS[id] ?? { label: id, agency: '' }) }));
+    return ids.map((id) => {
+      const info = sourceInfo(id);
+      return { id, label: info?.label ?? id, agency: info?.agency ?? '' };
+    });
   }, [metadata]);
 
   // Tỉnh/thành sắp theo bảng chữ cái tiếng Việt
@@ -362,7 +362,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
               Bộ lọc dữ liệu vệ tinh
             </h3>
             <p className="text-[10px] text-slate-500 mt-0.5 font-normal">
-              NASA OCO-2 & JAXA GOSAT-2
+              Vệ tinh XCO₂: {SOUNDING_SUMMARY}
             </p>
           </div>
         </div>

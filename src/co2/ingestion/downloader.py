@@ -81,7 +81,7 @@ def download_with_retry(
 
 def _check(path: Path, file: RemoteFile) -> None:
     size = path.stat().st_size
-    if file.size_bytes is not None and size != file.size_bytes:
+    if file.size_bytes is not None and abs(size - file.size_bytes) > file.size_tolerance:
         raise TransientDownloadError(
             f"{file.name}: nhận {size} byte, nguồn công bố {file.size_bytes} byte"
         )

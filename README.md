@@ -8,7 +8,7 @@ Nền tảng xử lý dữ liệu lớn để thu nhận XCO2 vệ tinh OCO-2, x
 
 | Làm xong | Chưa làm |
 | --- | --- |
-| M3 lưu trữ (Postgres/PostGIS, S3, package `co2.storage`, Alembic) · M1 thu nhận OCO-2 (`co2.ingestion`) · M4 xử lý (`co2.processing`: QC → cắt AOI → lưới ngày/tháng, Dask) · Airflow + Dask service + 2 DAG (`dag_ingest_oco2`, `dag_process_xco2`) · **M6 API** tối thiểu (`co2.api`: `/health` + 5 endpoint sounding) · **giao diện `web/`** (Explorer trên dữ liệu thật; Trạm/Xử lý/Publish/Cấu hình đang ẩn) | M5 (nội suy/ML, COG) · M7 publish GeoNode · ERA5 |
+| M3 lưu trữ (Postgres/PostGIS, S3, package `co2.storage`, Alembic) · M1 thu nhận OCO-2, GOSAT-2, ACOS GOSAT, OCO-3 và ERA5 (`co2.ingestion`) · M4 xử lý (`co2.processing`: QC → cắt AOI → lưới ngày/tháng, Dask) · Airflow + Dask service + 2 DAG (`dag_ingest_sources`, `dag_process_xco2`) · **M6 API** tối thiểu (`co2.api`: `/health` + 5 endpoint sounding) · **giao diện `web/`** (Explorer trên dữ liệu thật; Trạm/Xử lý/Publish/Cấu hình đang ẩn) | M5 (nội suy/ML, COG) · M7 publish GeoNode |
 
 ## Cấu trúc thư mục
 
@@ -19,7 +19,7 @@ migrations/     Alembic (alembic.ini ở gốc)
 scripts/        script chạy một lần / đo đạc (migrate_legacy_oco2, verify_legacy_oco2, bench_m4_scaling)
 deploy/         Docker Compose: Postgres+PostGIS, SeaweedFS (S3), tạo bucket, Airflow, Dask, api, web (Dockerfile ở deploy/api, deploy/web)
 web/            giao diện React/Vite (từ legacy/co2_frontend); toolchain npm riêng
-dags/           DAG Airflow: dag_ingest_oco2, dag_process_xco2 (+ co2_assets.py: Asset dùng chung)
+dags/           DAG Airflow: dag_ingest_sources, dag_process_xco2 (+ co2_assets.py: Asset dùng chung)
 stations/       CSV trạm gốc (nhập một lần, chưa dùng)
 legacy/         prototype M1/M4 cũ, chỉ để tham chiếu (xem legacy/README.md)
 docs/           tài liệu

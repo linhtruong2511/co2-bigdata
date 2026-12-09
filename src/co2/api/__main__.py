@@ -35,9 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--reload", action="store_true", help="tự khởi động lại khi sửa mã (dev)")
     ap.add_argument("--log-level", default="info")
-    ap.add_argument(
-        "--env-file", type=Path, action="append", help="tệp .env (mặc định: .env)"
-    )
+    ap.add_argument("--env-file", type=Path, action="append", help="tệp .env (mặc định: .env)")
     return ap
 
 

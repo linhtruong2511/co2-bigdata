@@ -25,19 +25,25 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from co2 import domain
+
 from .paths import input_dir, job_dir, safe_name
 
 POLLUTANTS = ["CO", "NO2", "O3", "SO2"]
 CO2_SATURATION_PPM = 2400  # máy cầm tay chạm trần thang đo (2501–2507 ppm lặp lại)
+_SOUNDING_SPECS = [domain.SOURCES[s] for s in domain.SOUNDING_SOURCES]
+# Tên chuẩn của vệ tinh theo cách người dùng/CSV viết (khóa: chữ hoa, bỏ khoảng trắng). Lấy từ bảng
+# nguồn (`domain.SOURCES`): OCO-2, GOSAT-2, ACOS GOSAT, OCO-3; "GOSAT" chung chỉ có trong CSV tải lên.
 SAT_NAMES = {
-    "OCO2": "OCO-2",
-    "OCO-2": "OCO-2",
-    "GOSAT2": "GOSAT-2",
-    "GOSAT-2": "GOSAT-2",
     "GOSAT": "GOSAT",
+    **{
+        key: spec.label
+        for spec in _SOUNDING_SPECS
+        for key in (spec.source.upper(), spec.label.upper().replace(" ", ""), spec.label)
+    },
 }
-# Nguồn vệ tinh có trong kho sounding của nền tảng (partition `source=`); GOSAT chưa có (hoãn).
-LAKE_SOURCES = {"OCO-2": "oco2"}
+# Nguồn vệ tinh có trong kho sounding của nền tảng (partition `source=`): nhãn → `source`.
+LAKE_SOURCES = {spec.label: spec.source for spec in _SOUNDING_SPECS}
 DEFAULT_MAX_QC = 1
 
 
@@ -404,11 +410,9 @@ def xco2_inventory() -> dict[str, Any]:
             )
         except Exception as e:  # noqa: BLE001 – tệp lỗi vẫn được liệt kê kèm lý do để người dùng biết
             out["csv"].append({"file": os.path.basename(p), "error": str(e)})
-    for label in ("OCO-2", "GOSAT-2"):
+    for label in LAKE_SOURCES:
         try:
-            out["parquet"][label] = (
-                len(_lake_files(label, None, None)) if label in LAKE_SOURCES else 0
-            )
+            out["parquet"][label] = len(_lake_files(label, None, None))
         except Exception:  # noqa: BLE001 – kho không đọc được: báo 0 tệp thay vì làm sập màn Tổng quan
             out["parquet"][label] = 0
     return out
@@ -449,7 +453,7 @@ def load_xco2(
     good_quality_only: bool = False,
 ) -> pd.DataFrame:
     """Trả về source, time, latitude, longitude, xco2, year, month, day (bảng gộp nhiều vệ tinh)."""
-    want = {SAT_NAMES.get(s, s) for s in (sources or ["OCO-2", "GOSAT", "GOSAT-2"])}
+    want = {SAT_NAMES.get(s, s) for s in (sources or [*LAKE_SOURCES, "GOSAT"])}
     frames = []
     if origin in ("csv", "both"):
         for p in sorted(glob.glob(os.path.join(input_dir("xco2"), "*.csv"))):

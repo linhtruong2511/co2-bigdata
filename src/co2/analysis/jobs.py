@@ -35,7 +35,8 @@ JOB_TYPES = {
 }
 
 # Tác vụ đã port sang nền tảng mới. Loại còn lại hiện API trả 501 (xem `co2.api.processing`).
-IMPLEMENTED_JOB_TYPES: set[str] = set()
+# Còn thiếu: co_model_train, co_to_co2, xco2_model_train, xco2_to_co2 (cần dữ liệu CO2 máy cầm tay / mô hình huấn luyện sẵn).
+IMPLEMENTED_JOB_TYPES: set[str] = {"imputation_benchmark", "imputation_run", "co2_map"}
 
 _STILL_ACTIVE = 259  # mã thoát của tiến trình Windows còn chạy
 

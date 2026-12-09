@@ -54,6 +54,10 @@ class Layout:
     def grid_monthly_zarr(self, resolution_deg: float, source: str = domain.OCO2_SOURCE) -> str:
         return self._rebase(paths.grid_xco2_monthly_zarr(resolution_deg, source=source))
 
+    def grid_aux_zarr(self, resolution_deg: float) -> str:
+        """Zarr lưới phụ trợ (ERA5) theo ngày."""
+        return self._rebase(paths.grid_aux_zarr(resolution_deg))
+
     def soundings(self, source: str, day: date) -> str:
         """Tệp sounding của một ngày."""
         return self._rebase(paths.soundings_parquet(source, day))

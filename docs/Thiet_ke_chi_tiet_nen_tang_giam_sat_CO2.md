@@ -173,7 +173,7 @@ Lập lịch và điều phối toàn bộ pipeline: quyết định khi nào ch
 
 | **DAG** | **Kích hoạt** | **Các bước chính** | **Đầu ra** |
 | --- | --- | --- | --- |
-| **dag_ingest_oco2** | Hằng ngày | search → download → validate → register | Asset raw_xco2 |
+| **dag_ingest_sources** | Hằng ngày | search → download → validate → register | Asset raw_xco2 |
 | **dag_ingest_gosat** | Hằng ngày | Như trên, cho ACOS GOSAT và GOSAT-2 | Asset raw_xco2 |
 | **dag_ingest_station** | Hằng giờ | fetch → normalize → upsert | Asset raw_station |
 | **dag_ingest_aux** | Hằng ngày | Tải ERA5 và dữ liệu phụ trợ khác | Asset raw_aux |
@@ -505,7 +505,7 @@ Bảng dưới mô tả đường đi của dữ liệu trong một chu kỳ, t�
 
 | **Bước** | **Module** | **Đầu vào** | **Xử lý** | **Đầu ra** |
 | --- | --- | --- | --- | --- |
-| **1** | M2 → M1 | Lịch hằng ngày | dag_ingest_oco2 tìm và tải tệp mới | Tệp RAW, raw_files |
+| **1** | M2 → M1 | Lịch hằng ngày | dag_ingest_sources tìm và tải tệp mới | Tệp RAW, raw_files |
 | **2** | M1 | Tệp tạm | Kiểm tra, đăng ký | Asset raw_xco2 |
 | **3** | M2 → M4 | Asset raw_xco2 | dag_process_xco2: lọc QC, cắt AOI, gộp lưới | Zarr ngày mới, sounding trong AOI |
 | **4** | M2 → M5 | Asset processed_grid | dag_extract_co2: đặc trưng, suy luận, hậu xử lý | COG XCO2 và độ bất định |
@@ -596,7 +596,7 @@ Lộ trình dưới đây giả định một người thực hiện toàn thờ
 | **Giai đoạn** | **Nội dung chính** | **Sản phẩm** | **Tiêu chí hoàn thành** |
 | --- | --- | --- | --- |
 | **GĐ0. Chuẩn bị**<br>**(T1–T2)** | Tạo kho mã nguồn theo cấu trúc Phụ lục A; Docker Compose khung; tài khoản NASA Earthdata; chốt AOI, độ phân giải lưới, danh sách trạm | Môi trường phát triển | Toàn bộ dịch vụ lõi khởi động được bằng một lệnh |
-| **GĐ1. Lưu trữ, thu nhận, điều phối**<br>**(T3–T6)** | M3: schema CSDL, bucket, package storage; M1: connector OCO-2 và trạm; M2: dag_ingest_oco2, dag_ingest_station | Pipeline thu nhận tự động | Backfill được 1 năm dữ liệu OCO-2; DAG hằng ngày chạy ổn định 1 tuần liên tục |
+| **GĐ1. Lưu trữ, thu nhận, điều phối**<br>**(T3–T6)** | M3: schema CSDL, bucket, package storage; M1: connector OCO-2 và trạm; M2: dag_ingest_sources, dag_ingest_station | Pipeline thu nhận tự động | Backfill được 1 năm dữ liệu OCO-2; DAG hằng ngày chạy ổn định 1 tuần liên tục |
 | **GĐ2. Xử lý song song**<br>**(T7–T9)** | M4: QC, cắt AOI, gộp lưới, Zarr; dag_process_xco2; đo thời gian xử lý theo số worker | Lưới XCO2 ngày, tháng | Sinh lưới cho 1 năm dữ liệu; có số liệu đo khả năng mở rộng |
 | **GĐ3. Lát cắt dọc MVP**<br>**(T10–T11)** | Nội suy IDW hoặc Kriging → COG → products; API tối thiểu; publish bản đồ tháng sang GeoNode | Bản MVP chạy trọn luồng | Bản đồ XCO2 tháng hiển thị trên GeoNode, sinh tự động từ dữ liệu NASA. Trình diễn cho thầy |
 | **GĐ4. Mô hình AI và MLOps**<br>**(T12–T17)** | dag_ingest_aux; M5: đặc trưng, học máy, học sâu; MLflow; đánh giá theo khối không gian–thời gian; bổ sung GOSAT, GOSAT-2 | Mô hình champion, bản đồ ngày kèm độ bất định | Champion vượt baseline nội suy theo RMSE |

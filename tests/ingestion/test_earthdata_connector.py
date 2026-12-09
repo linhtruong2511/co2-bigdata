@@ -335,3 +335,41 @@ def test_validate_delegates_to_validate_lite(tmp_path, make_lite_file):
     assert v.ok and v.info.n_aoi == 4
     wrong_day = type(f)(f.name, date(2026, 2, 2))
     assert not c.validate(p, wrong_day).ok  # dữ liệu không thuộc ngày khai báo
+
+
+# -- đơn vị Size theo nguồn (đối chiếu tệp thật, 2026-12-10) ---------------------------------
+
+
+def test_acos_umm_size_is_decimal_mb_with_tolerance():
+    """ACOS công bố ``Size`` theo MB thập phân (1,245184 MB ↔ tệp 1 245 184 byte), khác OCO-2 (MiB)."""
+    from datetime import date
+
+    name = "acos_LtCO2_261030_v300301_B11.0_261106175421c.nc4"
+    g = FakeGranule(
+        name,
+        links=[f"https://data.gesdisc.earthdata.nasa.gov/data/ACOS_L2_Lite_FP.11.0/2026/10/{name}"],
+        archive=[{"Name": "Not provided", "Size": 1.245184, "SizeUnit": "MB"}],
+    )
+    [f] = EarthdataConnector(source="acos", client=FakeEA([g])).search(
+        date(2026, 10, 30), date(2026, 10, 30)
+    )
+    assert (f.size_bytes, f.size_tolerance) == (1245184, 16)
+    # cùng giá trị mà đọc theo MiB (OCO-2) sẽ ra 1 305 670 byte: sai 5% so với tệp thật
+    from co2.ingestion.connectors.earthdata import _umm_file_info
+
+    assert _umm_file_info(g, name)[0] == 1305670
+
+
+def test_oco3_umm_size_is_mib_exact():
+    from datetime import date
+
+    name = "oco3_LtCO2_261031_B11080Ar_261203184149s.nc4"
+    g = FakeGranule(
+        name,
+        links=[f"https://data.gesdisc.earthdata.nasa.gov/data/OCO3_L2_Lite_FP.11r/2026/{name}"],
+        archive=[{"Name": "Not provided", "Size": 58.2315301895142, "SizeUnit": "MB"}],
+    )
+    [f] = EarthdataConnector(source="oco3", client=FakeEA([g])).search(
+        date(2026, 10, 31), date(2026, 10, 31)
+    )
+    assert (f.size_bytes, f.size_tolerance) == (round(58.2315301895142 * 2**20), 0)

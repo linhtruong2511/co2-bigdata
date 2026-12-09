@@ -57,7 +57,9 @@ async def current_user(
     try:
         user_id = security.decode_access_token(credentials.credentials, settings.jwt_secret)
     except security.InvalidToken:
-        raise HTTPException(401, "Token không hợp lệ hoặc đã hết hạn", headers=_UNAUTHORIZED) from None
+        raise HTTPException(
+            401, "Token không hợp lệ hoặc đã hết hạn", headers=_UNAUTHORIZED
+        ) from None
     user = await users.get_by_id(session, user_id)
     if user is None or not user.is_active:
         # Tài khoản bị xóa/khóa sau khi cấp token: coi như token không còn hiệu lực
@@ -149,7 +151,9 @@ async def change_password(
     record = await users.get_by_id(session, user.id)
     if record is None:
         raise HTTPException(401, "Token không hợp lệ hoặc đã hết hạn", headers=_UNAUTHORIZED)
-    ok = await to_thread.run_sync(security.verify_password, record.password_hash, body.current_password)
+    ok = await to_thread.run_sync(
+        security.verify_password, record.password_hash, body.current_password
+    )
     if not ok:
         raise HTTPException(400, "Mật khẩu hiện tại không đúng")
     if body.new_password == body.current_password:

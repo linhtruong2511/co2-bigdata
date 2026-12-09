@@ -376,12 +376,57 @@ async def test_grid_store_reads_gosat2_separately(make_client, dead_engine, tmp_
         sl = (await c.get(f"{URL}/daily/2021-01-20", params={"source": "gosat2"})).json()
         assert sl["source"] == "gosat2" and sl["cells"]["xco2_mean"] == [415.25]
         pt = (
-            await c.get(
-                f"{URL}/daily/point", params={"lat": 5.5, "lon": 100.5, "source": "gosat2"}
-            )
+            await c.get(f"{URL}/daily/point", params={"lat": 5.5, "lon": 100.5, "source": "gosat2"})
         ).json()
         assert pt["series"]["xco2_mean"] == [415.25]
         # mặc định OCO-2 (chưa có store) → 404; nguồn lạ → 422
         assert (await c.get(f"{URL}/daily/2021-01-20")).status_code == 404
         bad = await c.get(f"{URL}/times", params={"kind": "daily", "source": "x"})
         assert bad.status_code == 422
+
+
+def test_grid_source_literal_matches_the_source_table():
+    """`Source` (Literal tĩnh để OpenAPI liệt kê enum) phải luôn khớp bảng nguồn sounding."""
+    import typing
+
+    from co2 import domain
+
+    assert typing.get_args(grid_mod.Source) == domain.SOUNDING_SOURCES
+
+
+@pytest.mark.parametrize("source", ["acos", "oco3"])
+async def test_grid_store_reads_new_sources_from_their_own_zarr(
+    source, make_client, dead_engine, tmp_path
+):
+    """ACOS và OCO-3 cũng có Zarr riêng `processed/grid/<nguồn>/...` như GOSAT-2."""
+    import pandas as pd
+    import xarray as xr
+
+    from co2.storage import paths
+
+    ds = xr.Dataset(
+        {
+            "xco2_mean": (("time", "lat", "lon"), np.full((1, 4, 4), 412.5, dtype="f4")),
+            "n_obs": (("time", "lat", "lon"), np.full((1, 4, 4), 2, dtype="i4")),
+        },
+        coords={
+            "time": pd.date_range("2026-10-31", periods=1),
+            "lat": 5.5 + np.arange(4),
+            "lon": 100.5 + np.arange(4),
+        },
+        attrs={"source": source},
+    )
+    path = tmp_path / paths.grid_xco2_zarr(1.0, source=source)
+    path.parent.mkdir(parents=True)
+    ds.chunk({"time": 1}).to_zarr(path, mode="w-", consolidated=False)
+
+    store = GridStore(root=tmp_path, res_deg=1.0)
+    async with make_client(engine=dead_engine, grid_store=store) as c:
+        t = (await c.get(f"{URL}/times", params={"kind": "daily", "source": source})).json()
+        assert t["times"] == ["2026-10-31"]
+        sl = (await c.get(f"{URL}/daily/2026-10-31", params={"source": source})).json()
+        assert sl["source"] == source and sl["cells"]["xco2_mean"][0] == 412.5
+        # nguồn khác trong cùng thư mục gốc vẫn không có dữ liệu
+        other = "oco3" if source == "acos" else "acos"
+        t2 = (await c.get(f"{URL}/times", params={"kind": "daily", "source": other})).json()
+        assert t2["times"] == []

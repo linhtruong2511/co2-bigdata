@@ -1,4 +1,4 @@
-"""Luật kiểm tham số khi kích hoạt run của hai DAG (`dag_ingest_oco2`, `dag_process_xco2`).
+"""Luật kiểm tham số khi kích hoạt run của hai DAG (`dag_ingest_sources`, `dag_process_xco2`).
 
 Là **một nguồn sự thật** cho hai nơi dùng chúng:
 
@@ -21,6 +21,9 @@ from co2 import domain
 #: Giới hạn trên của ``lookback_days`` (tăng dần lùi bao nhiêu ngày so với watermark). Backfill dài dùng ``start``.
 MAX_LOOKBACK_DAYS = 366
 
+#: Giá trị ``source`` của ``dag_process_xco2`` để xử lý mọi nguồn có RAW.
+PROCESS_ALL = "all"
+
 
 class ParamError(ValueError):
     """Tham số run không hợp lệ (chạy lại vô ích cho tới khi sửa tham số)."""
@@ -36,6 +39,29 @@ def parse_day(value: str | date | None, name: str) -> date | None:
         return date.fromisoformat(str(value))
     except ValueError as e:
         raise ParamError(f"tham số {name}={value!r} không phải ngày YYYY-MM-DD") from e
+
+
+def check_ingest_source(value: object) -> str:
+    """Nguồn thu nhận: một khóa của ``domain.SOURCES`` (mặc định ``oco2`` nếu để trống)."""
+    if value is None or value == "":
+        return domain.OCO2_SOURCE
+    if not isinstance(value, str) or value not in domain.SOURCES:
+        raise ParamError(f"tham số source={value!r} phải thuộc {sorted(domain.SOURCES)}")
+    return value
+
+
+def check_process_source(value: object) -> str:
+    """Nguồn xử lý: ``all`` (mọi nguồn sounding và ERA5), một nguồn sounding hoặc ``era5``.
+
+    Để trống = ``all``.
+    """
+    if value is None or value == "":
+        return PROCESS_ALL
+    if not isinstance(value, str) or (value != PROCESS_ALL and value not in domain.SOURCES):
+        raise ParamError(
+            f"tham số source={value!r} phải là {PROCESS_ALL!r} hoặc thuộc {sorted(domain.SOURCES)}"
+        )
+    return value
 
 
 def check_lookback_days(value: object) -> int:

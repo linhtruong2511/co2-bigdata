@@ -50,6 +50,8 @@ export interface IPipeline {
 
 /** Tham số kích hoạt: trường không gửi thì DAG dùng mặc định của nó. */
 export interface IRunRequest {
+  /** thu nhận: oco2|gosat2|acos|oco3|era5; xử lý: thêm `all` */
+  source?: string;
   start?: string;
   end?: string;
   lookback_days?: number;

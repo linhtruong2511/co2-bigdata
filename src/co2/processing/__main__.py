@@ -1,6 +1,7 @@
 """CLI xử lý M4: ``python -m co2.processing --start 2026-01-01 --end 2026-01-31 --workers 4``.
 
-``--workers 0`` chạy tuần tự (gỡ lỗi). Mã thoát: 0 ổn; 1 có tệp lỗi.
+``--source``: một nguồn sounding (``oco2``…) → lưới XCO2; ``era5`` → lưới phụ trợ (M4.6); ``all`` →
+mọi nguồn sounding rồi ERA5. ``--workers 0`` chạy tuần tự (gỡ lỗi). Mã thoát: 0 ổn; 1 có tệp lỗi.
 """
 
 from __future__ import annotations
@@ -35,11 +36,56 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--force", action="store_true", help="xử lý lại cả tệp đã xử lý")
     ap.add_argument("--no-soundings", action="store_true", help="không ghi Parquet sounding")
     ap.add_argument("--res", type=float, default=domain.GRID_RES_DEG)
-    ap.add_argument("--source", choices=["oco2", "gosat2", "all"], default="oco2")
+    ap.add_argument(
+        "--source",
+        choices=[*domain.SOURCES, "all"],
+        default="oco2",
+        help="nguồn cần xử lý [%(default)s]",
+    )
     ap.add_argument("--dashboard", default=None, help="vd :8787 (mặc định: tắt)")
     ap.add_argument("--env-file", type=Path, action="append")
     ap.add_argument("-v", "--verbose", action="store_true")
     return ap
+
+
+def _run_sources(a, client) -> list:
+    """Chạy M4 cho các nguồn đã chọn; mỗi nguồn một ``RunSummary``."""
+    from co2.processing.pipeline import run
+
+    if a.source == "oco2":  # mặc định: giữ nguyên lời gọi cũ (không truyền source)
+        return [
+            run(
+                a.start,
+                a.end,
+                Params(res_deg=a.res),
+                client=client,
+                force=a.force,
+                write_soundings=not a.no_soundings,
+            )
+        ]
+    sources = (*domain.SOUNDING_SOURCES, *domain.AUX_SOURCES) if a.source == "all" else (a.source,)
+    summaries = []
+    for src in sources:
+        if domain.SOURCES[src].is_sounding:
+            summaries.append(
+                run(
+                    a.start,
+                    a.end,
+                    Params(res_deg=a.res),
+                    client=client,
+                    force=a.force,
+                    write_soundings=not a.no_soundings,
+                    source=src,
+                )
+            )
+        else:  # ERA5 → lưới phụ trợ (M4.6)
+            from co2.processing.auxiliary import run_aux
+            from co2.processing.params import AuxParams
+
+            summaries.append(
+                run_aux(a.start, a.end, AuxParams(res_deg=a.res), client=client, force=a.force)
+            )
+    return summaries
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -52,8 +98,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     _load_env(a.env_file or [Path(".env")])
 
-    from co2.processing.pipeline import run
-
     client = None
     if a.workers > 0:
         from co2.processing.cluster import make_client
@@ -61,31 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         client = make_client(a.workers, dashboard=a.dashboard)
     errors = 0
     try:
-        if a.source == "oco2":  # mặc định: giữ nguyên lời gọi cũ (không truyền source)
-            summaries = [
-                run(
-                    a.start,
-                    a.end,
-                    Params(res_deg=a.res),
-                    client=client,
-                    force=a.force,
-                    write_soundings=not a.no_soundings,
-                )
-            ]
-        else:
-            sources = ("oco2", "gosat2") if a.source == "all" else (a.source,)
-            summaries = [
-                run(
-                    a.start,
-                    a.end,
-                    Params(res_deg=a.res),
-                    client=client,
-                    force=a.force,
-                    write_soundings=not a.no_soundings,
-                    source=s,
-                )
-                for s in sources
-            ]
+        summaries = _run_sources(a, client)
     finally:
         if client is not None:
             from co2.processing.cluster import close_client

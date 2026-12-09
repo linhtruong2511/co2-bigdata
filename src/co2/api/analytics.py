@@ -113,7 +113,9 @@ def make_filters(
 def get_filters(
     satellites: Annotated[
         list[str] | None,
-        Query(description="Nguồn, vd OCO2; lặp tham số hoặc ngăn bằng dấu phẩy. Bỏ trống = mọi nguồn"),
+        Query(
+            description="Nguồn, vd OCO2; lặp tham số hoặc ngăn bằng dấu phẩy. Bỏ trống = mọi nguồn"
+        ),
     ] = None,
     satellite: Annotated[list[str] | None, Query(description="Bí danh của `satellites`")] = None,
     year: Annotated[int | None, Query(ge=1900, le=2200, description="Năm")] = None,
@@ -127,7 +129,9 @@ def get_filters(
     max_xco2: Annotated[float | None, Query(description="XCO2 cận trên (ppm)")] = None,
     province: Annotated[
         str | None,
-        Query(description="Mã tỉnh/thành (`GET /boundaries/provinces`, vd 225 = Quảng Ninh); lọc theo đa giác"),
+        Query(
+            description="Mã tỉnh/thành (`GET /boundaries/provinces`, vd 225 = Quảng Ninh); lọc theo đa giác"
+        ),
     ] = None,
 ) -> Filters:
     try:
@@ -211,7 +215,9 @@ def get_metadata(lake: LakeDep) -> MetadataResponse:
         ],
         default_selection=None
         if latest is None
-        else DefaultSelection(satellite=latest[0].upper(), year=latest[1], month=f"{latest[2]:02d}"),
+        else DefaultSelection(
+            satellite=latest[0].upper(), year=latest[1], month=f"{latest[2]:02d}"
+        ),
     )
 
 
@@ -287,7 +293,9 @@ def get_timeseries(lake: LakeDep, f: FiltersDep) -> list[TimeSeriesPoint]:
         [srcs, *params],
     )
     return [
-        TimeSeriesPoint(satellite=r[0], year=r[1], month=r[2], mean_xco2=_num(r[3]), count=int(r[4]))
+        TimeSeriesPoint(
+            satellite=r[0], year=r[1], month=r[2], mean_xco2=_num(r[3]), count=int(r[4])
+        )
         for r in rows
     ]
 
@@ -314,7 +322,8 @@ def get_histogram(
     n_bins = math.ceil((max_ppm - min_ppm) / bin_step - 1e-9)
     if n_bins > _MAX_HISTOGRAM_BINS:
         raise HTTPException(
-            status_code=422, detail=f"quá nhiều bin ({n_bins} > {_MAX_HISTOGRAM_BINS}): tăng bin_step"
+            status_code=422,
+            detail=f"quá nhiều bin ({n_bins} > {_MAX_HISTOGRAM_BINS}): tăng bin_step",
         )
 
     counts: dict[int, int] = {}

@@ -194,7 +194,7 @@ async def test_trigger_run_body_and_set_paused_body():
     fake = FakeAirflow()
     client = fake.client()
     await client.trigger_run("dag_process_xco2", {"start": "2026-09-01", "force": True})
-    await client.trigger_run("dag_ingest_oco2")
+    await client.trigger_run("dag_ingest_sources")
     await client.set_paused("dag_process_xco2", False)
     trigger, trigger_empty, pause = fake.api_calls
     assert (trigger.method, trigger.url.path) == ("POST", "/api/v2/dags/dag_process_xco2/dagRuns")

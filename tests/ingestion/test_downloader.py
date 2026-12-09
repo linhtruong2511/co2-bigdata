@@ -114,3 +114,13 @@ def test_no_size_or_checksum_means_no_check(tmp_path):
     f = RemoteFile("a.nc4", date(2026, 1, 1))
     assert download_with_retry(conn, f, tmp_path).read_bytes() == b"anything"
     assert conn.calls == 1
+
+
+def test_size_tolerance_accepts_rounded_published_size_but_not_truncation(tmp_path):
+    # Nguồn công bố kích thước làm tròn (ACOS: MB thập phân ~6 chữ số): lệch vài byte vẫn nhận
+    f = RemoteFile("a.nc4", date(2026, 1, 1), size_bytes=1000, size_tolerance=16)
+    assert download_with_retry(WriteConnector([b"x" * 1010]), f, tmp_path).stat().st_size == 1010
+    conn = WriteConnector([b"x" * 900])  # cụt hàng trăm byte: vẫn bị bắt
+    with pytest.raises(TransientDownloadError):
+        download_with_retry(conn, f, tmp_path, sleep=lambda s: None)
+    assert conn.calls == 4

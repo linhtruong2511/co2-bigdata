@@ -19,6 +19,7 @@ export const SystemKpiCards: React.FC<Props> = ({ overview, isLoading }) => {
   const user = useAuthStore((state) => state.user);
   const raw = overview?.raw;
   const proc = overview?.processing.by_state;
+  const aux = overview?.processing_aux?.by_state; // ERA5; backend cũ chưa có trường này
   const loading = (text: string | number | undefined) => (isLoading && !overview ? 'Đang tải...' : (text ?? '--'));
 
   return (
@@ -53,6 +54,11 @@ export const SystemKpiCards: React.FC<Props> = ({ overview, isLoading }) => {
         <p className={`${sub} font-mono`} title="params_hash hiện hành: đổi tham số QC/AOI/độ phân giải làm băm này đổi và các tệp thành STALE">
           hash: {overview?.processing.params_hash ?? '--'}
         </p>
+        {aux && aux.OK + aux.ERROR + aux.PENDING + aux.STALE > 0 && (
+          <p className={sub} title="ERA5 xử lý ở công đoạn aux (lưới phụ trợ), không có sounding">
+            ERA5 ({overview?.processing_aux.stage}): {aux.OK} OK • {aux.ERROR} lỗi • {aux.PENDING} chưa xử lý • {aux.STALE} tham số cũ
+          </p>
+        )}
       </div>
 
       <div className={card}>

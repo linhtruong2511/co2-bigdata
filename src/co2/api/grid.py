@@ -4,7 +4,7 @@
 - ``GET /grid/{kind}/point?lat&lon``     chuỗi thời gian tại một ô;
 - ``GET /grid/{kind}/{time}?vars=``      một lát cắt, **chỉ các ô có quan trắc** (dạng cột).
 
-Mọi endpoint nhận ``source=oco2|gosat2`` (mặc định ``oco2``): mỗi nguồn có store Zarr riêng.
+Mọi endpoint nhận ``source=oco2|gosat2|acos|oco3`` (mặc định ``oco2``): mỗi nguồn sounding có store Zarr riêng.
 
 Lưới sau M4 rất thưa (quỹ đạo, mây; tháng 9/2026 chỉ ~3% ô có dữ liệu), nên lát cắt trả danh sách ô
 có ``n_obs > 0`` thay vì mảng đầy 200×180 phần tử ``null``. Ô trống = không có quan trắc, **không**
@@ -45,7 +45,8 @@ from co2.storage.s3 import get_filesystem
 log = logging.getLogger(__name__)
 
 Kind = Literal["daily", "monthly"]
-Source = Literal["oco2", "gosat2"]
+# Phải khớp `domain.SOUNDING_SOURCES` (Literal cần giá trị tĩnh để OpenAPI liệt kê enum; test kiểm khớp)
+Source = Literal["oco2", "gosat2", "acos", "oco3"]
 KINDS: tuple[str, ...] = ("daily", "monthly")
 # Biến dùng để biết thời điểm nào có chunk (mọi thời điểm có dữ liệu đều có chunk của n_obs).
 COUNT_VAR = "n_obs"
@@ -417,7 +418,9 @@ def grid_point(
     i, j = cell
     if start and end and end < start:
         raise HTTPException(422, "end trước start")
-    days = [d for d in grid.times(kind, source) if (not start or d >= start) and (not end or d <= end)]
+    days = [
+        d for d in grid.times(kind, source) if (not start or d >= start) and (not end or d <= end)
+    ]
     if len(days) > MAX_POINT_STEPS:
         raise HTTPException(
             422,
@@ -426,7 +429,11 @@ def grid_point(
         )
     names = _parse_vars(vars, info, [v for v in info.variables])
     read = list(dict.fromkeys([*names, COUNT_VAR]))
-    data = grid.read_series(kind, days, i, j, read, source) if days else {n: np.array([]) for n in read}
+    data = (
+        grid.read_series(kind, days, i, j, read, source)
+        if days
+        else {n: np.array([]) for n in read}
+    )
     seen = data[COUNT_VAR] > 0
     clat, clon = info.center_of(i, j)
     return GridPoint(

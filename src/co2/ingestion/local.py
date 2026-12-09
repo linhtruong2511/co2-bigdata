@@ -1,4 +1,4 @@
-"""Nhập dữ liệu cục bộ theo thư mục host: quét ``*.nc4`` (OCO-2) / ``*.h5`` (GOSAT-2) → RAW + ``raw_files``.
+"""Nhập dữ liệu cục bộ theo thư mục host: quét ``*.nc4`` (OCO-2, OCO-3, ACOS GOSAT) / ``*.h5`` (GOSAT-2) → RAW + ``raw_files``.
 
 Hai bước tách bạch để test không cần Postgres/S3:
 
@@ -29,8 +29,8 @@ from co2.storage.raw_io import file_sha256
 
 log = logging.getLogger(__name__)
 
-SOURCES = ("all", domain.OCO2_SOURCE, domain.GOSAT2_SOURCE)
-_SUFFIX_BY_SOURCE = {domain.OCO2_SOURCE: ".nc4", domain.GOSAT2_SOURCE: ".h5"}
+SOURCES = ("all", *domain.SOUNDING_SOURCES)
+_SUFFIX_BY_SOURCE = {s: domain.SOURCES[s].suffix for s in domain.SOUNDING_SOURCES}
 
 Key = tuple[str, str, str, str]  # (source, product, version, file_name)
 

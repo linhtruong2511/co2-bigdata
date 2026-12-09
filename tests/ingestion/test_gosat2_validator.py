@@ -116,7 +116,6 @@ def test_ingest_local_file_auto_detects_oco2_v112_and_gosat2(tmp_path, monkeypat
     r_gos = registrar.ingest_local_file(gos)
     assert r_gos.status == "REGISTERED"
     assert (
-        r_gos.object_key
-        == "raw/gosat2/v0220/2021/01/20/GOSAT2TFTS220210120_02SWFPV0220000018.h5"
+        r_gos.object_key == "raw/gosat2/v0220/2021/01/20/GOSAT2TFTS220210120_02SWFPV0220000018.h5"
     )
     assert registered[1]["source"] == "gosat2" and registered[1]["version"] == "0220"

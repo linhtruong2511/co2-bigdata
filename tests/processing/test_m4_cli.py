@@ -8,21 +8,29 @@ from datetime import date
 
 import pytest
 
+from co2 import domain
 from co2.processing import __main__ as cli
+from co2.processing import auxiliary as aux
 from co2.processing import cluster, pipeline
 from co2.processing.pipeline import RunSummary
 
 
 @pytest.fixture
 def fake(monkeypatch):
-    calls = {"run": [], "closed": [], "made": []}
+    calls = {"run": [], "closed": [], "made": [], "aux": []}
     summary = RunSummary(date(2026, 1, 1), date(2026, 1, 3), "abc")
+    aux_summary = aux.AuxSummary(date(2026, 1, 1), date(2026, 1, 3), "xyz")
 
     def run(start, end, params, **kw):
         calls["run"].append((start, end, params, kw))
         return summary
 
+    def run_aux(start, end, params, **kw):
+        calls["aux"].append((start, end, params, kw))
+        return aux_summary
+
     monkeypatch.setattr(pipeline, "run", run)
+    monkeypatch.setattr(aux, "run_aux", run_aux)
     monkeypatch.setattr(
         cluster, "make_client", lambda n, **kw: calls["made"].append((n, kw)) or "C"
     )
@@ -70,19 +78,20 @@ def test_exit_code_is_1_when_any_file_failed(fake):
 
 def test_m4_cli_supports_source_all(fake):
     calls, summary = fake
-    summary.errors.append(("a.nc4", "lỗi"))  # lỗi của cả hai nguồn phải được cộng dồn
+    summary.errors.append(("a.nc4", "lỗi"))  # lỗi của mọi nguồn phải được cộng dồn
     rc = cli.main(
         ["--start", "2023-02-01", "--end", "2023-02-02", "--workers", "0", "--source", "all"]
     )
     assert rc == 1
-    assert [c[3].get("source") for c in calls["run"]] == ["oco2", "gosat2"]
+    assert [c[3].get("source") for c in calls["run"]] == list(domain.SOUNDING_SOURCES)
+    assert len(calls["aux"]) == 1  # "all" gồm cả ERA5 (lưới phụ trợ)
 
 
 def test_m4_cli_all_exit_0_when_no_errors(fake):
     calls, _ = fake
     assert cli.main(["--start", "2023-02-01", "--end", "2023-02-02", "--workers", "0",
                      "--source", "all"]) == 0  # fmt: skip
-    assert len(calls["run"]) == 2
+    assert len(calls["run"]) == len(domain.SOUNDING_SOURCES) and len(calls["aux"]) == 1
 
 
 def test_m4_cli_gosat2(fake):
@@ -91,6 +100,31 @@ def test_m4_cli_gosat2(fake):
         ["--start", "2023-02-01", "--end", "2023-02-02", "--workers", "0", "--source", "gosat2"]
     )
     assert len(calls["run"]) == 1 and calls["run"][0][3]["source"] == "gosat2"
+
+
+@pytest.mark.parametrize("source", ["acos", "oco3"])
+def test_m4_cli_new_satellite_sources(fake, source):
+    calls, _ = fake
+    cli.main(["--start", "2023-02-01", "--end", "2023-02-02", "--workers", "0", "--source", source])
+    assert [c[3]["source"] for c in calls["run"]] == [source] and calls["aux"] == []
+
+
+def test_m4_cli_era5_runs_aux_regrid_only(fake):
+    calls, _ = fake
+    rc = cli.main(["--start", "2026-01-01", "--end", "2026-01-03", "--workers", "0",
+                   "--source", "era5", "--res", "0.5", "--force"])  # fmt: skip
+    assert rc == 0 and calls["run"] == []
+    (start, end, params, kw) = calls["aux"][0]
+    assert (start, end) == (date(2026, 1, 1), date(2026, 1, 3))
+    assert params.res_deg == 0.5 and kw == {"client": None, "force": True}
+
+
+def test_m4_cli_era5_errors_give_exit_1(fake, monkeypatch):
+    bad = aux.AuxSummary(date(2026, 1, 1), date(2026, 1, 3), "xyz")
+    bad.errors.append(("era5_sl_20260101.nc", "lỗi"))
+    monkeypatch.setattr(aux, "run_aux", lambda *a, **k: bad)
+    assert cli.main(["--start", "2026-01-01", "--end", "2026-01-03", "--workers", "0",
+                     "--source", "era5"]) == 1  # fmt: skip
 
 
 def test_start_and_end_are_required():

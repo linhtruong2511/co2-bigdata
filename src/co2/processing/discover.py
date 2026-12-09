@@ -1,7 +1,7 @@
 """M4 discover: chọn tệp RAW cần xử lý bằng cách truy vấn danh mục ``raw_files``.
 
 Thay cho việc quét thư mục + manifest của prototype. Ngày của tệp lấy từ **tên tệp**
-(``domain.sounding_day_from_name``), không từ ``time_start``: có tệp ngày D bắt đầu lúc 23:59:59 ngày
+(``domain.source_day_from_name``), không từ ``time_start``: có tệp ngày D bắt đầu lúc 23:59:59 ngày
 D-1, lọc theo thời gian sẽ xếp nhầm ngày.
 """
 
@@ -52,7 +52,7 @@ def discover(
     """
     if start > end:
         raise ValueError(f"start {start} sau end {end}")
-    prod = product or domain.default_product_for(source)
+    prod = product or domain.default_product_for(source)  # ValueError nếu nguồn lạ
     # Nới 1 ngày hai đầu: lọc của catalog theo *giao khoảng thời gian*, còn ngày chuẩn là theo tên
     rows = list_raw_files(
         source=source,
@@ -66,7 +66,7 @@ def discover(
     by_day: dict[date, list] = {}
     for r in rows:
         try:
-            day = domain.sounding_day_from_name(source, r.file_name)
+            day = domain.source_day_from_name(source, r.file_name)
         except ValueError as e:
             log.warning("bỏ qua %s", e)
             continue
