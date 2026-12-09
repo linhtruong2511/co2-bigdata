@@ -29,6 +29,19 @@ OCO2_SHORT_NAME = "OCO2_L2_Lite_FP"
 OCO2_VERSION = "11.3r"
 OCO2_CONCEPT_ID = "C4203038017-GES_DISC"
 
+# Sản phẩm GOSAT-2 FTS-2 SWIR Level 2 Full-Physics
+GOSAT2_SOURCE = "gosat2"
+GOSAT2_PRODUCT = "GOSAT2_FTS_L2_SWFP"
+GOSAT2_VARS: dict[str, str] = {
+    "xco2": "RetrievalResult/xco2",
+    "xco2_uncertainty": "RetrievalResult/xco2_uncert",
+    "xco2_quality_flag": "RetrievalResult/xco2_quality_flag",
+    "latitude": "SoundingGeometry/latitude",
+    "longitude": "SoundingGeometry/longitude",
+    "time": "SoundingAttribute/observationTime",
+}
+GOSAT2_SOUNDING_ID_VAR = "SoundingAttribute/soundingUniqueID"
+
 # 6 biến bắt buộc của sản phẩm Lite: tên chuẩn -> tên trong tệp.
 LITE_VARS: dict[str, str] = {
     "xco2": "xco2",
@@ -41,6 +54,8 @@ LITE_VARS: dict[str, str] = {
 
 # oco2_LtCO2_260101_B11300Ar_260529211516s.nc4 → ngày 2026-01-01 (ngày UTC của dữ liệu)
 _OCO2_NAME = re.compile(r"^oco2_LtCO2_(\d{2})(\d{2})(\d{2})_")
+_OCO2_BUILD = re.compile(r"^oco2_LtCO2_\d{6}_B(\d{2})(\d)\d+[A-Za-z]*_")
+_GOSAT2_NAME = re.compile(r"^GOSAT2TFTS2(\d{4})(\d{2})(\d{2})_02SWFPV(\d{4})\d+\.h5$")
 
 
 def oco2_day_from_name(file_name: str) -> date:
@@ -56,6 +71,73 @@ def oco2_day_from_name(file_name: str) -> date:
         return date(2000 + yy, mm, dd)
     except ValueError:
         raise ValueError(f"ngày không hợp lệ trong tên tệp: {file_name!r}") from None
+
+
+def oco2_version_from_name(file_name: str) -> str:
+    """Suy phiên bản sản phẩm từ mã build trong tên tệp OCO-2 Lite (vd ``B11210Ar`` → ``11.2r``)."""
+    m = _OCO2_BUILD.match(file_name)
+    if not m:
+        raise ValueError(f"không suy được version từ tên tệp OCO-2: {file_name!r}")
+    major, minor = m.groups()
+    return f"{int(major)}.{int(minor)}r"
+
+
+def gosat2_day_from_name(file_name: str) -> date:
+    """Ngày UTC ghi trong tên tệp GOSAT-2 (``GOSAT2TFTS2YYYYMMDD_02SWFPV...h5``)."""
+    m = _GOSAT2_NAME.match(file_name)
+    if not m:
+        raise ValueError(
+            f"không phải tên tệp GOSAT-2 (GOSAT2TFTS2YYYYMMDD_02SWFPV...h5): {file_name!r}"
+        )
+    yyyy, mm, dd, _ = (int(g) for g in m.groups())
+    try:
+        return date(yyyy, mm, dd)
+    except ValueError:
+        raise ValueError(f"ngày không hợp lệ trong tên tệp GOSAT-2: {file_name!r}") from None
+
+
+def gosat2_version_from_name(file_name: str) -> str:
+    """Phiên bản sản phẩm trong tên tệp GOSAT-2 (vd ``V0220`` → ``0220``)."""
+    m = _GOSAT2_NAME.match(file_name)
+    if not m:
+        raise ValueError(f"không suy được version từ tên tệp GOSAT-2: {file_name!r}")
+    return m.group(4)
+
+
+def detect_sounding_source(file_name: str) -> str:
+    """Nhận diện nguồn vệ tinh (``oco2`` hoặc ``gosat2``) từ tên tệp."""
+    if _OCO2_NAME.match(file_name):
+        return OCO2_SOURCE
+    if _GOSAT2_NAME.match(file_name):
+        return GOSAT2_SOURCE
+    raise ValueError(f"không nhận diện được nguồn dữ liệu từ tên tệp: {file_name!r}")
+
+
+def sounding_day_from_name(source: str, file_name: str) -> date:
+    """Ngày UTC từ tên tệp theo ``source``."""
+    if source == OCO2_SOURCE:
+        return oco2_day_from_name(file_name)
+    if source == GOSAT2_SOURCE:
+        return gosat2_day_from_name(file_name)
+    raise ValueError(f"nguồn không hỗ trợ: {source!r}")
+
+
+def sounding_version_from_name(source: str, file_name: str) -> str:
+    """Phiên bản từ tên tệp theo ``source``."""
+    if source == OCO2_SOURCE:
+        return oco2_version_from_name(file_name)
+    if source == GOSAT2_SOURCE:
+        return gosat2_version_from_name(file_name)
+    raise ValueError(f"nguồn không hỗ trợ: {source!r}")
+
+
+def default_product_for(source: str) -> str:
+    """Tên sản phẩm mặc định trong ``raw_files`` theo ``source``."""
+    if source == OCO2_SOURCE:
+        return OCO2_SHORT_NAME
+    if source == GOSAT2_SOURCE:
+        return GOSAT2_PRODUCT
+    raise ValueError(f"nguồn không hỗ trợ: {source!r}")
 
 
 def grid_shape(

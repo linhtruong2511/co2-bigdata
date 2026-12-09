@@ -66,6 +66,11 @@ def raw_oco2(version: str, day: date, file_name: str) -> str:
     return f"{RAW}/oco2/{normalize_version(version)}/{_ymd(day)}/{_segment(file_name, 'file_name')}"
 
 
+def raw_gosat2(version: str, day: date, file_name: str) -> str:
+    """raw/gosat2/<version>/YYYY/MM/DD/<tên tệp gốc>"""
+    return f"{RAW}/gosat2/{normalize_version(version)}/{_ymd(day)}/{_segment(file_name, 'file_name')}"
+
+
 def raw_era5(day: date, variable: str) -> str:
     """raw/era5/YYYY/MM/DD/era5_<biến>.nc"""
     return f"{RAW}/era5/{_ymd(day)}/era5_{_segment(variable, 'variable')}.nc"
@@ -77,14 +82,20 @@ def raw_station(batch_id: str, file_name: str) -> str:
 
 
 # ---------------------------------------------------------------- PROCESSED
-def grid_xco2_zarr(resolution_deg: float = 0.1) -> str:
-    """processed/grid/xco2_daily_<độ phân giải>.zarr (một store, chiều time)"""
-    return f"{PROCESSED}/grid/xco2_daily_{res_tag(resolution_deg)}.zarr"
+def grid_xco2_zarr(resolution_deg: float = 0.1, source: str = "oco2") -> str:
+    """processed/grid/xco2_daily_<res>.zarr (oco2) hoặc processed/grid/<source>/xco2_daily_<res>.zarr."""
+    tag = res_tag(resolution_deg)
+    if source == "oco2":
+        return f"{PROCESSED}/grid/xco2_daily_{tag}.zarr"
+    return f"{PROCESSED}/grid/{_segment(source, 'source')}/xco2_daily_{tag}.zarr"
 
 
-def grid_xco2_monthly_zarr(resolution_deg: float = 0.1) -> str:
-    """processed/grid/xco2_monthly_<độ phân giải>.zarr (một store, chiều time = ngày đầu tháng)"""
-    return f"{PROCESSED}/grid/xco2_monthly_{res_tag(resolution_deg)}.zarr"
+def grid_xco2_monthly_zarr(resolution_deg: float = 0.1, source: str = "oco2") -> str:
+    """processed/grid/xco2_monthly_<res>.zarr (oco2) hoặc processed/grid/<source>/xco2_monthly_<res>.zarr."""
+    tag = res_tag(resolution_deg)
+    if source == "oco2":
+        return f"{PROCESSED}/grid/xco2_monthly_{tag}.zarr"
+    return f"{PROCESSED}/grid/{_segment(source, 'source')}/xco2_monthly_{tag}.zarr"
 
 
 def grid_aux_zarr(resolution_deg: float = 0.1) -> str:

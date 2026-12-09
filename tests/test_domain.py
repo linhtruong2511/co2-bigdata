@@ -74,3 +74,34 @@ def test_oco2_day_from_name():
         except ValueError:
             continue
         raise AssertionError(f"{bad} phải bị từ chối")
+
+
+def test_oco2_version_from_name():
+    assert domain.oco2_version_from_name("oco2_LtCO2_230201_B11210Ar_240918225510s.nc4") == "11.2r"
+    assert domain.oco2_version_from_name("oco2_LtCO2_250201_B11211Ar_250327230321s.nc4") == "11.2r"
+    assert domain.oco2_version_from_name("oco2_LtCO2_260101_B11300Ar_260529211516s.nc4") == "11.3r"
+    with pytest.raises(ValueError):
+        domain.oco2_version_from_name("foo.nc4")
+
+
+def test_gosat2_day_and_version_from_name():
+    n1 = "GOSAT2TFTS220210120_02SWFPV0220000018.h5"
+    n2 = "GOSAT2TFTS220250113_02SWFPV0221020022.h5"
+    assert domain.gosat2_day_from_name(n1) == date(2021, 1, 20)
+    assert domain.gosat2_version_from_name(n1) == "0220"
+    assert domain.gosat2_day_from_name(n2) == date(2025, 1, 13)
+    assert domain.gosat2_version_from_name(n2) == "0221"
+    for bad in ("GOSAT2TFTS220211301_02SWFPV0220.h5", "other.h5"):
+        with pytest.raises(ValueError):
+            domain.gosat2_day_from_name(bad)
+
+
+def test_detect_sounding_source_and_dispatch():
+    oco = "oco2_LtCO2_230201_B11210Ar_240918225510s.nc4"
+    gos = "GOSAT2TFTS220210120_02SWFPV0220000018.h5"
+    assert domain.detect_sounding_source(oco) == "oco2"
+    assert domain.detect_sounding_source(gos) == "gosat2"
+    assert domain.sounding_day_from_name("gosat2", gos) == date(2021, 1, 20)
+    assert domain.sounding_version_from_name("oco2", oco) == "11.2r"
+    assert domain.default_product_for("oco2") == domain.OCO2_SHORT_NAME
+    assert domain.default_product_for("gosat2") == domain.GOSAT2_PRODUCT

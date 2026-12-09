@@ -122,3 +122,21 @@ def test_station_measurements_of():
 def test_station_measurements_of_rejects_bad_id(bad):
     with pytest.raises(ValueError):
         paths.station_measurements_of(bad)
+
+
+def test_raw_gosat2_and_grid_by_source():
+    d = date(2021, 1, 20)
+    assert (
+        paths.raw_gosat2("0220", d, "GOSAT2TFTS220210120_02SWFPV0220000018.h5")
+        == "raw/gosat2/v0220/2021/01/20/GOSAT2TFTS220210120_02SWFPV0220000018.h5"
+    )
+    assert paths.grid_xco2_zarr(0.1) == "processed/grid/xco2_daily_0p1deg.zarr"
+    assert paths.grid_xco2_zarr(0.1, source="oco2") == "processed/grid/xco2_daily_0p1deg.zarr"
+    assert (
+        paths.grid_xco2_zarr(0.1, source="gosat2")
+        == "processed/grid/gosat2/xco2_daily_0p1deg.zarr"
+    )
+    assert (
+        paths.grid_xco2_monthly_zarr(0.1, source="gosat2")
+        == "processed/grid/gosat2/xco2_monthly_0p1deg.zarr"
+    )
