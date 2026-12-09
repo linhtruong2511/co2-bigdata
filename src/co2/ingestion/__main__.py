@@ -111,8 +111,10 @@ def _run_processing(day_ranges: dict, *, workers: int, dask_address: str | None)
             # không có ngày OK → có thể chưa có lưới ngày (tránh FileNotFoundError)
             if not summary.ok_days:
                 continue
-            monthly = run_monthly(d_min, d_max, Params(), source=src_name)
-            print(monthly.format())
+            for year, month in sorted({(d.year, d.month) for d in summary.ok_days}):
+                first = date(year, month, 1)
+                monthly = run_monthly(first, first, Params(), source=src_name)
+                print(monthly.format())
     finally:
         if own_cluster:
             from co2.processing.cluster import close_client
