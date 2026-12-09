@@ -1,14 +1,16 @@
 import { create } from 'zustand';
 import { gridService } from '../services/gridApi.ts';
-import type { GridKind, GridMode, GridVar, IGridPoint, IGridSlice } from '../types/grid.ts';
+import type { GridKind, GridMode, GridSource, GridVar, IGridPoint, IGridSlice } from '../types/grid.ts';
 
 // Chuỗi tại ô chỉ đọc tối đa ngần này thời điểm gần nhất (API giới hạn 366 mốc có dữ liệu mỗi lần).
 const SERIES_MAX_STEPS = 300;
 
 export interface IGridStore {
   mode: GridMode;
-  /** Danh sách ngày/tháng có dữ liệu, tải một lần cho mỗi loại. */
-  times: Partial<Record<GridKind, string[]>>;
+  /** Nguồn lưới đang xem (mỗi nguồn một store Zarr riêng). */
+  source: GridSource;
+  /** Danh sách ngày/tháng có dữ liệu, tải một lần cho mỗi (nguồn, loại); khóa `<nguồn>/<loại>`. */
+  times: Record<string, string[]>;
   selectedTime: string | null;
   variable: GridVar;
   slice: IGridSlice | null;
@@ -20,6 +22,7 @@ export interface IGridStore {
   seriesError: string | null;
 
   setMode: (mode: GridMode) => Promise<void>;
+  setSource: (source: GridSource) => Promise<void>;
   selectTime: (time: string) => Promise<void>;
   /** Dịch `delta` mốc trong danh sách (âm = lùi). Không vượt biên. */
   stepTime: (delta: number) => Promise<void>;
@@ -31,6 +34,8 @@ export interface IGridStore {
 let sliceRequestId = 0;
 let seriesRequestId = 0;
 
+const timesKey = (source: GridSource, kind: GridKind): string => `${source}/${kind}`;
+
 function messageOf(err: unknown): string {
   const e = err as { response?: { status?: number; data?: { detail?: unknown } }; message?: string };
   const detail = e?.response?.data?.detail;
@@ -41,6 +46,7 @@ function messageOf(err: unknown): string {
 
 export const useGridStore = create<IGridStore>((set, get) => ({
   mode: 'sounding',
+  source: 'oco2',
   times: {},
   selectedTime: null,
   variable: 'xco2_mean',
@@ -51,6 +57,13 @@ export const useGridStore = create<IGridStore>((set, get) => ({
   isSeriesLoading: false,
   error: null,
   seriesError: null,
+
+  setSource: async (source) => {
+    if (source === get().source) return;
+    set({ source });
+    // Nạp lại ở chế độ lưới hiện tại với nguồn mới (setMode đặt lại lát cắt, ô chọn và chuỗi thời gian)
+    await get().setMode(get().mode);
+  },
 
   setMode: async (mode) => {
     sliceRequestId++;
@@ -71,11 +84,12 @@ export const useGridStore = create<IGridStore>((set, get) => ({
     const requestId = sliceRequestId;
     set({ isLoading: true });
     try {
-      let times = get().times[mode];
+      const key = timesKey(get().source, mode);
+      let times = get().times[key];
       if (!times) {
-        times = (await gridService.getTimes(mode)).times;
+        times = (await gridService.getTimes(mode, get().source)).times;
         if (requestId !== sliceRequestId) return;
-        set((s) => ({ times: { ...s.times, [mode]: times } }));
+        set((s) => ({ times: { ...s.times, [key]: times } }));
       }
       if (times.length === 0) {
         set({ isLoading: false });
@@ -95,7 +109,7 @@ export const useGridStore = create<IGridStore>((set, get) => ({
     const previousCell = get().selectedCell;
     set({ isLoading: true, error: null, selectedTime: time });
     try {
-      const slice = await gridService.getSlice(mode, time);
+      const slice = await gridService.getSlice(mode, time, get().source);
       if (requestId !== sliceRequestId) return;
       const { variable } = get();
       set({
@@ -113,9 +127,9 @@ export const useGridStore = create<IGridStore>((set, get) => ({
   },
 
   stepTime: async (delta) => {
-    const { mode, selectedTime, times } = get();
+    const { mode, selectedTime, times, source } = get();
     if (mode === 'sounding' || !selectedTime) return;
-    const list = times[mode] ?? [];
+    const list = times[timesKey(source, mode)] ?? [];
     const at = list.indexOf(selectedTime);
     const next = list[at + delta];
     if (at >= 0 && next !== undefined) await get().selectTime(next);
@@ -125,7 +139,7 @@ export const useGridStore = create<IGridStore>((set, get) => ({
 
   selectCell: async (cell) => {
     const requestId = ++seriesRequestId;
-    const { mode, slice, times } = get();
+    const { mode, slice, times, source } = get();
     if (!cell || mode === 'sounding' || !slice) {
       set({ selectedCell: null, series: null, seriesError: null, isSeriesLoading: false });
       return;
@@ -133,10 +147,10 @@ export const useGridStore = create<IGridStore>((set, get) => ({
     set({ selectedCell: cell, isSeriesLoading: true, seriesError: null, series: null });
     const lat = slice.lat_min + (cell.i + 0.5) * slice.res; // tâm ô
     const lon = slice.lon_min + (cell.j + 0.5) * slice.res;
-    const list = times[mode] ?? [];
+    const list = times[timesKey(source, mode)] ?? [];
     const start = list.length > SERIES_MAX_STEPS ? list[list.length - SERIES_MAX_STEPS] : undefined;
     try {
-      const series = await gridService.getPoint(mode, lat, lon, { start });
+      const series = await gridService.getPoint(mode, lat, lon, source, { start });
       if (requestId !== seriesRequestId) return;
       set({ series, isSeriesLoading: false });
     } catch (err) {

@@ -77,6 +77,10 @@ dev = ["pytest", "ruff", "python-dotenv", "httpx"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# Ranh giới tỉnh/thành cho bộ lọc không gian (co2.api.boundaries) phải đi cùng package khi `pip install .`
+[tool.setuptools.package-data]
+"co2.api" = ["resources/*.geojson"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Gốc repo vào sys.path để test import được `desktop` (ứng dụng Desktop nằm ngoài `src/`)

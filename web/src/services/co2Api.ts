@@ -17,6 +17,7 @@ import type {
   IStationCreatePayload,
   IStationUpdatePayload,
   IRasterLayerItem,
+  IProvinceCollection,
 } from '../types/co2.ts';
 
 import { API_BASE } from './apiBase.ts';
@@ -44,12 +45,17 @@ export function formatParams(filters: Partial<ICo2FilterState>): Record<string, 
   if (filters.max_lat !== undefined) params.max_lat = filters.max_lat;
   if (filters.min_lon !== undefined) params.min_lon = filters.min_lon;
   if (filters.max_lon !== undefined) params.max_lon = filters.max_lon;
+  if (filters.province) params.province = filters.province;
   return params;
 }
 
 export const co2Service = {
   getMetadata: (): Promise<IMetadataResponse> =>
     api.get<IMetadataResponse>('/metadata').then((r) => r.data),
+
+  /** Ranh giới 34 tỉnh/thành (GeoJSON, ~0,5 MB): tải một lần. */
+  getProvinces: (): Promise<IProvinceCollection> =>
+    api.get<IProvinceCollection>('/boundaries/provinces').then((r) => r.data),
 
   getStats: (filters: Partial<ICo2FilterState>): Promise<ICo2Stats> =>
     api.get<ICo2Stats>('/stats', { params: formatParams(filters) }).then((r) => r.data),

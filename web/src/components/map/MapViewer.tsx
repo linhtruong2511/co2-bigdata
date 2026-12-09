@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Map as MapLibreMap, setWorkerUrl, type StyleSpecification, type ErrorEvent } from 'maplibre-gl';
+import {
+  Map as MapLibreMap,
+  setWorkerUrl,
+  type StyleSpecification,
+  type ErrorEvent,
+  type GeoJSONSource,
+} from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 
@@ -27,6 +33,7 @@ import { useGridStore } from '../../store/useGridStore.ts';
 import { buildGridCells, gridDomain } from '../../utils/gridColor.ts';
 import type { GridLayerProps } from './DeckGlOverlay.tsx';
 import { AOI_CENTER, AOI_ZOOM } from '../../config/domain.ts';
+import type { IProvinceFeature } from '../../types/co2.ts';
 
 // Cấu hình style sáng Carto Positron và fallback raster
 const DEFAULT_LIGHT_STYLE_URL = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json';
@@ -61,6 +68,22 @@ const FALLBACK_RASTER_STYLE: StyleSpecification = {
 const STUDY_AREA_CENTER: [number, number] = AOI_CENTER;
 const STUDY_AREA_ZOOM = AOI_ZOOM;
 
+const PROVINCE_SOURCE = 'province-boundary';
+
+/** Căn khung nhìn vào một tỉnh, chừa chỗ cho hai bảng nổi hai bên (trái: bộ lọc, phải: phân tích). */
+function fitProvince(map: MapLibreMap, feature: IProvinceFeature, duration = 1000): void {
+  const [west, south, east, north] = feature.properties.bbox;
+  const width = map.getContainer().clientWidth;
+  const side = Math.min(400, Math.round(width * 0.28));
+  map.fitBounds(
+    [
+      [west, south],
+      [east, north],
+    ],
+    { padding: { top: 90, bottom: 150, left: side, right: side }, duration, maxZoom: 10 },
+  );
+}
+
 export interface MapViewerProps {
   className?: string;
   enableViewportFilterDefault?: boolean;
@@ -82,6 +105,12 @@ export const MapViewer: React.FC<MapViewerProps> = ({
   const setCurrentCameraBbox = useCo2Store((state) => state.setCurrentCameraBbox);
   const selectedRasterLayer = useCo2Store((state) => state.selectedRasterLayer);
   const rasterOpacity = useCo2Store((state) => state.rasterOpacity);
+  const provinces = useCo2Store((state) => state.provinces);
+  const provinceCode = useCo2Store((state) => state.filters.province);
+  const selectedProvince = useMemo(
+    () => (provinceCode ? provinces.find((p) => p.properties.code === provinceCode) : undefined),
+    [provinces, provinceCode],
+  );
 
   // Map view & overlay state
   const [renderMode, setRenderMode] = useState<'scatter' | 'heatmap'>('scatter');
@@ -274,6 +303,35 @@ export const MapViewer: React.FC<MapViewerProps> = ({
     }
   }, [mapLoaded, selectedRasterLayer]);
 
+  // Đường biên tỉnh/thành đang lọc + căn khung nhìn vào tỉnh đó
+  useEffect(() => {
+    if (!mapLoaded || !mapRef.current) return;
+    const map = mapRef.current;
+    const data = {
+      type: 'FeatureCollection' as const,
+      features: selectedProvince ? [selectedProvince] : [],
+    };
+    const source = map.getSource(PROVINCE_SOURCE) as GeoJSONSource | undefined;
+    if (source) {
+      source.setData(data as never);
+    } else {
+      map.addSource(PROVINCE_SOURCE, { type: 'geojson', data: data as never });
+      map.addLayer({
+        id: 'province-boundary-fill',
+        type: 'fill',
+        source: PROVINCE_SOURCE,
+        paint: { 'fill-color': '#059669', 'fill-opacity': 0.06 },
+      });
+      map.addLayer({
+        id: 'province-boundary-line',
+        type: 'line',
+        source: PROVINCE_SOURCE,
+        paint: { 'line-color': '#047857', 'line-width': 2, 'line-dasharray': [3, 2] },
+      });
+    }
+    if (selectedProvince) fitProvince(map, selectedProvince);
+  }, [mapLoaded, selectedProvince]);
+
   // Cập nhật độ mờ đục (Opacity) tức thời qua GPU
   useEffect(() => {
     if (!mapLoaded || !mapRef.current) return;
@@ -322,6 +380,10 @@ export const MapViewer: React.FC<MapViewerProps> = ({
 
   const handleResetStudyAreaView = () => {
     if (!mapRef.current) return;
+    if (selectedProvince) {
+      fitProvince(mapRef.current, selectedProvince, 1200);
+      return;
+    }
     mapRef.current.flyTo({
       center: STUDY_AREA_CENTER,
       zoom: STUDY_AREA_ZOOM,
@@ -356,7 +418,7 @@ export const MapViewer: React.FC<MapViewerProps> = ({
 
       {/* Loading Indicator Top-Center */}
       {(inGridMode ? gridLoading : isLoading) && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-sm border border-slate-200 shadow-md text-xs font-medium text-slate-700 animate-in fade-in">
             <Loader2 className="h-3.5 w-3.5 text-emerald-600 animate-spin" />
             <span>Đang nạp dữ liệu viễn thám...</span>
@@ -364,37 +426,6 @@ export const MapViewer: React.FC<MapViewerProps> = ({
         </div>
       )}
 
-      {/* Render Mode Switcher: Scatterplot vs Heatmap (Bên cạnh Filter Panel) */}
-      {!inGridMode && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 hidden sm:flex items-center gap-1 bg-white/95 backdrop-blur-sm border border-slate-200 shadow-sm rounded-xl p-1">
-          <button
-            type="button"
-            onClick={() => setRenderMode('scatter')}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
-              renderMode === 'scatter'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-            title="Hiển thị từng điểm đo viễn thám (Scatterplot)"
-          >
-            <CircleDot className="h-3.5 w-3.5" />
-            <span>Điểm quét</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setRenderMode('heatmap')}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
-              renderMode === 'heatmap'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-            title="Bản đồ mật độ nồng độ (Heatmap)"
-          >
-            <Flame className="h-3.5 w-3.5" />
-            <span>Nhiệt độ CO₂</span>
-          </button>
-        </div>
-      )}
 
       {/* Action Controls Box (Góc dưới bên phải, ngay phía trên Chú giải) */}
       <div className="absolute bottom-10 left-5 z-20 bg-white/95 backdrop-blur-sm border border-slate-200 shadow-sm rounded-xl p-1 flex flex-col gap-1">

@@ -14,14 +14,17 @@ import type {
   IStationFilterState,
   IStationMeasurementQueryParams,
   IRasterLayerItem,
+  IProvinceFeature,
 } from '../types/co2.ts';
 import { co2Service } from '../services/co2Api.ts';
-import { AOI } from '../config/domain.ts';
+import { STUDY_PROVINCE } from '../config/domain.ts';
 
 export interface ICo2Store {
   // Satellite & Global State
   metadata: IMetadataResponse | null;
   filters: ICo2FilterState;
+  /** 34 tỉnh/thành (ranh giới + bbox) cho bộ lọc hành chính; rỗng đến khi tải xong. */
+  provinces: IProvinceFeature[];
   stats: ICo2Stats | null;
   timeseries: ITimeSeriesPoint[];
   histogram: IHistogramBin[];
@@ -55,6 +58,7 @@ export interface ICo2Store {
   fetchHistogram: () => Promise<void>;
   fetchPoints: () => Promise<void>;
   refreshAll: () => Promise<void>;
+  fetchProvinces: () => Promise<void>;
   setFilters: (partial: Partial<ICo2FilterState>) => Promise<void>;
   setViewportBbox: (bbox: { min_lat: number; max_lat: number; min_lon: number; max_lon: number } | null) => Promise<void>;
   setActiveView: (view: ActiveViewType) => void;
@@ -84,10 +88,8 @@ const initialFilters: ICo2FilterState = {
   // Năm/tháng chỉ là giá trị tạm: fetchMetadata ghi đè bằng `default_selection` (tháng mới nhất có dữ liệu).
   year: new Date().getFullYear(),
   month: 'all',
-  min_lat: AOI.min_lat,
-  max_lat: AOI.max_lat,
-  min_lon: AOI.min_lon,
-  max_lon: AOI.max_lon,
+  // Khu vực nghiên cứu = Quảng Ninh: lọc theo ranh giới tỉnh (server tự lấy bbox của đa giác)
+  province: STUDY_PROVINCE,
 };
 
 const initialStationsFilter: IStationFilterState = {
@@ -103,6 +105,7 @@ export const useCo2Store = create<ICo2Store>((set, get) => ({
   // Satellite Initial State
   metadata: null,
   filters: initialFilters,
+  provinces: [],
   stats: null,
   timeseries: [],
   histogram: [],
@@ -145,6 +148,16 @@ export const useCo2Store = create<ICo2Store>((set, get) => ({
   stationsFilter: initialStationsFilter,
 
   // Satellite Actions
+  fetchProvinces: async () => {
+    if (get().provinces.length > 0) return;
+    try {
+      const collection = await co2Service.getProvinces();
+      set({ provinces: collection.features });
+    } catch (err) {
+      console.error('Failed to fetch provinces:', err);
+    }
+  },
+
   fetchMetadata: async () => {
     set({ isLoading: true });
     try {

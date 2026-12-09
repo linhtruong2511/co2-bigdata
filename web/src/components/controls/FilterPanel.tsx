@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCo2Store } from '../../store/useCo2Store.ts';
-import { AOI } from '../../config/domain.ts';
+import { STUDY_PROVINCE } from '../../config/domain.ts';
 import { FEATURES } from '../../features.ts';
 import { co2Service } from '../../services/co2Api.ts';
 import { apiError } from '../../services/adminApi.ts';
@@ -29,11 +29,12 @@ export interface FilterPanelProps {
   defaultCollapsed?: boolean;
 }
 
-// Danh sách vệ tinh hỗ trợ
-const SATELLITE_OPTIONS = [
-  { id: 'OCO2', label: 'OCO-2', agency: 'NASA' },
-  // TODO(U4.5): GOSAT-2 cần connector GOSAT-2 (đang hoãn); pipeline hiện chỉ có OCO-2.
-];
+// Nhãn hiển thị của các nguồn vệ tinh đã biết; danh sách thực tế lấy từ `metadata.satellites` (nguồn nào
+// đã có dữ liệu trong kho thì mới hiện), nguồn lạ hiện theo mã.
+const SATELLITE_LABELS: Record<string, { label: string; agency: string }> = {
+  OCO2: { label: 'OCO-2', agency: 'NASA' },
+  GOSAT2: { label: 'GOSAT-2', agency: 'JAXA' },
+};
 
 // Danh sách 12 tháng chuẩn
 const MONTHS_LIST = [
@@ -59,25 +60,36 @@ const QUARTERS_LIST = [
   { value: 'Q4', label: 'Quý 4', sub: 'Tháng 10–12', months: ['10', '11', '12'] },
 ];
 
-// Presets không gian nhanh (chỉ dùng chữ tinh gọn, không icon)
-const SPATIAL_PRESETS = [
+// Phạm vi không gian nhanh. `province` = lọc theo ranh giới hành chính (đa giác, ở server); không có thì
+// lọc theo `bbox`. Chỉ một trong hai được áp dụng mỗi lần.
+type SpatialScope = {
+  province?: string;
+  min_lat?: number;
+  max_lat?: number;
+  min_lon?: number;
+  max_lon?: number;
+};
+
+const NO_BBOX = { min_lat: undefined, max_lat: undefined, min_lon: undefined, max_lon: undefined };
+
+const SPATIAL_PRESETS: { id: string; label: string; shortLabel: string; scope: SpatialScope }[] = [
   {
     id: 'study_area',
-    label: 'Vùng nghiên cứu',
-    shortLabel: 'Vùng nghiên cứu',
-    bbox: { min_lat: AOI.min_lat, max_lat: AOI.max_lat, min_lon: AOI.min_lon, max_lon: AOI.max_lon },
+    label: 'Vùng nghiên cứu (Quảng Ninh)',
+    shortLabel: 'Quảng Ninh',
+    scope: { province: STUDY_PROVINCE, ...NO_BBOX },
   },
   {
     id: 'vietnam',
     label: 'Việt Nam',
     shortLabel: 'Việt Nam',
-    bbox: { min_lat: 8.0, max_lat: 24.0, min_lon: 102.0, max_lon: 110.0 },
+    scope: { province: undefined, min_lat: 8.0, max_lat: 24.0, min_lon: 102.0, max_lon: 110.0 },
   },
   {
     id: 'global',
     label: 'Toàn cầu',
     shortLabel: 'Toàn cầu',
-    bbox: { min_lat: undefined, max_lat: undefined, min_lon: undefined, max_lon: undefined },
+    scope: { province: undefined, ...NO_BBOX },
   },
 ];
 
@@ -97,6 +109,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
   const filters = useCo2Store((state) => state.filters);
   const setFilters = useCo2Store((state) => state.setFilters);
   const isLoading = useCo2Store((state) => state.isLoading);
+  const provinces = useCo2Store((state) => state.provinces);
   const [exporting, setExporting] = useState<'csv' | 'geojson' | null>(null);
   const [exportMsg, setExportMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -161,6 +174,18 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
     if (m) return `${m.label}`;
     return `Tháng ${filters.month}`;
   }, [filters.month, filters.year]);
+
+  // Nguồn vệ tinh có dữ liệu trong kho (GOSAT-2 chỉ hiện khi đã nạp)
+  const satelliteOptions = useMemo(() => {
+    const ids = metadata?.satellites && metadata.satellites.length > 0 ? metadata.satellites : ['OCO2'];
+    return ids.map((id) => ({ id, ...(SATELLITE_LABELS[id] ?? { label: id, agency: '' }) }));
+  }, [metadata]);
+
+  // Tỉnh/thành sắp theo bảng chữ cái tiếng Việt
+  const sortedProvinces = useMemo(
+    () => [...provinces].sort((a, b) => a.properties.short_name.localeCompare(b.properties.short_name, 'vi')),
+    [provinces],
+  );
 
   // Trạng thái thu gọn toàn bộ panel (để nhường chỗ cho bản đồ)
   const [isPanelCollapsed, setIsPanelCollapsed] = useState<boolean>(defaultCollapsed);
@@ -248,36 +273,20 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
     setFilters({ month });
   };
 
-  // Áp dụng preset không gian
-  const handleApplyPreset = (presetBbox: {
-    min_lat?: number;
-    max_lat?: number;
-    min_lon?: number;
-    max_lon?: number;
-  }) => {
-    setFilters({
-      min_lat: presetBbox.min_lat,
-      max_lat: presetBbox.max_lat,
-      min_lon: presetBbox.min_lon,
-      max_lon: presetBbox.max_lon,
-    });
+  // Áp dụng phạm vi không gian (preset hoặc chọn tỉnh): đặt lại cả tỉnh lẫn bbox để không còn điều kiện cũ
+  const handleApplyScope = (scope: SpatialScope) => {
+    setFilters({ province: undefined, ...NO_BBOX, ...scope });
   };
 
-  // Kiểm tra preset nào đang active
+  // Phạm vi nào đang áp dụng
   const isPresetActive = (preset: (typeof SPATIAL_PRESETS)[number]) => {
-    if (preset.id === 'global') {
-      return (
-        filters.min_lat === undefined &&
-        filters.max_lat === undefined &&
-        filters.min_lon === undefined &&
-        filters.max_lon === undefined
-      );
-    }
+    const { scope } = preset;
+    if ((scope.province ?? undefined) !== filters.province) return false;
     return (
-      filters.min_lat === preset.bbox.min_lat &&
-      filters.max_lat === preset.bbox.max_lat &&
-      filters.min_lon === preset.bbox.min_lon &&
-      filters.max_lon === preset.bbox.max_lon
+      filters.min_lat === scope.min_lat &&
+      filters.max_lat === scope.max_lat &&
+      filters.min_lon === scope.min_lon &&
+      filters.max_lon === scope.max_lon
     );
   };
 
@@ -310,10 +319,8 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
       month: defaultSel?.month || 'all',
       min_xco2: undefined,
       max_xco2: undefined,
-      min_lat: AOI.min_lat,
-      max_lat: AOI.max_lat,
-      min_lon: AOI.min_lon,
-      max_lon: AOI.max_lon,
+      ...NO_BBOX,
+      province: STUDY_PROVINCE,
       station_radius_km: undefined,
     });
   };
@@ -389,7 +396,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
             <span>Nguồn cảm biến vệ tinh</span>
           </label>
           <div className="grid grid-cols-2 gap-2">
-            {SATELLITE_OPTIONS.map((sat) => {
+            {satelliteOptions.map((sat) => {
               const isSelected = filters.satellites?.includes(sat.id);
               return (
                 <button
@@ -709,7 +716,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
         </div>
         )}
 
-        {/* 5. Quick Spatial Presets (Vùng nghiên cứu, Việt Nam, Toàn cầu) */}
+        {/* 5. Phạm vi không gian: preset nhanh + đơn vị hành chính (tỉnh/thành) */}
         <div>
           <label className="text-[11px] font-semibold text-slate-700 mb-1.5 flex items-center gap-1.5">
             <MapPin className="h-3 w-3 text-slate-500" />
@@ -722,19 +729,42 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
                 <button
                   key={preset.id}
                   type="button"
-                  onClick={() => handleApplyPreset(preset.bbox)}
+                  onClick={() => handleApplyScope(preset.scope)}
                   className={`px-2 py-1.5 rounded-xl border text-[11px] font-semibold text-center transition-all ${
                     active
                       ? 'bg-blue-50 border-blue-300 text-blue-800 shadow-sm font-bold'
                       : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                   }`}
-                  title={`Phạm vi ${preset.label}`}
+                  title={preset.label}
                 >
                   <span>{preset.shortLabel}</span>
                 </button>
               );
             })}
           </div>
+
+          {/* Lọc theo ranh giới tỉnh/thành: server kiểm điểm nằm trong đa giác, không chỉ trong hộp bao */}
+          <label className="mt-2.5 mb-1 block text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+            Đơn vị hành chính
+          </label>
+          <select
+            value={filters.province ?? ''}
+            onChange={(e) =>
+              handleApplyScope(e.target.value ? { province: e.target.value } : { province: undefined })
+            }
+            disabled={sortedProvinces.length === 0}
+            className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+            aria-label="Lọc theo tỉnh/thành"
+          >
+            <option value="">
+              {sortedProvinces.length === 0 ? 'Đang tải ranh giới…' : 'Không lọc theo tỉnh/thành'}
+            </option>
+            {sortedProvinces.map((p) => (
+              <option key={p.properties.code} value={p.properties.code}>
+                {p.properties.name}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

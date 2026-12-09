@@ -1,5 +1,16 @@
 import React from 'react';
-import { Globe, Radio, ExternalLink, Activity } from 'lucide-react';
+import {
+  Globe,
+  Radio,
+  ExternalLink,
+  Activity,
+  Database,
+  Workflow,
+  Archive,
+  Users,
+  ListChecks,
+  Cpu,
+} from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { FEATURES } from '../../features.ts';
 
@@ -8,27 +19,32 @@ interface NavItem {
   label: string;
   shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
-  badge?: string;
   end?: boolean;
   feature?: keyof typeof FEATURES; // ẩn khi cờ tắt
 }
 
 const ALL_NAV_ITEMS: NavItem[] = [
-  {
-    path: '/',
-    label: 'CO2 Explorer',
-    shortLabel: 'Explorer',
-    icon: Globe,
-    end: true,
-  },
+  { path: '/', label: 'CO2 Explorer', shortLabel: 'Explorer', icon: Globe, end: true },
   {
     path: '/stations',
     label: 'Trạm quan trắc mặt đất',
     shortLabel: 'Trạm',
     icon: Radio,
-    badge: 'Phase 2',
     feature: 'stations',
   },
+  { path: '/overview', label: 'Tổng quan hệ thống', shortLabel: 'Tổng quan', icon: Activity },
+  { path: '/satellite', label: 'Kho dữ liệu vệ tinh', shortLabel: 'Kho dữ liệu', icon: Database },
+  { path: '/pipelines', label: 'Pipeline (Airflow)', shortLabel: 'Pipeline', icon: Workflow },
+  { path: '/processing', label: 'Xử lý dữ liệu CO2', shortLabel: 'Xử lý', icon: Cpu, feature: 'processing' },
+  {
+    path: '/station-manager',
+    label: 'Quản lý danh mục trạm',
+    shortLabel: 'QL Trạm',
+    icon: ListChecks,
+    feature: 'stations',
+  },
+  { path: '/backups', label: 'Sao lưu CSDL & tệp S3', shortLabel: 'Sao lưu', icon: Archive },
+  { path: '/users', label: 'Người dùng', shortLabel: 'Người dùng', icon: Users },
 ];
 
 const NAV_ITEMS = ALL_NAV_ITEMS.filter((item) => !item.feature || FEATURES[item.feature]);
@@ -37,7 +53,7 @@ export const Sidebar: React.FC = () => {
   return (
     <aside className="w-16 h-full bg-white border-r border-slate-200 flex flex-col justify-between py-3 items-center select-none z-20 shrink-0">
       {/* Navigation tabs */}
-      <nav className="w-full flex flex-col items-center gap-2">
+      <nav className="w-full flex-1 min-h-0 overflow-y-auto flex flex-col items-center gap-1">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
 
@@ -65,11 +81,6 @@ export const Sidebar: React.FC = () => {
                             : 'text-slate-500 group-hover:text-slate-700'
                         }`}
                       />
-                      {item.badge && (
-                        <span className="absolute -top-1.5 -right-2.5 px-1 py-0.5 rounded-full text-[9px] font-bold bg-slate-200 text-slate-600 scale-90">
-                          P2
-                        </span>
-                      )}
                     </div>
                     <span
                       className={`mt-1 text-[10px] tracking-tight leading-none ${
@@ -87,7 +98,7 @@ export const Sidebar: React.FC = () => {
       </nav>
 
       {/* Bottom utility & status section */}
-      <div className="w-full flex flex-col items-center gap-3 pb-2">
+      <div className="w-full flex flex-col items-center gap-3 pb-2 pt-2 shrink-0">
         {/* GeoNode external link */}
         <div className="relative group flex justify-center">
           <a

@@ -1,11 +1,17 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight, Loader2, AlertTriangle } from 'lucide-react';
+import { useCo2Store } from '../../store/useCo2Store.ts';
 import { useGridStore } from '../../store/useGridStore.ts';
 import { availableGridVars, formatGridTime } from '../../utils/gridColor.ts';
+
+const SOURCE_LABELS: Record<string, string> = { oco2: 'OCO-2 (NASA)', gosat2: 'GOSAT-2 (JAXA)' };
 
 export const GridPanel: React.FC<{ className?: string }> = ({ className = '' }) => {
   const mode = useGridStore((s) => s.mode);
   const times = useGridStore((s) => s.times);
+  const source = useGridStore((s) => s.source);
+  const setSource = useGridStore((s) => s.setSource);
+  const satellites = useCo2Store((s) => s.metadata?.satellites);
   const selectedTime = useGridStore((s) => s.selectedTime);
   const variable = useGridStore((s) => s.variable);
   const slice = useGridStore((s) => s.slice);
@@ -16,7 +22,8 @@ export const GridPanel: React.FC<{ className?: string }> = ({ className = '' }) 
   const setVariable = useGridStore((s) => s.setVariable);
 
   if (mode === 'sounding') return null;
-  const list = times[mode] ?? [];
+  const list = times[`${source}/${mode}`] ?? [];
+  const sourceOptions = (satellites && satellites.length > 0 ? satellites : ['OCO2']).map((s) => s.toLowerCase());
   const at = selectedTime ? list.indexOf(selectedTime) : -1;
   const totalCells = slice ? slice.n_lat * slice.n_lon : 0;
   const fill = slice && totalCells > 0 ? (slice.n_cells / totalCells) * 100 : 0;
@@ -26,8 +33,27 @@ export const GridPanel: React.FC<{ className?: string }> = ({ className = '' }) 
       className={`w-80 bg-white/95 backdrop-blur-sm border border-slate-200 shadow-sm rounded-xl p-3 text-xs text-slate-800 ${className}`}
     >
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold">{mode === 'daily' ? 'Lưới ngày' : 'Lưới tháng'} · OCO-2</h3>
+        <h3 className="font-semibold">{mode === 'daily' ? 'Lưới ngày' : 'Lưới tháng'}</h3>
         {isLoading && <Loader2 className="h-3.5 w-3.5 text-emerald-600 animate-spin" />}
+      </div>
+
+      {/* Mỗi nguồn vệ tinh có lưới riêng (không trộn OCO-2 với GOSAT-2: khác sensor, khác phiên bản) */}
+      <div className="mt-2 grid grid-cols-2 gap-1" role="group" aria-label="Nguồn lưới">
+        {sourceOptions.map((s) => (
+          <button
+            key={s}
+            type="button"
+            aria-pressed={source === s}
+            onClick={() => void setSource(s)}
+            className={`px-2 py-1.5 rounded-lg border font-medium transition-colors ${
+              source === s
+                ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            {SOURCE_LABELS[s] ?? s.toUpperCase()}
+          </button>
+        ))}
       </div>
 
       {error && (
@@ -39,7 +65,7 @@ export const GridPanel: React.FC<{ className?: string }> = ({ className = '' }) 
 
       {!error && list.length === 0 && !isLoading && (
         <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 p-2 text-amber-800">
-          Chưa có lưới {mode === 'daily' ? 'ngày' : 'tháng'}. Chạy xử lý M4 (
+          Chưa có lưới {mode === 'daily' ? 'ngày' : 'tháng'} của {SOURCE_LABELS[source] ?? source}. Chạy xử lý M4 (
           <code className="font-mono">dag_process_xco2</code>) để tạo lưới.
         </p>
       )}

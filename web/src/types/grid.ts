@@ -1,6 +1,8 @@
 // Kiểu dữ liệu lưới ngày/tháng (U-3), khớp phản hồi của `co2/api/grid.py`.
 
 export type GridKind = 'daily' | 'monthly';
+/** Nguồn lưới (chữ thường, khớp tham số `source` của API): `oco2`, `gosat2`. Mỗi nguồn có store Zarr riêng. */
+export type GridSource = string;
 export type GridMode = 'sounding' | GridKind;
 
 export type GridVar = 'xco2_mean' | 'xco2_std' | 'n_obs' | 'xco2_unc_mean' | 'n_days';

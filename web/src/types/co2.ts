@@ -39,7 +39,29 @@ export interface ICo2FilterState {
   max_lat?: number;
   min_lon?: number;
   max_lon?: number;
+  /** Mã tỉnh/thành (`IProvinceProps.code`): lọc chính xác theo ranh giới hành chính (đa giác) ở server. */
+  province?: string;
   station_radius_km?: number;
+}
+
+/** Thuộc tính một tỉnh/thành từ `GET /boundaries/provinces`. */
+export interface IProvinceProps {
+  code: string;
+  name: string; // "Tỉnh Quảng Ninh"
+  short_name: string; // "Quảng Ninh"
+  /** [min_lon, min_lat, max_lon, max_lat] của đất liền + đảo gần, để căn khung nhìn. */
+  bbox: [number, number, number, number];
+}
+
+export interface IProvinceFeature {
+  type: 'Feature';
+  properties: IProvinceProps;
+  geometry: { type: 'MultiPolygon'; coordinates: number[][][][] };
+}
+
+export interface IProvinceCollection {
+  type: 'FeatureCollection';
+  features: IProvinceFeature[];
 }
 
 export interface ICo2Stats {

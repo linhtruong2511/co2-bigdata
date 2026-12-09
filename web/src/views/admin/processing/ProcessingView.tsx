@@ -29,7 +29,7 @@ export const ProcessingView: React.FC = () => (
         {TABS.map((t) => (
           <NavLink
             key={t.path}
-            to={`/admin/processing/${t.path}`}
+            to={`/processing/${t.path}`}
             className={({ isActive }) =>
               `px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                 isActive
@@ -44,7 +44,7 @@ export const ProcessingView: React.FC = () => (
       </nav>
     </div>
     <Routes>
-      <Route index element={<Navigate to="/admin/processing/data" replace />} />
+      <Route index element={<Navigate to="/processing/data" replace />} />
       <Route path="data" element={<DataInputsTab />} />
       <Route path="imputation" element={<ImputationTab />} />
       <Route path="co" element={<CoTab />} />

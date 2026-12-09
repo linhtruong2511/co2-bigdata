@@ -8,3 +8,8 @@ export const AOI_CENTER: [number, number] = [
   (AOI.min_lat + AOI.max_lat) / 2,
 ];
 export const AOI_ZOOM = 4.8;
+
+// Khu vực nghiên cứu mặc định: Tỉnh Quảng Ninh (`maTinh` 225 trong `GET /boundaries/provinces`).
+// Đây là bộ lọc mặc định của Explorer (lọc theo ranh giới, không phải bbox); AOI thu nhận dữ liệu của
+// backend vẫn là Việt Nam + vùng đệm.
+export const STUDY_PROVINCE = '225';

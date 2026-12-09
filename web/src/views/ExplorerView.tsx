@@ -19,7 +19,7 @@ export const ExplorerView: React.FC = () => {
       <MapViewer className="w-full h-full" />
 
       {/* Chế độ dữ liệu: Sounding | Lưới ngày | Lưới tháng (U-3) */}
-      <GridModeSwitch className="absolute top-16 left-1/2 -translate-x-1/2 z-20" />
+      <GridModeSwitch className="absolute top-4 left-1/2 -translate-x-1/2 z-20" />
 
       {inGridMode ? (
         <>

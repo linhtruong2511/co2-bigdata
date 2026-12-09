@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { FEATURES } from '../../features.ts';
-import { Orbit, Upload, ExternalLink, KeyRound, LogOut, ShieldCheck } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Orbit, Upload, ExternalLink, KeyRound, LogOut } from 'lucide-react';
 import { useCo2Store } from '../../store/useCo2Store.ts';
 import { useAuthStore } from '../../store/useAuthStore.ts';
+import { API_BASE } from '../../services/apiBase.ts';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal.tsx';
 
 export const Header: React.FC = () => {
@@ -49,17 +49,15 @@ export const Header: React.FC = () => {
           <span>Về GeoNode</span>
         </a>
 
-        {/* Lối tắt Quản trị: mọi người dùng đăng nhập được đều là admin (một vai trò) */}
-        {user && (
-          <Link
-            to="/admin"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md border border-emerald-200 transition-colors cursor-pointer"
-            title="Mở Bảng điều khiển Quản trị hệ thống"
-          >
-            <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            <span>Quản trị hệ thống</span>
-          </Link>
-        )}
+        <a
+          href={`${API_BASE}/docs`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md border border-slate-200 transition-colors"
+        >
+          <span>OpenAPI Docs</span>
+          <ExternalLink className="h-3 w-3 text-slate-400" />
+        </a>
 
         {/* Action Button: Publish to GeoNode (TODO(U4.3): cờ publish) */}
         {FEATURES.publish && (

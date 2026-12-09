@@ -22,6 +22,7 @@ from co2.api import (
     analytics,
     auth,
     backups,
+    boundaries,
     export,
     grid,
     health,
@@ -162,6 +163,7 @@ def create_app(
     api.include_router(auth.router, dependencies=protected)
     api.include_router(user_admin.router, dependencies=protected)
     api.include_router(analytics.router, dependencies=protected)
+    api.include_router(boundaries.router, dependencies=protected)
     api.include_router(grid.router, dependencies=protected)
     api.include_router(pipelines.router, dependencies=protected)
     api.include_router(admin_data.router, dependencies=protected)

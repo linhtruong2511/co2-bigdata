@@ -21,6 +21,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from co2.api import boundaries
 from co2.api.deps import get_lake
 from co2.api.lake import (
     BBox,
@@ -51,6 +52,7 @@ class Filters:
     bbox: BBox | None = None
     min_xco2: float | None = None
     max_xco2: float | None = None
+    province: str | None = None  # mã tỉnh (`boundaries`); lọc chính xác theo đa giác
 
 
 def make_filters(
@@ -65,6 +67,7 @@ def make_filters(
     max_lon: float | None = None,
     min_xco2: float | None = None,
     max_xco2: float | None = None,
+    province: str | None = None,
 ) -> Filters:
     """Gom, chuẩn hóa và kiểm tra tham số lọc; sai → :class:`FilterError`."""
     names: list[str] = []
@@ -97,8 +100,14 @@ def make_filters(
             )
         )
 
+    code: str | None = None
+    if province is not None and province.strip():
+        code = province.strip()
+        if boundaries.get_province(code) is None:
+            raise FilterError(f"mã tỉnh không hợp lệ: {code!r}")
+
     build_filters(box, min_xco2, max_xco2)  # chỉ để kiểm tra khoảng XCO2
-    return Filters(tuple(names), year, month, box, min_xco2, max_xco2)
+    return Filters(tuple(names), year, month, box, min_xco2, max_xco2, code)
 
 
 def get_filters(
@@ -116,6 +125,10 @@ def get_filters(
     max_lon: Annotated[float | None, Query(description="Kinh độ cận trên")] = None,
     min_xco2: Annotated[float | None, Query(description="XCO2 cận dưới (ppm)")] = None,
     max_xco2: Annotated[float | None, Query(description="XCO2 cận trên (ppm)")] = None,
+    province: Annotated[
+        str | None,
+        Query(description="Mã tỉnh/thành (`GET /boundaries/provinces`, vd 225 = Quảng Ninh); lọc theo đa giác"),
+    ] = None,
 ) -> Filters:
     try:
         return make_filters(
@@ -129,6 +142,7 @@ def get_filters(
             max_lon=max_lon,
             min_xco2=min_xco2,
             max_xco2=max_xco2,
+            province=province,
         )
     except FilterError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -138,8 +152,15 @@ FiltersDep = Annotated[Filters, Depends(get_filters)]
 LakeDep = Annotated[Lake, Depends(get_lake)]
 
 
-def _where(f: Filters) -> tuple[str, list[float]]:
-    return build_filters(f.bbox, f.min_xco2, f.max_xco2)
+def _where(f: Filters) -> tuple[str, list[float | str]]:
+    bbox, wkt = f.bbox, None
+    if f.province is not None:
+        region = boundaries.provinces()[f.province]
+        wkt = region.wkt
+        # bbox của tỉnh để loại sớm trước khi kiểm đa giác (bbox người dùng, nếu có, vẫn là điều kiện thêm)
+        if bbox is None:
+            bbox = region.bbox
+    return build_filters(bbox, f.min_xco2, f.max_xco2, wkt)
 
 
 def _sources(lake: Lake, f: Filters) -> list[str]:

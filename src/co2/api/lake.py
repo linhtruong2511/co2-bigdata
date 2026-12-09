@@ -218,16 +218,18 @@ def build_filters(
     bbox: BBox | None = None,
     min_xco2: float | None = None,
     max_xco2: float | None = None,
-) -> tuple[str, list[float]]:
+    region_wkt: str | None = None,
+) -> tuple[str, list[float | str]]:
     """Mệnh đề ``WHERE`` (rỗng nếu không lọc gì) và danh sách tham số ``?`` tương ứng.
 
-    ``bbox`` = (min_lon, min_lat, max_lon, max_lat). Không lọc theo chất lượng: pipeline chỉ giữ
+    ``bbox`` = (min_lon, min_lat, max_lon, max_lat). ``region_wkt`` (đa giác WKT, WGS84) giữ các điểm nằm
+    TRONG đa giác; nên đi kèm ``bbox`` của nó để loại sớm phần lớn dòng. Không lọc theo chất lượng: pipeline chỉ giữ
     ``quality_flag = 0`` nên bộ lọc đó vô nghĩa. Giá trị luôn đi qua tham số ràng buộc, không nối
     vào câu SQL. Điều kiện phủ trọn trục (vĩ độ -90..90, kinh độ -180..180) được bỏ để đỡ tốn
     ``ST_Y``/``ST_X`` trên mọi dòng.
     """
     conditions: list[str] = []
-    params: list[float] = []
+    params: list[float | str] = []
 
     if bbox is not None:
         min_lon, min_lat, max_lon, max_lat = validate_bbox(bbox)
@@ -237,6 +239,12 @@ def build_filters(
         if min_lon > -180.0 or max_lon < 180.0:
             conditions.append(f"{_LON} BETWEEN ? AND ?")
             params += [min_lon, max_lon]
+
+    if region_wkt is not None:
+        # Đa giác phải là đối số ĐẦU và hằng: DuckDB spatial mới "prepare" nó một lần. `ST_Within(geometry, ...)`
+        # (đối số đảo) chậm gấp ~25 lần với đa giác phức tạp như Quảng Ninh (10,8 s so với 0,4 s, đo trên kho thật).
+        conditions.append("ST_Contains(ST_GeomFromText(?), geometry)")
+        params.append(region_wkt)
 
     lo = None if min_xco2 is None else _finite(min_xco2, "min_xco2")
     hi = None if max_xco2 is None else _finite(max_xco2, "max_xco2")
