@@ -1,5 +1,5 @@
 import React from 'react';
-import type { GridKind, GridVar, IGridCell } from '../../types/grid.ts';
+import type { GridMode, GridVar, IGridCell } from '../../types/grid.ts';
 import { formatGridValue, gridVarSpec } from '../../utils/gridColor.ts';
 
 export interface GridHoverInfo {
@@ -8,9 +8,17 @@ export interface GridHoverInfo {
   cell?: IGridCell;
 }
 
-const ROWS: GridVar[] = ['xco2_mean', 'xco2_std', 'n_obs', 'xco2_unc_mean', 'n_days'];
+const ROWS: GridVar[] = [
+  'xco2_mean',
+  'xco2_std',
+  'n_obs',
+  'xco2_unc_mean',
+  'n_days',
+  'xco2_interp',
+  'xco2_interp_unc',
+];
 
-export const GridTooltip: React.FC<{ info: GridHoverInfo | null; kind: GridKind }> = ({
+export const GridTooltip: React.FC<{ info: GridHoverInfo | null; kind: GridMode }> = ({
   info,
   kind,
 }) => {
@@ -40,7 +48,9 @@ export const GridTooltip: React.FC<{ info: GridHoverInfo | null; kind: GridKind 
           </div>
         ))}
       </dl>
-      <p className="mt-2 text-[10px] text-slate-400">Bấm vào ô để xem chuỗi theo thời gian</p>
+      {kind !== 'interpolated' && (
+        <p className="mt-2 text-[10px] text-slate-400">Bấm vào ô để xem chuỗi theo thời gian</p>
+      )}
     </div>
   );
 };

@@ -187,6 +187,13 @@ def xco2_monthly_cog(year: int, month: int, model: str) -> str:
     return f"{PRODUCTS}/xco2/monthly/{year:04d}/xco2_{year:04d}{month:02d}_m{_model(model)}.tif"
 
 
+def xco2_unc_monthly_cog(year: int, month: int, model: str) -> str:
+    """products/xco2/monthly/YYYY/xco2unc_YYYYMM_m<mô hình>.tif (độ bất định)"""
+    if not 1 <= month <= 12:
+        raise ValueError(f"month phải trong 1..12, nhận được {month!r}")
+    return f"{PRODUCTS}/xco2/monthly/{year:04d}/xco2unc_{year:04d}{month:02d}_m{_model(model)}.tif"
+
+
 # ---------------------------------------------------------------- tiện ích
 def split_bucket(path: str) -> tuple[str, str]:
     """'raw/oco2/x' → ('raw', 'oco2/x')."""

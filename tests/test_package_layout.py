@@ -18,6 +18,8 @@ def test_import_ingestion_and_processing():
         "co2.orchestration",
         "co2.api",
         "co2.stations",
+        "co2.ml",
+        "co2.ml.__main__",
         "co2.analysis",
         "co2.backup",
         "co2.backup.__main__",
@@ -38,6 +40,8 @@ def test_import_ingestion_and_processing():
         ("co2.processing.auxiliary", ["co2.ingestion", "co2.orchestration", "co2.api"]),
         ("co2.orchestration", ["co2.api"]),
         ("co2.stations", ["co2.ingestion", "co2.processing", "co2.orchestration", "co2.api"]),
+        ("co2.ml", ["co2.ingestion", "co2.processing", "co2.orchestration", "co2.api"]),
+        ("co2.ml.product", ["co2.ingestion", "co2.processing", "co2.orchestration", "co2.api"]),
         ("co2.storage", ["co2.api", "co2.ingestion", "co2.processing", "co2.orchestration"]),
         # Phân hệ Xử lý dữ liệu CO2 (port từ legacy): chỉ dùng storage/domain, API mới được gọi nó
         (
@@ -102,6 +106,9 @@ def test_modules_do_not_import_each_other(module, forbidden):
         "co2.backup.__main__",
         "co2.run_params",
         "co2.stations",
+        "co2.ml",
+        "co2.ml.idw",
+        "co2.ml.evaluate",
         "co2.analysis",
         "co2.analysis.datasources",
         "co2.analysis.catalog",

@@ -16,7 +16,7 @@ export interface GridVarSpec {
   scale: 'linear' | 'log';
   /** Thang XCO₂ cố định thay vì theo dữ liệu. */
   fixedXco2?: boolean;
-  only?: GridKind;
+  only?: GridKind | 'interpolated';
 }
 
 export const GRID_VARS: GridVarSpec[] = [
@@ -25,6 +25,24 @@ export const GRID_VARS: GridVarSpec[] = [
   { key: 'n_obs', label: 'Số quan trắc (n_obs)', unit: '', digits: 0, scale: 'log' },
   { key: 'xco2_unc_mean', label: 'Độ bất định trung bình', unit: 'ppm', digits: 2, scale: 'linear' },
   { key: 'n_days', label: 'Số ngày có dữ liệu', unit: 'ngày', digits: 0, scale: 'linear', only: 'monthly' },
+  {
+    key: 'xco2_interp',
+    label: 'XCO₂ nội suy (IDW)',
+    unit: 'ppm',
+    digits: 2,
+    // Theo khoảng giá trị của tháng đang xem: thang cố định 395–435 ppm làm cả tháng chỉ còn một màu
+    // (XCO₂ tháng thường chỉ lệch vài ppm). Đổi lại, màu không so sánh được giữa các tháng.
+    scale: 'linear',
+    only: 'interpolated',
+  },
+  {
+    key: 'xco2_interp_unc',
+    label: 'Độ bất định của bản đồ nội suy',
+    unit: 'ppm',
+    digits: 2,
+    scale: 'linear',
+    only: 'interpolated',
+  },
 ];
 
 export const gridVarSpec = (key: GridVar): GridVarSpec =>
@@ -139,9 +157,9 @@ export function buildGridCells(slice: IGridSlice | null): IGridCell[] {
   return cells;
 }
 
-export function formatGridTime(kind: GridKind, time: string): string {
+export function formatGridTime(kind: GridKind | 'interpolated', time: string): string {
   const [y, m, d] = time.split('-');
-  return kind === 'monthly' ? `Tháng ${m}/${y}` : `${d}/${m}/${y}`;
+  return kind !== 'daily' ? `Tháng ${m}/${y}` : `${d}/${m}/${y}`;
 }
 
 export function formatGridValue(variable: GridVar, value: number | null | undefined): string {

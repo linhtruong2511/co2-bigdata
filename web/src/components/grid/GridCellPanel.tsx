@@ -54,7 +54,8 @@ export const GridCellPanel: React.FC<{ className?: string }> = ({ className = ''
     };
   }, [mode, series, values, spec]);
 
-  if (mode === 'sounding') return null;
+  // Bản đồ nội suy không có chuỗi theo ô (mỗi tháng nội suy độc lập)
+  if (mode === 'sounding' || mode === 'interpolated') return null;
 
   return (
     <div

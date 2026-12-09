@@ -41,6 +41,10 @@ D = date(2024, 1, 5)
             paths.xco2_monthly_cog(2024, 1, "xgb-3"),
             "products/xco2/monthly/2024/xco2_202401_mxgb-3.tif",
         ),
+        (
+            paths.xco2_unc_monthly_cog(2024, 1, "idw"),
+            "products/xco2/monthly/2024/xco2unc_202401_midw.tif",
+        ),
     ],
 )
 def test_matches_architecture(actual, expected):
