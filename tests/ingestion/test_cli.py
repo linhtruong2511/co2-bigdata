@@ -91,3 +91,36 @@ def test_module_runs_and_shows_help():
         check=False,
     )
     assert r.returncode == 0 and "--dry-run" in r.stdout
+
+
+def test_local_subcommand_parses_and_runs(tmp_path, monkeypatch):
+    from co2.ingestion import local as local_mod
+
+    src = tmp_path / "carbon"
+    src.mkdir()
+    captured = {}
+
+    def fake_local_dir(src_dir, **kw):
+        captured["src"] = src_dir
+        captured["kw"] = kw
+        return local_mod.LocalIngestSummary(src_dir=src_dir, dry_run=kw["dry_run"])
+
+    monkeypatch.setattr(cli, "_load_env", lambda files: None)
+    monkeypatch.setattr(local_mod, "ingest_local_dir", fake_local_dir)
+    rc = cli.main(["local", "--src", str(src), "--source", "gosat2", "--limit", "5", "--dry-run"])
+    assert rc == 0
+    assert captured["src"] == src
+    assert captured["kw"]["source"] == "gosat2"
+    assert captured["kw"]["limit"] == 5
+    assert captured["kw"]["dry_run"] is True
+
+
+def test_local_subcommand_help_works():
+    r = subprocess.run(
+        [sys.executable, "-m", "co2.ingestion", "local", "--help"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert r.returncode == 0 and "--src" in r.stdout and "--process" in r.stdout
