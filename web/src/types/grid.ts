@@ -3,9 +3,18 @@
 export type GridKind = 'daily' | 'monthly';
 /** Nguồn lưới (chữ thường, khớp tham số `source` của API): `oco2`, `gosat2`. Mỗi nguồn có store Zarr riêng. */
 export type GridSource = string;
-export type GridMode = 'sounding' | GridKind;
+/** `interpolated`: bản đồ nội suy liên tục của M5 (`/products`), không phải lưới thưa của M4. */
+export type GridMode = 'sounding' | GridKind | 'interpolated';
 
-export type GridVar = 'xco2_mean' | 'xco2_std' | 'n_obs' | 'xco2_unc_mean' | 'n_days';
+export type GridVar =
+  | 'xco2_mean'
+  | 'xco2_std'
+  | 'n_obs'
+  | 'xco2_unc_mean'
+  | 'n_days'
+  // chỉ có ở bản đồ nội suy (M5)
+  | 'xco2_interp'
+  | 'xco2_interp_unc';
 
 export interface IGridTimes {
   kind: GridKind;
@@ -20,7 +29,8 @@ export interface IGridTimes {
  * i đếm từ NAM lên bắc, j từ TÂY sang đông, và lat_min/lon_min là CẠNH của ô (0, 0), không phải tâm.
  */
 export interface IGridSlice {
-  kind: GridKind;
+  /** `interpolated` khi dựng từ `/products/{id}/map`. */
+  kind: GridKind | 'interpolated';
   time: string;
   source: string | null;
   product_version: string | null;

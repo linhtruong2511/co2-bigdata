@@ -29,6 +29,7 @@ from co2.api import (
     partitions,
     pipelines,
     processing,
+    products,
     services,
     stations,
     user_admin,
@@ -174,5 +175,6 @@ def create_app(
     api.include_router(stations.router, dependencies=protected)
     api.include_router(stations.admin_router, dependencies=protected)
     api.include_router(processing.router, dependencies=protected)
+    api.include_router(products.router, dependencies=protected)
     app.include_router(api)
     return app

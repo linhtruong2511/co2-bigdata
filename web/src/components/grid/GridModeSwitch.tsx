@@ -1,5 +1,5 @@
 import React from 'react';
-import { CircleDot, Grid3x3, CalendarRange } from 'lucide-react';
+import { CircleDot, Grid3x3, CalendarRange, Layers } from 'lucide-react';
 import { useGridStore } from '../../store/useGridStore.ts';
 import type { GridMode } from '../../types/grid.ts';
 
@@ -7,6 +7,12 @@ const MODES: { key: GridMode; label: string; title: string; Icon: typeof CircleD
   { key: 'sounding', label: 'Sounding', title: 'Từng điểm đo của vệ tinh', Icon: CircleDot },
   { key: 'daily', label: 'Lưới ngày', title: 'Trung bình theo ô 0,1°, một ngày', Icon: Grid3x3 },
   { key: 'monthly', label: 'Lưới tháng', title: 'Trung bình theo ô 0,1°, một tháng', Icon: CalendarRange },
+  {
+    key: 'interpolated',
+    label: 'Bản đồ nội suy',
+    title: 'XCO₂ liên tục (IDW) kèm độ bất định, một tháng',
+    Icon: Layers,
+  },
 ];
 
 export const GridModeSwitch: React.FC<{ className?: string }> = ({ className = '' }) => {

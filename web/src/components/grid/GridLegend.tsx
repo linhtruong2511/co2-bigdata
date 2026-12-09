@@ -36,7 +36,9 @@ export const GridLegend: React.FC<{
       <div className="mt-2 pt-2 border-t border-slate-100 flex items-start gap-1.5 text-[10px] text-slate-600">
         <Info className="h-3 w-3 shrink-0 mt-0.5" />
         <span>
-          Chỉ các ô có quan trắc được tô màu. Ô trống = vệ tinh không đo được (quỹ đạo, mây), chưa được nội suy.
+          {variable === 'xco2_interp' || variable === 'xco2_interp_unc'
+            ? 'Bản đồ nội suy IDW từ lưới tháng. Ô không tô = cách ô quan trắc gần nhất quá 300 km (không ngoại suy). Độ bất định gồm phân tán láng giềng, sai số đo và khoảng cách tới dữ liệu.'
+            : 'Chỉ các ô có quan trắc được tô màu. Ô trống = vệ tinh không đo được (quỹ đạo, mây), chưa được nội suy.'}
         </span>
       </div>
     </div>

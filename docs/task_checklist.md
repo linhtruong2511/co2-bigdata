@@ -109,7 +109,8 @@ Baseline IDW trên lưới tháng **xong 2026-12-10** (nhánh `m5-baseline`, chi
 - [x] `src/co2/ml/`: IDW baseline trên lưới tháng, đầu ra bản đồ liên tục + độ bất định (`idw`, `evaluate`, `product`)
 - [x] Ghi COG (`storage.cog_io.write_cog`) + `catalog.upsert_product`; CLI `python -m co2.ml idw|evaluate`
 - [x] Đánh giá baseline theo khối không gian (RMSE/MAE/bias/R², coverage): RMSE 1,03 ppm, mốc trung bình 1,30
-- [ ] Chạy `python -m co2.ml idw` cho các tháng còn lại (mới ghi 2026-01); tháng < 100 ô tự bị bỏ qua
+- [x] Chạy `python -m co2.ml idw` cho mọi tháng OCO-2 đủ ngưỡng (14 tháng, 28 dòng `products`); tháng < 100 ô tự bị bỏ qua
+- [x] API `/products*` + chế độ "Bản đồ nội suy" trong Explorer (2026-12-10, nhánh `m5-baseline`); còn kiểm build image `api`/`web`
 - [ ] IDW cho lưới ngày (hiện chỉ tháng); Kriging so với IDW
 - [ ] `dags/dag_extract_co2.py` (Asset `processed_grid` → `product_xco2`): **làm sau S5** (S5 sửa `dags/` và `co2_assets.py`)
 

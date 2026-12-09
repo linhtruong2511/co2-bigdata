@@ -2,7 +2,7 @@ import React from 'react';
 import { ChevronLeft, ChevronRight, Loader2, AlertTriangle } from 'lucide-react';
 import { useCo2Store } from '../../store/useCo2Store.ts';
 import { useGridStore } from '../../store/useGridStore.ts';
-import { availableGridVars, formatGridTime } from '../../utils/gridColor.ts';
+import { GRID_VARS, availableGridVars, formatGridTime } from '../../utils/gridColor.ts';
 
 const SOURCE_LABELS: Record<string, string> = { oco2: 'OCO-2 (NASA)', gosat2: 'GOSAT-2 (JAXA)' };
 
@@ -33,7 +33,9 @@ export const GridPanel: React.FC<{ className?: string }> = ({ className = '' }) 
       className={`w-80 bg-white/95 backdrop-blur-sm border border-slate-200 shadow-sm rounded-xl p-3 text-xs text-slate-800 ${className}`}
     >
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold">{mode === 'daily' ? 'Lưới ngày' : 'Lưới tháng'}</h3>
+        <h3 className="font-semibold">
+          {mode === 'daily' ? 'Lưới ngày' : mode === 'monthly' ? 'Lưới tháng' : 'Bản đồ nội suy (tháng)'}
+        </h3>
         {isLoading && <Loader2 className="h-3.5 w-3.5 text-emerald-600 animate-spin" />}
       </div>
 
@@ -65,8 +67,17 @@ export const GridPanel: React.FC<{ className?: string }> = ({ className = '' }) 
 
       {!error && list.length === 0 && !isLoading && (
         <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 p-2 text-amber-800">
-          Chưa có lưới {mode === 'daily' ? 'ngày' : 'tháng'} của {SOURCE_LABELS[source] ?? source}. Chạy xử lý M4 (
-          <code className="font-mono">dag_process_xco2</code>) để tạo lưới.
+          {mode === 'interpolated' ? (
+            <>
+              Chưa có bản đồ nội suy của {SOURCE_LABELS[source] ?? source}. Chạy{' '}
+              <code className="font-mono">python -m co2.ml idw</code> để tạo.
+            </>
+          ) : (
+            <>
+              Chưa có lưới {mode === 'daily' ? 'ngày' : 'tháng'} của {SOURCE_LABELS[source] ?? source}. Chạy xử lý M4 (
+              <code className="font-mono">dag_process_xco2</code>) để tạo lưới.
+            </>
+          )}
         </p>
       )}
 
@@ -113,7 +124,10 @@ export const GridPanel: React.FC<{ className?: string }> = ({ className = '' }) 
           <div className="mt-3">
             <span className="block text-[10px] uppercase tracking-wide text-slate-500">Biến hiển thị</span>
             <div className="mt-1 grid grid-cols-1 gap-1">
-              {availableGridVars(slice).map((v) => (
+              {(slice || mode !== 'interpolated'
+                ? availableGridVars(slice)
+                : GRID_VARS.filter((v) => v.only === 'interpolated')
+              ).map((v) => (
                 <button
                   key={v.key}
                   type="button"
@@ -134,7 +148,9 @@ export const GridPanel: React.FC<{ className?: string }> = ({ className = '' }) 
           {slice && (
             <dl className="mt-3 pt-2 border-t border-slate-100 space-y-1 text-[11px]">
               <div className="flex justify-between">
-                <dt className="text-slate-500">Ô có quan trắc</dt>
+                <dt className="text-slate-500">
+                  {mode === 'interpolated' ? 'Ô có giá trị nội suy' : 'Ô có quan trắc'}
+                </dt>
                 <dd className="font-mono">
                   {slice.n_cells.toLocaleString('vi-VN')} / {totalCells.toLocaleString('vi-VN')} ({fill.toFixed(1)}%)
                 </dd>
@@ -144,7 +160,7 @@ export const GridPanel: React.FC<{ className?: string }> = ({ className = '' }) 
                 <dd className="font-mono">{slice.resolution_deg}°</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-slate-500">Nguồn</dt>
+                <dt className="text-slate-500">{mode === 'interpolated' ? 'Nguồn / mô hình' : 'Nguồn'}</dt>
                 <dd className="font-mono">
                   {(slice.source ?? '—').toUpperCase()} {slice.product_version ?? ''}
                 </dd>
