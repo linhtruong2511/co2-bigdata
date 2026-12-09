@@ -7,6 +7,7 @@ Không import ``co2.processing``; chỉ dùng ``co2.storage`` và ``co2.domain``
 Điểm vào: ``run_ingest()`` (DAG gọi hàm này) và CLI ``python -m co2.ingestion``.
 """
 
+from co2.domain import oco2_day_from_name
 from co2.ingestion.base import RemoteFile, SourceConnector
 from co2.ingestion.errors import (
     AuthenticationError,
@@ -16,7 +17,7 @@ from co2.ingestion.errors import (
     TransientDownloadError,
 )
 from co2.ingestion.pipeline import IngestSummary, resolve_window, run_ingest
-from co2.ingestion.registrar import IngestResult, ingest_local_file, oco2_day_from_name
+from co2.ingestion.registrar import IngestResult, ingest_local_file
 from co2.ingestion.validator import LiteInfo, Validation, validate_gosat2, validate_lite
 
 __all__ = [

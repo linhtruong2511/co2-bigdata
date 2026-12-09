@@ -23,7 +23,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from co2 import domain
-from co2.domain import oco2_day_from_name as oco2_day_from_name
 from co2.ingestion.validator import LiteInfo, validate_gosat2, validate_lite
 from co2.storage import paths
 from co2.storage.catalog import get_raw_file, register_raw_file, replace_rejected_raw_file
