@@ -48,6 +48,9 @@ class ApiSettings:
     # Dashboard của Dask scheduler (U2.13), vd `http://dask-scheduler:8787`; chỉ để hỏi trạng thái worker.
     # Rỗng = chưa cấu hình: trang dịch vụ báo "unconfigured", phần còn lại của API không bị ảnh hưởng.
     dask_dashboard_url: str = ""
+    # Thư mục backup (`/admin/backups`): `API_BACKUP_DIR`, không có thì dùng `BACKUP_DIR` (cùng biến với CLI
+    # `python -m co2.backup`). Rỗng = chưa cấu hình: các endpoint backup trả 503, phần còn lại không ảnh hưởng.
+    backup_dir: str = ""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> ApiSettings:
@@ -136,6 +139,7 @@ class ApiSettings:
             airflow_password=get("API_AIRFLOW_PASSWORD") or "",
             airflow_timeout_s=airflow_timeout,
             dask_dashboard_url=dask_url,
+            backup_dir=get("API_BACKUP_DIR") or get("BACKUP_DIR") or "",
             jwt_secret=get("API_JWT_SECRET") or "",
             token_ttl_minutes=positive_int("API_TOKEN_TTL_MINUTES", default.token_ttl_minutes),
             login_max_failures=positive_int("API_LOGIN_MAX_FAILURES", default.login_max_failures),

@@ -19,6 +19,7 @@ import {
   LoginView,
   UsersManager,
   PipelinesView,
+  BackupsView,
 } from './views/index.ts';
 
 export default function App(): React.ReactElement {
@@ -57,6 +58,7 @@ export default function App(): React.ReactElement {
           <Route path="overview" element={<AdminOverviewView />} />
           <Route path="satellite" element={<DataLakeView />} />
           <Route path="pipelines" element={<PipelinesView />} />
+          <Route path="backups" element={<BackupsView />} />
           <Route path="users" element={<UsersManager />} />
           {FEATURES.stations && <Route path="stations" element={<GroundStationManager />} />}
           {FEATURES.processing && <Route path="processing/*" element={<ProcessingView />} />}

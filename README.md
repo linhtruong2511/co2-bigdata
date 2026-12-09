@@ -98,6 +98,35 @@ Mật khẩu từ 10 ký tự; token sống 60 phút (`API_TOKEN_TTL_MINUTES`), 
 
 Tiếng Việt ra console Windows có thể lỗi `UnicodeEncodeError`: đặt `PYTHONIOENCODING=utf-8`.
 
+### Sao lưu và khôi phục (`co2.backup`)
+
+Hai loại backup **độc lập**, chỉ chạy thủ công (CLI hoặc nút ở `/admin/backups`), lưu ra thư mục trên máy host:
+
+- **CSDL**: snapshot `pg_dump` của `co2`, `airflow`, `mlflow`; giữ `BACKUP_KEEP` bản gần nhất (mặc định 7).
+- **Tệp**: gương tăng dần của bucket `raw`, `processed`, `products`, `models` (lần đầu chép hết, sau chỉ chép phần mới/đổi).
+
+Đặt thư mục lưu trong `deploy/.env` (xem `deploy/.env.example`): `BACKUP_HOST_DIR` (mặc định `<repo>/backups`; nên trỏ sang **ổ khác** với volume Docker). Container chạy uid 10001 nên thư mục phải ghi được. Sau khi đổi `deploy/api/Dockerfile` (cần `postgresql-client-15`) phải build lại: `docker compose -f deploy/docker-compose.yml up -d --build api`.
+
+```
+# Chạy trong container api (pg_dump phải cùng major với Postgres 15 nên không dùng pg_dump của máy host)
+docker compose -f deploy/docker-compose.yml exec api python -m co2.backup all create      # DB trước, file sau
+docker compose -f deploy/docker-compose.yml exec api python -m co2.backup db create
+docker compose -f deploy/docker-compose.yml exec api python -m co2.backup files create [--bucket raw] [--prune]
+docker compose -f deploy/docker-compose.yml exec api python -m co2.backup db list
+docker compose -f deploy/docker-compose.yml exec api python -m co2.backup files list
+
+# Kiểm tra: db verify khôi phục thử vào CSDL tạm rồi xóa nó (diễn tập khôi phục); files verify --deep băm MD5 từng tệp (chậm)
+docker compose -f deploy/docker-compose.yml exec api python -m co2.backup db verify [<snapshot>]
+docker compose -f deploy/docker-compose.yml exec api python -m co2.backup files verify [--deep]
+
+# Khôi phục (luôn cần --yes). Nên dừng api/airflow trước khi --replace
+docker compose -f deploy/docker-compose.yml exec api python -m co2.backup db restore --snapshot <id> --database co2 --target co2_restored --yes
+docker compose -f deploy/docker-compose.yml exec api python -m co2.backup db restore --snapshot <id> --database co2 --target co2 --replace --yes
+docker compose -f deploy/docker-compose.yml exec api python -m co2.backup files restore [--bucket raw] [--overwrite] --yes
+```
+
+Lưu ý: (1) backup **không** chứa `deploy/.env`, hãy lưu riêng, đặc biệt `AIRFLOW_FERNET_KEY` (mất khóa thì connection/variable mã hóa trong `airflow.dump` không đọc được); (2) gương tệp chỉ phản ánh trạng thái **mới nhất** của bucket, `files restore` mặc định chỉ chép lại object đang thiếu; (3) nên chạy khi không có DAG đang chạy; (4) mã thoát: 0 xong, 1 có lỗi (kể cả xong nhưng một phần, hoặc `verify` không đạt), 2 sai cấu hình/tham số, 3 đang có lần chạy khác. Chi tiết thiết kế: [docs/architecture.md](docs/architecture.md) mục 5.
+
 ## Kiểm thử
 
 ```

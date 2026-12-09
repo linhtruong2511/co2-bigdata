@@ -11,3 +11,4 @@ export * from './admin/processing/ProcessingView.tsx';
 export * from './LoginView.tsx';
 export * from './admin/UsersManager.tsx';
 export * from './admin/PipelinesView.tsx';
+export * from './admin/BackupsView.tsx';

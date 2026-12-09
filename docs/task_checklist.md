@@ -286,7 +286,7 @@ Còn lại / hoãn:
 ### Nghiệm thu và báo cáo (T18–T21)
 - [ ] Thu số liệu: độ trễ thu nhận (định nghĩa lại vì NASA trễ ~2 tháng), tỷ lệ DAG thành công ≥ 95%/tháng, idempotent, scaling (nêu rõ giới hạn I/O), champion vs baseline, hiệu năng API
 - [ ] Kiểm thử cô lập lỗi giữa hai stack (nền tảng ↔ GeoNode)
-- [ ] `pg_dump` bằng cron + một lần diễn tập khôi phục; sao lưu bucket `products`, `models`
+- [x] Sao lưu CSDL + bucket (`co2.backup`, thủ công qua CLI và nút `/admin/backups`, **không dùng cron**): đã diễn tập khôi phục thật trên Postgres/SeaweedFS (2026-12-09), xem `docs/architecture.md` mục 5. Còn lại: sao lưu volume `analysis_data`, chép `BACKUP_DIR` ra ổ khác, chạy thử bucket `raw` (14,6 GB) khi có ổ đủ chỗ
 
 ## Tài liệu
 - [ ] Thêm mô tả bảng `processing_runs` vào `thiet_ke_chi_tiet_nen_tang_giam_sat_CO2.md` (hiện chỉ có trong `architecture.md`); xuất lại bản Word nếu cần nộp (tệp `.docx` đã bị xóa)

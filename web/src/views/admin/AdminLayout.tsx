@@ -10,6 +10,7 @@ import {
   Users,
   LogOut,
   Workflow,
+  Archive,
 } from 'lucide-react';
 import { NavLink, Link, Outlet } from 'react-router-dom';
 import { useAuthStore } from '../../store/useAuthStore.ts';
@@ -42,6 +43,12 @@ const ALL_ADMIN_TABS: AdminNavTab[] = [
     label: 'Pipeline',
     subLabel: 'Airflow: lịch, run, kích hoạt',
     icon: Workflow,
+  },
+  {
+    path: 'backups',
+    label: 'Sao lưu',
+    subLabel: 'Backup CSDL & tệp S3',
+    icon: Archive,
   },
   {
     path: 'users',

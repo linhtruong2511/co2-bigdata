@@ -16,6 +16,10 @@ const STYLE: Record<string, string> = {
   degraded: 'bg-amber-50 text-amber-700 border-amber-200',
   down: 'bg-rose-50 text-rose-700 border-rose-200',
   unconfigured: 'bg-slate-50 text-slate-500 border-slate-200',
+  // backup (co2.api.backups); `ok` và `running` đã có ở trên
+  partial: 'bg-amber-50 text-amber-700 border-amber-200',
+  error: 'bg-rose-50 text-rose-700 border-rose-200',
+  interrupted: 'bg-rose-50 text-rose-700 border-rose-200',
   // tệp RAW
   REGISTERED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   REJECTED: 'bg-rose-50 text-rose-700 border-rose-200',
@@ -26,6 +30,8 @@ const LABEL: Record<string, string> = {
   PENDING: 'PENDING (chưa xử lý)',
   degraded: 'degraded (thiếu thành phần)',
   unconfigured: 'chưa cấu hình',
+  partial: 'partial (có lỗi từng phần)',
+  interrupted: 'interrupted (bị dừng giữa chừng)',
 };
 
 /** Nhãn trạng thái nhỏ, màu theo ngữ nghĩa; `null` hiện "chưa lập lịch"/"—" theo `empty`. */

@@ -11,6 +11,12 @@ import type {
   IServiceStatus,
 } from '../types/admin.ts';
 import type {
+  IBackupStarted,
+  IDbBackups,
+  IFilesBackupRequest,
+  IFilesBackups,
+} from '../types/backup.ts';
+import type {
   IPipeline,
   IPipelineRun,
   IPipelineRunDetail,
@@ -74,6 +80,28 @@ export const adminService = {
   },
   async processingRuns(params: IRunsQuery): Promise<IPage<IProcessingRun>> {
     return (await api.get<IPage<IProcessingRun>>('/admin/processing-runs', { params })).data;
+  },
+};
+
+// Backup (co2.api.backups). Không có khôi phục/tải dump qua HTTP: khôi phục chỉ bằng CLI.
+// POST chỉ khởi chạy tiến trình con (202); lần chạy đang diễn ra nằm ở `job` của GET tương ứng.
+// Khởi chạy có thể chờ vài giây (API đợi tiến trình con giữ được khóa) nên đặt timeout rộng hơn mặc định.
+const START_TIMEOUT_MS = 60000;
+
+export const backupService = {
+  async listDb(): Promise<IDbBackups> {
+    return (await api.get<IDbBackups>('/admin/backups/db')).data;
+  },
+  /** 409 nếu một lần backup CSDL khác đang chạy. */
+  async startDb(): Promise<IBackupStarted> {
+    return (await api.post<IBackupStarted>('/admin/backups/db', undefined, { timeout: START_TIMEOUT_MS })).data;
+  },
+  async listFiles(): Promise<IFilesBackups> {
+    return (await api.get<IFilesBackups>('/admin/backups/files')).data;
+  },
+  /** 409 nếu một lần backup tệp khác đang chạy; 422 nếu bucket không nằm trong danh sách cấu hình. */
+  async startFiles(body: IFilesBackupRequest = {}): Promise<IBackupStarted> {
+    return (await api.post<IBackupStarted>('/admin/backups/files', body, { timeout: START_TIMEOUT_MS })).data;
   },
 };
 

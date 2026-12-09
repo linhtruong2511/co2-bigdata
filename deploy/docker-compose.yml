@@ -220,6 +220,16 @@ services:
       API_AIRFLOW_PASSWORD: ${API_AIRFLOW_PASSWORD:-}
       API_DASK_DASHBOARD_URL: http://dask-scheduler:8787
       # FE phục vụ cùng origin qua nginx nên không bật CORS (API_CORS_ORIGINS để trống).
+      # Sao lưu (co2.backup): thư mục gốc trong container (bind-mount ở `volumes`), số snapshot DB giữ lại.
+      # Dùng chung cho nút "Tạo backup" (/admin/backups) và CLI: docker compose exec api python -m co2.backup ...
+      BACKUP_DIR: /backups
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+    volumes:
+      # Phân hệ Xử lý dữ liệu: file tải lên, kết quả tác vụ, mô hình đã huấn luyện (ANALYSIS_DIR trong image).
+      - analysis_data:/var/lib/co2/analysis
+      # Backup lưu ra thư mục trên máy host (mặc định <repo>/backups; nên trỏ sang ổ khác qua BACKUP_HOST_DIR).
+      # Container chạy bằng uid 10001 nên thư mục này phải ghi được (Docker Desktop trên Windows thì thường đã được).
+      - ${BACKUP_HOST_DIR:-../backups}:/backups
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
@@ -250,6 +260,7 @@ services:
 
 volumes:
   postgres_data:
+  analysis_data:
   seaweedfs_data:
   airflow_logs:
   dask_tmp:

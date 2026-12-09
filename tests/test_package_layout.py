@@ -8,7 +8,16 @@ import pytest
 
 
 def test_import_ingestion_and_processing():
-    for name in ("co2.ingestion", "co2.processing", "co2.orchestration", "co2.api", "co2.stations"):
+    for name in (
+        "co2.ingestion",
+        "co2.processing",
+        "co2.orchestration",
+        "co2.api",
+        "co2.stations",
+        "co2.analysis",
+        "co2.backup",
+        "co2.backup.__main__",
+    ):
         importlib.import_module(name)
 
 
@@ -20,6 +29,24 @@ def test_import_ingestion_and_processing():
         ("co2.orchestration", ["co2.api"]),
         ("co2.stations", ["co2.ingestion", "co2.processing", "co2.orchestration", "co2.api"]),
         ("co2.storage", ["co2.api", "co2.ingestion", "co2.processing", "co2.orchestration"]),
+        # Phân hệ Xử lý dữ liệu CO2 (port từ legacy): chỉ dùng storage/domain, API mới được gọi nó
+        (
+            "co2.analysis.datasources",
+            ["co2.ingestion", "co2.processing", "co2.orchestration", "co2.api"],
+        ),
+        (
+            "co2.analysis.jobs",
+            ["co2.ingestion", "co2.processing", "co2.orchestration", "co2.api"],
+        ),
+        # Sao lưu chỉ dùng co2.storage (cấu hình Postgres/S3); `co2.api.backups` mới được gọi nó
+        (
+            "co2.backup.__main__",
+            ["co2.ingestion", "co2.processing", "co2.orchestration", "co2.api"],
+        ),
+        (
+            "co2.backup.jobs",
+            ["co2.ingestion", "co2.processing", "co2.orchestration", "co2.api"],
+        ),
         ("co2.domain", ["co2.ingestion", "co2.processing", "co2.storage", "co2.api"]),
         # API không được kéo pipeline: luật tham số của DAG đến từ co2.run_params, không từ orchestration.
         # `co2.processing` được phép (chỉ `Params` để biết params_hash hiện hành, xem co2.api.repo); thư viện
@@ -55,8 +82,17 @@ def test_modules_do_not_import_each_other(module, forbidden):
         "co2.api",
         "co2.api.app",
         "co2.api.pipelines",
+        "co2.api.processing",
+        "co2.api.backups",
+        "co2.backup",
+        "co2.backup.__main__",
         "co2.run_params",
         "co2.stations",
+        "co2.analysis",
+        "co2.analysis.datasources",
+        "co2.analysis.catalog",
+        "co2.analysis.jobs",
+        "co2.analysis.regions",
     ],
 )
 def test_import_does_not_pull_heavy_libraries(module):
@@ -64,7 +100,8 @@ def test_import_does_not_pull_heavy_libraries(module):
     code = (
         "import sys; "
         f"import {module}; "
-        "bad = [m for m in ('earthaccess', 'h5py', 'distributed') if m in sys.modules]; "
+        "bad = [m for m in ('earthaccess', 'h5py', 'distributed', 'sklearn', 'torch', 'xgboost', "
+        "'matplotlib') if m in sys.modules]; "
         "sys.exit(','.join(bad) if bad else 0)"
     )
     r = subprocess.run(
