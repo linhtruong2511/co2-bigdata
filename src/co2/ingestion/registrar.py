@@ -24,7 +24,7 @@ from pathlib import Path
 
 from co2 import domain
 from co2.domain import oco2_day_from_name
-from co2.ingestion.validator import LiteInfo, validate_lite
+from co2.ingestion.validator import LiteInfo, validate_gosat2, validate_lite
 from co2.storage import paths
 from co2.storage.catalog import get_raw_file, register_raw_file, replace_rejected_raw_file
 from co2.storage.raw_io import upload_file
@@ -53,33 +53,42 @@ class IngestResult:
 def ingest_local_file(
     path: str | Path,
     *,
-    product: str = domain.OCO2_SHORT_NAME,
-    version: str = domain.OCO2_VERSION,
+    source: str | None = None,
+    product: str | None = None,
+    version: str | None = None,
     expected_checksum: str | None = None,
     engine=None,
     fs=None,
 ) -> IngestResult:
-    """Kiểm tra, tải lên ``raw/oco2/<version>/YYYY/MM/DD/<tên>`` và đăng ký một tệp.
+    """Kiểm tra, tải lên ``raw/<source>/<version>/YYYY/MM/DD/<tên>`` và đăng ký một tệp.
 
-    Tệp hỏng **không** ném lỗi (trả về ``status="REJECTED"``) để vòng lặp qua nhiều tệp không
-    bị chặn. Ngoại lệ chỉ dành cho lỗi không phải của dữ liệu: tên tệp sai mẫu (``ValueError``),
-    tệp không tồn tại, hoặc cùng tên nhưng khác nội dung so với bản đã đăng ký
-    (``FileExistsError``).
-
-    Ngày trong đường dẫn lấy từ **tên tệp** (có sẵn cả khi tệp hỏng), và được đối chiếu với
-    thời gian trong dữ liệu.
+    Hỗ trợ OCO-2 (``.nc4``) và GOSAT-2 (``.h5``). Nếu không truyền ``source``/``product``/
+    ``version``, tự nhận diện từ tên tệp. Tệp hỏng **không** ném lỗi (trả về ``status="REJECTED"``)
+    để vòng lặp qua nhiều tệp không bị chặn.
     """
     p = Path(path)
-    day = oco2_day_from_name(p.name)
-    key = paths.raw_oco2(version, day, p.name)
+    src = source or domain.detect_sounding_source(p.name)
+    day = domain.sounding_day_from_name(src, p.name)
+    ver = version or domain.sounding_version_from_name(src, p.name)
+    prod = product or domain.default_product_for(src)
+
+    if src == domain.OCO2_SOURCE:
+        key = paths.raw_oco2(ver, day, p.name)
+        validator = validate_lite
+    elif src == domain.GOSAT2_SOURCE:
+        key = paths.raw_gosat2(ver, day, p.name)
+        validator = validate_gosat2
+    else:
+        raise ValueError(f"nguồn không hỗ trợ: {src!r}")
+
     ident = {
-        "source": domain.OCO2_SOURCE,
-        "product": product,
-        "version": version,
+        "source": src,
+        "product": prod,
+        "version": ver,
         "file_name": p.name,
     }
 
-    v = validate_lite(p, day=day, expected_checksum=expected_checksum)
+    v = validator(p, day=day, expected_checksum=expected_checksum)
     existing = get_raw_file(**ident, engine=engine)
 
     if not v.ok:

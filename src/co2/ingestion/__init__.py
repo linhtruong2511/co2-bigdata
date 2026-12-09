@@ -17,7 +17,7 @@ from co2.ingestion.errors import (
 )
 from co2.ingestion.pipeline import IngestSummary, resolve_window, run_ingest
 from co2.ingestion.registrar import IngestResult, ingest_local_file, oco2_day_from_name
-from co2.ingestion.validator import LiteInfo, Validation, validate_lite
+from co2.ingestion.validator import LiteInfo, Validation, validate_gosat2, validate_lite
 
 __all__ = [
     "AuthenticationError",
@@ -35,5 +35,6 @@ __all__ = [
     "oco2_day_from_name",
     "resolve_window",
     "run_ingest",
+    "validate_gosat2",
     "validate_lite",
 ]
