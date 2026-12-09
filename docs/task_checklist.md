@@ -283,6 +283,13 @@ Còn lại / hoãn:
 - [ ] Khóa chống hai `run()` đồng thời ở tầng ứng dụng (ngoài `max_active_runs=1`)
 - [ ] Rủi ro đã biết: nếu NASA phát hành lại cùng ngày với tên tệp mới thì `raw_files` có hai tệp một ngày (`discover` đã chọn một tệp/ngày, nhưng tệp cũ vẫn nằm trong danh mục)
 
+### Bộ cài đặt nhanh cho Windows (Desktop App, mới 2026-12-09)
+Mục tiêu: một ứng dụng desktop nhỏ chỉ chạy trên **Windows**, **không** đính kèm sẵn dữ liệu trong bộ cài; dùng để dựng stack Docker và nạp dữ liệu từ thư mục backup do người dùng chọn.
+- [x] Kiểm tra điều kiện & cấu hình `deploy/.env` (`desktop/core/{preflight,env_config}.py` + GUI Tab 1–2): kiểm tra Docker Desktop/daemon, dung lượng trống ổ đĩa và các cổng trên `127.0.0.1` (`5433`, `8000`, `8080`, `8081`, `8333`, `8787`, `9333`, `8888`); tạo/cập nhật `deploy/.env` từ `.env.example`, tự sinh `API_JWT_SECRET`, `AIRFLOW_FERNET_KEY`, `AIRFLOW_JWT_SECRET` (giữ nguyên secret cũ nếu đã có), cho phép chọn `BACKUP_HOST_DIR`, đổi cổng nếu trùng và cấu hình Earthdata tùy chọn
+- [x] Khởi chạy & theo dõi Docker Compose (`desktop/core/compose.py` + GUI Tab 4): chạy `docker compose -f deploy/docker-compose.yml up -d` (tùy chọn `--build` và `--scale dask-worker`), stream log trực tiếp, hỗ trợ hủy, chờ `postgres`/`seaweedfs`/`s3-init` và `/api/v1/health`
+- [x] Nạp dữ liệu từ thư mục người dùng chọn (`desktop/core/{backup_inspect,init_flow}.py` + GUI Tab 3): hỗ trợ hai luồng: (A) khôi phục từ backup `co2.backup` (`db/` và/hoặc `files/mirror/`), kiểm tra manifest/bucket trước khi chạy, dừng `api`/`airflow-*` rồi chạy `db restore --replace --yes` và `files restore --yes` trong container `api`; (B) khởi tạo trắng (`alembic upgrade head` trong container `api` + tùy chọn nạp `stations/`)
+- [ ] Tạo user & đóng gói: đã xong `has-users`/`create-user --password-stdin` (`desktop/core/user_setup.py`, `co2.api.__main__`), GUI Tab 5 (nút mở nhanh Web/API/Airflow/Dask), PyInstaller spec/script (`desktop/co2_launcher.spec`, `desktop/build_exe.ps1`) và unit test (`tests/desktop/`, 1188 passed toàn bộ non-integration); **còn lại:** cài `pyinstaller`, build `.exe` và kiểm thử trên máy Windows sạch + stack Docker thật
+
 ### Nghiệm thu và báo cáo (T18–T21)
 - [ ] Thu số liệu: độ trễ thu nhận (định nghĩa lại vì NASA trễ ~2 tháng), tỷ lệ DAG thành công ≥ 95%/tháng, idempotent, scaling (nêu rõ giới hạn I/O), champion vs baseline, hiệu năng API
 - [ ] Kiểm thử cô lập lỗi giữa hai stack (nền tảng ↔ GeoNode)
