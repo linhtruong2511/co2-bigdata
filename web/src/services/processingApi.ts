@@ -13,6 +13,7 @@ import type {
 } from '../types/processing.ts';
 
 import { API_BASE } from './apiBase.ts';
+import { saveResponseBlob, unwrapBlobError } from './download.ts';
 import { attachAuth } from './http.ts';
 
 export const PROCESSING_BASE = `${API_BASE}/admin/processing`;
@@ -31,11 +32,8 @@ export function apiError(err: any): string {
   return err?.message || 'Lỗi không xác định';
 }
 
-// TODO(U4.2): liên kết tải trực tiếp này không mang token (trình duyệt không gắn Authorization cho
-// thẻ <a>); khi bật lại tab Processing phải tải bằng axios (blob) hoặc cấp URL có chữ ký.
-export function jobFileUrl(jobId: string, name: string): string {
-  return `${PROCESSING_BASE}/jobs/${encodeURIComponent(jobId)}/files/${encodeURIComponent(name)}`;
-}
+// File kết quả của tác vụ cần đăng nhập: `<a href>`/`<img src>` không gửi được header Authorization,
+// nên tải bằng axios (có token) thành blob; xem `fetchJobFile` / `downloadJobFile` bên dưới.
 
 export const processingService = {
   getOverview: (): Promise<IProcessingOverview> => api.get('/overview').then((r) => r.data),
@@ -90,3 +88,24 @@ export const processingService = {
 
   deleteModel: (id: string) => api.delete(`/models/${encodeURIComponent(id)}`).then((r) => r.data),
 };
+
+async function getJobFile(jobId: string, name: string) {
+  try {
+    return await api.get<Blob>(`/jobs/${encodeURIComponent(jobId)}/files/${encodeURIComponent(name)}`, {
+      responseType: 'blob',
+      timeout: 0,
+    });
+  } catch (e) {
+    throw await unwrapBlobError(e);
+  }
+}
+
+/** Tải một file kết quả của tác vụ (ảnh, CSV, GeoTIFF…) thành Blob, có kèm token đăng nhập. */
+export async function fetchJobFile(jobId: string, name: string): Promise<Blob> {
+  return (await getJobFile(jobId, name)).data;
+}
+
+/** Tải file kết quả về máy (lưu blob thành tệp). */
+export async function downloadJobFile(jobId: string, name: string): Promise<void> {
+  saveResponseBlob(await getJobFile(jobId, name), name);
+}

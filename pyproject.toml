@@ -52,6 +52,23 @@ api = [
     "argon2-cffi>=23.1",
     # Client Airflow REST (co2.api.airflow) và kiểm tra dịch vụ (co2.api.services): phụ thuộc lúc chạy
     "httpx>=0.27",
+    # Tải file lên (co2.api.processing: UploadFile/File bắt buộc python-multipart)
+    "python-multipart",
+]
+# Phân hệ Xử lý dữ liệu CO2 (co2.analysis): chạy trong tiến trình con do API khởi chạy nên image API
+# cần cả `api` lẫn `analysis`. PyTorch + PyPOTS (BRITS, SAITS, ResMLP, FT-Transformer) là tuỳ chọn, rất
+# nặng: cài thêm bằng `analysis-dl`; thiếu thì giao diện tự tắt các phương pháp đó.
+analysis = [
+    "scikit-learn",
+    "xgboost",
+    "pykrige",
+    "matplotlib",
+    "joblib",
+    "rasterio",
+]
+analysis-dl = [
+    "torch",
+    "pypots",
 ]
 # httpx: AsyncClient cho test API (cũng có trong extra `api`); anyio (đã đi kèm FastAPI) cung cấp
 # plugin pytest chạy test async

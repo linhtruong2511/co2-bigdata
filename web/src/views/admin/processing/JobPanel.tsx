@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, FileText, Image as ImageIcon, Map as MapIcon, Square, Terminal, X } from 'lucide-react';
-import { processingService, jobFileUrl, apiError } from '../../../services/processingApi.ts';
+import { processingService, fetchJobFile, downloadJobFile, apiError } from '../../../services/processingApi.ts';
 import type { IJob } from '../../../types/processing.ts';
 import { Button, Card, ProgressBar, StatusBadge, formatBytes, formatTime, Notice } from './ui.tsx';
 
@@ -33,6 +33,45 @@ export function useJob(jobId: string | null) {
 
   return { job, error, refresh: () => jobId && poll(jobId) };
 }
+
+/** Ảnh kết quả: tải bằng axios (có token) rồi hiển thị qua blob URL; bấm để mở ảnh gốc ở thẻ mới. */
+const JobImage: React.FC<{ jobId: string; name: string; label: string }> = ({ jobId, name, label }) => {
+  const [url, setUrl] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    let objectUrl: string | null = null;
+    fetchJobFile(jobId, name)
+      .then((blob) => {
+        if (!alive) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch((e) => alive && setErr(apiError(e)));
+    return () => {
+      alive = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [jobId, name]);
+
+  return (
+    <a href={url ?? undefined} target="_blank" rel="noreferrer" className="block group">
+      {url ? (
+        <img
+          src={url}
+          alt={label}
+          className="w-full rounded-xl border border-slate-200 group-hover:border-emerald-400 bg-white"
+        />
+      ) : (
+        <div className="w-full aspect-video rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center text-[11px] text-slate-400">
+          {err || 'Đang tải ảnh…'}
+        </div>
+      )}
+      <span className="block text-[11px] text-slate-500 mt-1">{label}</span>
+    </a>
+  );
+};
 
 const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   image: ImageIcon,
@@ -135,15 +174,7 @@ export const JobPanel: React.FC<JobPanelProps> = ({ jobId, onClose, renderResult
         {images.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {images.map((f) => (
-              <a key={f.name} href={jobFileUrl(job!.id, f.name)} target="_blank" rel="noreferrer" className="block group">
-                <img
-                  src={jobFileUrl(job!.id, f.name)}
-                  alt={f.label}
-                  className="w-full rounded-xl border border-slate-200 group-hover:border-emerald-400 bg-white"
-                  loading="lazy"
-                />
-                <span className="block text-[11px] text-slate-500 mt-1">{f.label}</span>
-              </a>
+              <JobImage key={f.name} jobId={job!.id} name={f.name} label={f.label} />
             ))}
           </div>
         )}
@@ -162,13 +193,13 @@ export const JobPanel: React.FC<JobPanelProps> = ({ jobId, onClose, renderResult
                         ({f.name}, {formatBytes(f.size)})
                       </span>
                     </span>
-                    <a
-                      href={jobFileUrl(job.id, f.name)}
-                      download={f.name}
+                    <button
+                      type="button"
+                      onClick={() => downloadJobFile(job.id, f.name).catch((e) => window.alert(apiError(e)))}
                       className="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-900 font-semibold shrink-0"
                     >
                       <Download className="h-3.5 w-3.5" /> Tải
-                    </a>
+                    </button>
                   </li>
                 );
               })}

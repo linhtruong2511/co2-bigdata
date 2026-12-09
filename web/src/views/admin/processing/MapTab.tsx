@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Map as MapIcon } from 'lucide-react';
-import { processingService, apiError, jobFileUrl } from '../../../services/processingApi.ts';
+import { processingService, apiError, downloadJobFile } from '../../../services/processingApi.ts';
 import type { IJob, RegionSpec } from '../../../types/processing.ts';
 import { JobPanel } from './JobPanel.tsx';
 import { RegionPicker } from './RegionPicker.tsx';
@@ -28,9 +28,14 @@ const MapResult: React.FC<{ job: IJob }> = ({ job }) => (
     <p className="text-[11px] text-slate-500">
       GeoTIFF (EPSG:4326) tải ở danh sách file bên dưới; có thể xuất bản lên GeoNode như các lớp raster khác. Ví dụ:{' '}
       {(job.result?.maps || []).slice(0, 1).map((m: any) => (
-        <a key={m.file} className="text-emerald-700 underline" href={jobFileUrl(job.id, m.file)}>
+        <button
+          key={m.file}
+          type="button"
+          className="text-emerald-700 underline"
+          onClick={() => downloadJobFile(job.id, m.file).catch((e) => window.alert(apiError(e)))}
+        >
           {m.file}
-        </a>
+        </button>
       ))}
     </p>
   </div>
