@@ -86,7 +86,7 @@ testpaths = ["tests"]
 # Gốc repo vào sys.path để test import được `desktop` (ứng dụng Desktop nằm ngoài `src/`)
 pythonpath = ["."]
 markers = [
-    "integration: cần Postgres + S3 thật (docker compose up trong deploy/); bỏ qua bằng -m 'not integration'",
+    "integration: cần Postgres + S3 thật (docker compose up ở gốc repo); bỏ qua bằng -m 'not integration'",
 ]
 
 [tool.ruff]

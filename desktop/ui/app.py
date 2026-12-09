@@ -148,7 +148,7 @@ class LauncherApp(tk.Tk):
 
     def _build_repo_bar(self, parent: ttk.Frame) -> None:
         bar = ttk.LabelFrame(
-            parent, text="Thư mục dự án (chứa deploy/docker-compose.yml)", padding=8
+            parent, text="Thư mục dự án (chứa docker-compose.yml)", padding=8
         )
         bar.pack(fill=tk.X)
         ttk.Entry(bar, textvariable=self.repo_var).pack(side=tk.LEFT, fill=tk.X, expand=True)
@@ -207,7 +207,7 @@ class LauncherApp(tk.Tk):
     # --- Tab 2: .env
     def _build_env_tab(self, parent: ttk.Frame) -> None:
         self.env_vars: dict[str, tk.StringVar] = {}
-        self.env_status_var = tk.StringVar(value="Chưa kiểm tra deploy/.env")
+        self.env_status_var = tk.StringVar(value="Chưa kiểm tra .env")
         self.regen_secrets_var = tk.BooleanVar(value=False)
 
         ttk.Label(parent, textvariable=self.env_status_var).pack(anchor=tk.W, pady=(0, 6))
@@ -215,7 +215,7 @@ class LauncherApp(tk.Tk):
         grid_box = ttk.Frame(parent)
         grid_box.pack(fill=tk.X)
 
-        ports_frame = ttk.LabelFrame(grid_box, text="Cổng dịch vụ (deploy/.env)", padding=8)
+        ports_frame = ttk.LabelFrame(grid_box, text="Cổng dịch vụ (.env)", padding=8)
         ports_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
         for idx, key in enumerate(PORT_VARIABLES):
             var = tk.StringVar(value=str(DEFAULT_PORTS[key]))
@@ -253,7 +253,7 @@ class LauncherApp(tk.Tk):
         opts_frame.columnconfigure(1, weight=1)
 
         nasa_frame = ttk.LabelFrame(
-            right_col, text="Tài khoản NASA Earthdata (.env gốc — tùy chọn)", padding=8
+            right_col, text="Tài khoản NASA Earthdata (tùy chọn)", padding=8
         )
         nasa_frame.pack(fill=tk.X)
         self.earthdata_user_var = tk.StringVar()
@@ -658,7 +658,7 @@ class LauncherApp(tk.Tk):
         if not raw or not is_valid_repo_root(raw):
             messagebox.showerror(
                 "Thiếu thư mục dự án",
-                "Hãy chọn thư mục gốc của dự án (có chứa deploy/docker-compose.yml).",
+                "Hãy chọn thư mục gốc của dự án (có chứa docker-compose.yml).",
             )
             return None
         return Path(raw).resolve()
@@ -697,17 +697,17 @@ class LauncherApp(tk.Tk):
 
         if not env:
             self.env_status_var.set(
-                "Chưa có deploy/.env: khi lưu sẽ tự tạo từ .env.example và sinh các khóa bảo mật."
+                "Chưa có .env: khi lưu sẽ tự tạo từ .env.example và sinh các khóa bảo mật."
             )
         else:
             missing = [k for k in SECRET_KEYS if is_placeholder(env.get(k))]
             if missing:
                 self.env_status_var.set(
-                    f"deploy/.env thiếu hoặc còn giá trị mẫu cho: {', '.join(missing)}"
+                    f".env thiếu hoặc còn giá trị mẫu cho: {', '.join(missing)}"
                 )
             else:
                 self.env_status_var.set(
-                    "deploy/.env đã có đủ khóa bảo mật (giữ nguyên trừ khi chọn sinh lại)."
+                    ".env đã có đủ khóa bảo mật (giữ nguyên trừ khi chọn sinh lại)."
                 )
 
         ed = read_earthdata(root)
@@ -925,7 +925,7 @@ class LauncherApp(tk.Tk):
         ]
         if plan.warnings:
             lines.append("Cảnh báo:\n- " + "\n- ".join(plan.warnings))
-        messagebox.showinfo("Xem trước deploy/.env", "\n".join(lines))
+        messagebox.showinfo("Xem trước .env", "\n".join(lines))
 
     def _save_env(self) -> None:
         root = self._require_repo()
@@ -933,7 +933,7 @@ class LauncherApp(tk.Tk):
             return
         if (
             self.regen_secrets_var.get()
-            and (root / "deploy" / ".env").is_file()
+            and (root / ".env").is_file()
             and not messagebox.askyesno(
                 "Xác nhận sinh lại khóa bảo mật",
                 "Sinh lại secret có thể làm mất truy cập dữ liệu Postgres/SeaweedFS/Airflow cũ. Tiếp tục?",
@@ -961,11 +961,11 @@ class LauncherApp(tk.Tk):
         self._load_env_into_form(root)
         self._update_urls_summary(root)
         self._log(
-            f"[.env] Đã lưu deploy/.env (sinh mới: {', '.join(plan.generated) or '0'}, "
+            f"[.env] Đã lưu .env (sinh mới: {', '.join(plan.generated) or '0'}, "
             f"cập nhật: {', '.join(plan.updated) or '0'})"
         )
         if saved_ed:
-            self._log(f"[.env] Đã cập nhật .env gốc: {', '.join(saved_ed)}")
+            self._log(f"[.env] Đã ghi tài khoản Earthdata vào .env: {', '.join(saved_ed)}")
         if plan.warnings:
             messagebox.showwarning("Cảnh báo cấu hình", "\n".join(plan.warnings))
 
@@ -1085,13 +1085,13 @@ class LauncherApp(tk.Tk):
         root = self._require_repo()
         if root is None:
             return
-        if not (root / "deploy" / ".env").is_file():
+        if not (root / ".env").is_file():
             if messagebox.askyesno(
-                "Chưa có deploy/.env",
-                "Chưa thấy deploy/.env. Tự tạo từ cấu hình ở Bước 2 ngay bây giờ?",
+                "Chưa có .env",
+                "Chưa thấy .env. Tự tạo từ cấu hình ở Bước 2 ngay bây giờ?",
             ):
                 self._save_env()
-            if not (root / "deploy" / ".env").is_file():
+            if not (root / ".env").is_file():
                 return
 
         urls = build_service_urls(read_deploy_env(root))

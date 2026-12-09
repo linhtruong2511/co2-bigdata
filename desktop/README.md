@@ -1,6 +1,6 @@
 # CO2 Desktop Launcher (Windows)
 
-Ứng dụng giao diện nhỏ dùng `Tkinter` để kiểm tra môi trường Windows/Docker, cấu hình `deploy/.env`, khởi tạo dữ liệu (từ bản sao lưu `co2.backup` hoặc khởi tạo trắng) và điều khiển stack Docker Compose mà **không đính kèm sẵn dữ liệu** trong bộ cài.
+Ứng dụng giao diện nhỏ dùng `Tkinter` để kiểm tra môi trường Windows/Docker, cấu hình `.env`, khởi tạo dữ liệu (từ bản sao lưu `co2.backup` hoặc khởi tạo trắng) và điều khiển stack Docker Compose mà **không đính kèm sẵn dữ liệu** trong bộ cài.
 
 ## Chạy từ mã nguồn (dev)
 
@@ -30,4 +30,4 @@ powershell -ExecutionPolicy Bypass -File desktop\build_exe.ps1
 ```
 
 Tệp xuất ra nằm tại `desktop/dist/CO2Launcher.exe` (đã nằm trong `.gitignore` và `.dockerignore`).
-Nếu đặt `CO2Launcher.exe` bên ngoài thư mục dự án, hãy chọn thư mục chứa `deploy/docker-compose.yml` ở thanh trên cùng khi mở ứng dụng.
+Nếu đặt `CO2Launcher.exe` bên ngoài thư mục dự án, hãy chọn thư mục chứa `docker-compose.yml` ở thanh trên cùng khi mở ứng dụng.

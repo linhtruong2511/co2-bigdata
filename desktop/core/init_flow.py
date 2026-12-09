@@ -79,7 +79,7 @@ class RestoreOptions:
     api_base_url: str = DEFAULT_API_URL
     wait_timeout_s: float = 180.0
     health_timeout_s: float = 180.0
-    # Thư mục `BACKUP_HOST_DIR` hiệu lực; None thì suy ra từ deploy/.env (mặc định `<repo>/backups`)
+    # Thư mục `BACKUP_HOST_DIR` hiệu lực; None thì suy ra từ .env (mặc định `<repo>/backups`)
     host_backup_dir: Path | None = None
 
 
@@ -159,10 +159,10 @@ class _Flow:
 
 # ---------------------------------------------------------------- restore từ backup
 def effective_backup_host_dir(runner: ComposeRunner) -> Path:
-    """`BACKUP_HOST_DIR` mà Compose dùng cho service `api` (mặc định `<thư mục compose>/../backups`)."""
-    root = runner.repo_root if runner.repo_root is not None else runner.project_dir.parent
+    """`BACKUP_HOST_DIR` mà Compose dùng cho service `api` (mặc định `<thư mục compose>/backups`)."""
+    root = runner.repo_root if runner.repo_root is not None else runner.project_dir
     configured = env_config.read_deploy_env(root).get("BACKUP_HOST_DIR", "").strip()
-    base = Path(configured) if configured else Path("..") / "backups"
+    base = Path(configured) if configured else Path("backups")
     return base if base.is_absolute() else runner.project_dir / base
 
 
@@ -264,7 +264,7 @@ def restore_from_backup(
                 flow.done(step)
             if "airflow" in databases:
                 flow.warn(
-                    "Đã khôi phục CSDL airflow: AIRFLOW_FERNET_KEY trong deploy/.env phải là khóa đã dùng "
+                    "Đã khôi phục CSDL airflow: AIRFLOW_FERNET_KEY trong .env phải là khóa đã dùng "
                     "lúc backup, nếu không các connection/variable mã hóa sẽ không đọc được."
                 )
 
@@ -363,7 +363,7 @@ def init_fresh(
 
 def _load_stations(flow: _Flow, opts: FreshOptions, on_line) -> None:
     runner = flow.runner
-    root = runner.repo_root if runner.repo_root is not None else runner.project_dir.parent
+    root = runner.repo_root if runner.repo_root is not None else runner.project_dir
     stations = opts.stations_dir or (root / "stations")
     step = "nạp dữ liệu trạm"
     if not stations.is_dir() or not any(stations.glob("*.csv")):

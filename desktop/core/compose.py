@@ -1,4 +1,4 @@
-"""Bao bọc `docker compose -f deploy/docker-compose.yml ...` cho ứng dụng Desktop.
+"""Bao bọc `docker compose -f docker-compose.yml ...` cho ứng dụng Desktop.
 
 * Tìm `docker-compose.yml` theo `repo_root` truyền vào (và các vị trí dự phòng khi chạy từ exe PyInstaller).
 * Stdout/stderr được đọc từng dòng, đẩy qua callback `on_line` và gom lại trong `CommandResult`.
@@ -31,7 +31,7 @@ from desktop.core._util import hidden_window_kwargs, tail_text
 
 log = logging.getLogger(__name__)
 
-COMPOSE_RELATIVE = Path("deploy") / "docker-compose.yml"
+COMPOSE_RELATIVE = Path("docker-compose.yml")  # ở gốc repo, cạnh `.env` (Compose tự đọc .env ở đây)
 # Giữ tối đa chừng này dòng mỗi luồng trong `CommandResult` (log dài của `up --build` không làm phình bộ nhớ)
 _MAX_CAPTURED_LINES = 5000
 _KILL_GRACE_S = 8.0
@@ -44,7 +44,7 @@ class ComposeError(RuntimeError):
 
 
 class ComposeNotFound(ComposeError):
-    """Không tìm thấy `deploy/docker-compose.yml`."""
+    """Không tìm thấy `docker-compose.yml`."""
 
 
 @dataclass(frozen=True)
@@ -110,8 +110,8 @@ class HealthStatus:
 def candidate_compose_paths(repo_root: Path | str | None = None) -> list[Path]:
     """Các vị trí có thể chứa `docker-compose.yml`, theo thứ tự ưu tiên.
 
-    Gồm `<repo_root>/deploy/`, `<repo_root>/` rồi (khi chạy từ exe PyInstaller) thư mục giải nén `_MEIPASS`
-    và thư mục chứa exe, mỗi nơi tìm `deploy/docker-compose.yml` hoặc `docker-compose.yml`.
+    Gồm `<repo_root>/` rồi (khi chạy từ exe PyInstaller) thư mục giải nén `_MEIPASS` và thư mục chứa exe,
+    mỗi nơi tìm `docker-compose.yml`.
     """
     roots: list[Path] = []
     if repo_root is not None:
@@ -123,9 +123,9 @@ def candidate_compose_paths(repo_root: Path | str | None = None) -> list[Path]:
         roots.append(Path(sys.executable).parent)
     out: list[Path] = []
     for root in roots:
-        for p in (root / COMPOSE_RELATIVE, root / "docker-compose.yml"):
-            if p not in out:
-                out.append(p)
+        p = root / COMPOSE_RELATIVE
+        if p not in out:
+            out.append(p)
     return out
 
 

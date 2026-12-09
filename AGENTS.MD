@@ -52,7 +52,7 @@ tests/               # Unit tests & integration tests (cần Postgres + SeaweedF
 - **Xác thực API (`/api/v1`):** Mọi router trừ `/health` và `/auth/login` bắt buộc có `auth.current_user` (JWT HS256, `API_JWT_SECRET` >= 32 ký tự). Khi thêm router mới vào `src/co2/api/app.py`, đặt vào nhóm `protected` — `tests/api/test_auth.py` duyệt toàn bộ OpenAPI schema để kiểm tra.
 - **Bất đồng bộ trong API:** Endpoint chạm Postgres/Airflow dùng `async def` (`asyncpg`, `httpx.AsyncClient`); endpoint chạm DuckDB/Zarr/S3 dùng `def` thường để chạy trong threadpool của FastAPI.
 - **Database Schema:** `src/co2/storage/models.py` là nguồn sự thật. Mọi thay đổi schema thực hiện qua Alembic (`alembic revision --autogenerate` và luôn đọc lại file migration sinh ra).
-- **Backup (`co2.backup`):** `pg_dump`/`pg_restore` phải cùng major version với Postgres 15, nên luôn chạy `python -m co2.backup ...` **bên trong container `api`** (image cài sẵn `postgresql-client-15`), không chạy bằng `pg_dump` của host. Backup không bao gồm `deploy/.env` (nhớ lưu riêng `AIRFLOW_FERNET_KEY`), bucket `tmp`, và volume `analysis_data`.
+- **Backup (`co2.backup`):** `pg_dump`/`pg_restore` phải cùng major version với Postgres 15, nên luôn chạy `python -m co2.backup ...` **bên trong container `api`** (image cài sẵn `postgresql-client-15`), không chạy bằng `pg_dump` của host. Backup không bao gồm `.env` (nhớ lưu riêng `AIRFLOW_FERNET_KEY`), bucket `tmp`, và volume `analysis_data`.
 - **Feature flags FE:** Bật/tắt các phân hệ giao diện tại `web/src/features.ts` (`stations`, `processing`, `publish`, `settings`).
 
 ---
@@ -84,22 +84,22 @@ npm run build
 ### Docker Compose & CLI
 ```powershell
 # Khởi động stack (Postgres, SeaweedFS, Airflow, Dask, api, web)
-docker compose -f deploy/docker-compose.yml up -d
+docker compose up -d
 
 # Chạy migration DB
 .venv\Scripts\alembic upgrade head
 
 # Tạo user đăng nhập đầu tiên
-docker compose -f deploy/docker-compose.yml exec -it api python -m co2.api create-user --username admin
+docker compose exec -it api python -m co2.api create-user --username admin
 
 # Sao lưu / khôi phục (chạy trong container api)
-docker compose -f deploy/docker-compose.yml exec api python -m co2.backup all create
-docker compose -f deploy/docker-compose.yml exec api python -m co2.backup db verify
-docker compose -f deploy/docker-compose.yml exec api python -m co2.backup files verify
+docker compose exec api python -m co2.backup all create
+docker compose exec api python -m co2.backup db verify
+docker compose exec api python -m co2.backup files verify
 ```
 
 ---
 
 ## 5. Bảo mật & tệp không bao giờ commit
-- Không commit `.env`, `deploy/.env`, `backups/`, `/data/`, `legacy/.../data/`, `.tmp_*`.
+- Không commit `.env`, `backups/`, `/data/`, `legacy/.../data/`, `.tmp_*`.
 - Mật khẩu Postgres không truyền qua argv/log; khóa S3 và `API_JWT_SECRET` không ghi vào log.

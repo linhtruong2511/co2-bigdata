@@ -50,7 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--env-file",
         type=Path,
         action="append",
-        help="nạp thêm tệp .env (mặc định: .env, deploy/.env)",
+        help="nạp thêm tệp .env (mặc định: .env)",
     )
     ap.add_argument("-v", "--verbose", action="store_true")
     return ap
@@ -131,7 +131,7 @@ def _main_local(argv: list[str]) -> int:
         level=logging.DEBUG if a.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
     )
-    _load_env(a.env_file or [Path(".env"), Path("deploy/.env")])
+    _load_env(a.env_file or [Path(".env")])
     from co2.ingestion import local  # nhẹ: không kéo processing/h5py
 
     try:
@@ -167,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if a.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
     )
-    _load_env(a.env_file or [Path(".env"), Path("deploy/.env")])
+    _load_env(a.env_file or [Path(".env")])
     try:
         summary = run_ingest(
             start=a.start,

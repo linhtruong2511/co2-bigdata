@@ -17,7 +17,7 @@ def _plan(repo, settings=None, **kw):
 
 
 def _write_env(repo, text):
-    (repo / "deploy" / ".env").write_bytes(
+    (repo / ".env").write_bytes(
         text.encode("utf-8")
     )  # write_text sẽ đổi LF thành CRLF trên Windows
 
@@ -148,7 +148,7 @@ def test_fresh_plan_generates_every_secret_and_required_settings(repo):
 
 def test_plan_does_not_write_until_asked(repo):
     plan = _plan(repo)
-    assert not (repo / "deploy" / ".env").exists()
+    assert not (repo / ".env").exists()
     path = ec.write_env_plan(plan)
     assert path.read_text(encoding="utf-8") == plan.text
 
@@ -161,8 +161,8 @@ def test_existing_real_secrets_are_kept_verbatim(repo):
     assert not plan.changed and plan.text == text
     assert plan.warnings == ()
     ec.write_env_plan(plan)
-    assert (repo / "deploy" / ".env").read_text(encoding="utf-8") == text
-    assert not (repo / "deploy" / ".env.bak").exists()
+    assert (repo / ".env").read_text(encoding="utf-8") == text
+    assert not (repo / ".env.bak").exists()
 
 
 def test_placeholder_secrets_are_replaced_but_real_ones_stay(repo):
@@ -213,7 +213,7 @@ def test_secret_values_are_not_leaked_through_error_messages(repo):
     _write_env(repo, _real_env_text(repo))
     with pytest.raises(ec.EnvConfigError) as exc:
         _plan(repo, {"API_PORT": "x"})
-    for value in ec.parse_env((repo / "deploy" / ".env").read_text(encoding="utf-8")).values():
+    for value in ec.parse_env((repo / ".env").read_text(encoding="utf-8")).values():
         if len(value) > 8:
             assert value not in str(exc.value)
 
@@ -303,20 +303,20 @@ def test_existing_ports_and_tag_survive_when_not_overridden(repo):
 
 # ---------------------------------------------------------------- ghi tệp
 def test_write_creates_backup_only_when_content_changes(repo):
-    env = repo / "deploy" / ".env"
+    env = repo / ".env"
     _write_env(repo, _real_env_text(repo))
     original = env.read_text(encoding="utf-8")
     plan = _plan(repo, {"API_PORT": 8099})
     ec.write_env_plan(plan)
     assert env.read_text(encoding="utf-8") == plan.text != original
-    assert (repo / "deploy" / ".env.bak").read_text(encoding="utf-8") == original
+    assert (repo / ".env.bak").read_text(encoding="utf-8") == original
     # chạy lại cùng cài đặt: idempotent, không đổi gì
     again = _plan(repo, {"API_PORT": 8099})
     assert not again.changed
     mtime = env.stat().st_mtime_ns
     ec.write_env_plan(again)
     assert env.stat().st_mtime_ns == mtime
-    assert not list((repo / "deploy").glob("*.tmp"))
+    assert not list(repo.glob("*.tmp"))
 
 
 def test_ensure_deploy_env_twice_is_stable(repo):
@@ -329,7 +329,7 @@ def test_ensure_deploy_env_twice_is_stable(repo):
 
 def test_bom_and_crlf_in_existing_file_are_tolerated(repo):
     text = _real_env_text(repo).replace("\n", "\r\n")
-    (repo / "deploy" / ".env").write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))
+    (repo / ".env").write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))
     plan = _plan(repo)
     assert plan.kept == SECRETS and plan.values["POSTGRES_USER"] == "co2"
 

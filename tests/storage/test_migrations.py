@@ -1,6 +1,6 @@
 """Test migration Alembic trên CSDL tạm (không đụng CSDL `co2` thật).
 
-Cần `docker compose up -d` trong deploy/. Tài khoản Postgres phải có quyền tạo CSDL
+Cần `docker compose up -d` ở gốc repo. Tài khoản Postgres phải có quyền tạo CSDL
 và `CREATE EXTENSION postgis` (tài khoản `POSTGRES_USER` của compose là superuser).
 """
 

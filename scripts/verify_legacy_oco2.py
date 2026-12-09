@@ -1,7 +1,7 @@
 from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).resolve().parents[1] / "deploy" / ".env", override=False)
+load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 
 from co2.storage import get_filesystem, list_raw_files, paths  # noqa: E402
 

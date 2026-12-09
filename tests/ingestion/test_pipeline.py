@@ -1,6 +1,6 @@
 """Pipeline thu nhận tăng dần/backfill: connector giả + Postgres tạm + S3 thật.
 
-Cần `docker compose up -d` trong deploy/. Mỗi test dùng `version` ngẫu nhiên (object nằm dưới
+Cần `docker compose up -d` ở gốc repo. Mỗi test dùng `version` ngẫu nhiên (object nằm dưới
 `raw/oco2/<version>/`, được xóa sau test).
 """
 

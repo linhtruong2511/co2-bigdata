@@ -12,23 +12,25 @@ x-co2-env: &co2-env
   S3_SECRET_KEY: ${S3_SECRET_KEY}
   DASK_SCHEDULER_ADDRESS: tcp://dask-scheduler:8786
 
+x-airflow-env: &airflow-env
+  <<: *co2-env
+  AIRFLOW__CORE__EXECUTOR: LocalExecutor
+  AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+  AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/airflow
+  # Các khóa dưới đây phải GIỐNG NHAU ở mọi tiến trình Airflow, nếu không chúng không nhận token của nhau.
+  AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+  AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+  AIRFLOW__API__SECRET_KEY: ${AIRFLOW_JWT_SECRET}
+  AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+  # Dev: không đăng nhập (cổng chỉ bind 127.0.0.1). Bỏ khi mở ra ngoài.
+  AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+
 x-airflow-common: &airflow-common
   image: co2-airflow:local
   restart: unless-stopped
-  environment:
-    <<: *co2-env
-    AIRFLOW__CORE__EXECUTOR: LocalExecutor
-    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
-    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/airflow
-    # Các khóa dưới đây phải GIỐNG NHAU ở mọi tiến trình Airflow, nếu không chúng không nhận token của nhau.
-    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
-    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
-    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_JWT_SECRET}
-    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
-    # Dev: không đăng nhập (cổng chỉ bind 127.0.0.1). Bỏ khi mở ra ngoài.
-    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+  environment: *airflow-env
   volumes:
-    - ../dags:/opt/airflow/dags
+    - ./dags:/opt/airflow/dags
     - airflow_logs:/opt/airflow/logs
   depends_on:
     postgres:
@@ -93,14 +95,14 @@ services:
       AWS_DEFAULT_REGION: us-east-1
       S3_ENDPOINT: http://seaweedfs:8333
     volumes:
-      - ./init-buckets.sh:/init/init-buckets.sh:ro
+      - ./deploy/init-buckets.sh:/init/init-buckets.sh:ro
 
   # Chỉ service này có `build:` (nhiều service cùng build một tag song song sẽ lỗi "already exists");
   # các service khác dùng lại image đã build, và đều chờ airflow-init chạy xong.
   airflow-init:
     <<: *airflow-common
     build:
-      context: ..
+      context: .
       dockerfile: deploy/airflow/Dockerfile
     restart: "no"
     entrypoint: ["/bin/bash", "/init/init.sh"]
@@ -109,7 +111,7 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      - ./airflow/init.sh:/init/init.sh:ro
+      - ./deploy/airflow/init.sh:/init/init.sh:ro
 
   airflow-apiserver:
     <<: *airflow-common
@@ -126,12 +128,14 @@ services:
   airflow-scheduler:
     <<: *airflow-common
     command: scheduler
-    # Task chạy trong tiến trình con của scheduler (LocalExecutor), nên chỉ service này nhận
-    # thông tin đăng nhập Earthdata từ tệp .env ở gốc repo (không bắt buộc phải có).
-    # `environment` luôn thắng env_file nên cấu hình Postgres/S3 nội bộ không bị ghi đè.
-    env_file:
-      - path: ../.env
-        required: false
+    # Task chạy trong tiến trình con của scheduler (LocalExecutor), nên chỉ service này nhận thông tin
+    # đăng nhập Earthdata (khai báo tường minh, không nạp cả .env để không lộ secret Postgres/JWT).
+    # Để trống nếu chưa điền trong .env: connector sẽ báo thiếu thông tin đăng nhập khi chạy.
+    environment:
+      <<: *airflow-env
+      EARTHDATA_USERNAME: ${EARTHDATA_USERNAME:-}
+      EARTHDATA_PASSWORD: ${EARTHDATA_PASSWORD:-}
+      EARTHDATA_TOKEN: ${EARTHDATA_TOKEN:-}
     healthcheck:
       test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
       interval: 30s
@@ -198,7 +202,7 @@ services:
   # API M6 (FastAPI + DuckDB). Image riêng, không dùng chung với Airflow. Cần S3 + Postgres sẵn sàng.
   api:
     build:
-      context: ..
+      context: .
       dockerfile: deploy/api/Dockerfile
     image: co2-api:local
     restart: unless-stopped
@@ -229,7 +233,7 @@ services:
       - analysis_data:/var/lib/co2/analysis
       # Backup lưu ra thư mục trên máy host (mặc định <repo>/backups; nên trỏ sang ổ khác qua BACKUP_HOST_DIR).
       # Container chạy bằng uid 10001 nên thư mục này phải ghi được (Docker Desktop trên Windows thì thường đã được).
-      - ${BACKUP_HOST_DIR:-../backups}:/backups
+      - ${BACKUP_HOST_DIR:-./backups}:/backups
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
@@ -248,7 +252,7 @@ services:
   # Giao diện (nginx phục vụ web/dist, proxy /api/ -> api). Mở tại http://127.0.0.1:${WEB_PORT}.
   web:
     build:
-      context: ..
+      context: .
       dockerfile: deploy/web/Dockerfile
     image: co2-web:local
     restart: unless-stopped

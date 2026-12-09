@@ -12,18 +12,16 @@ from desktop.core import compose as cp
 
 
 # ---------------------------------------------------------------- tìm compose file
-def test_find_compose_file_in_deploy(repo):
-    assert cp.find_compose_file(repo) == (repo / "deploy" / "docker-compose.yml").resolve()
+def test_find_compose_file_in_repo_root(repo):
+    assert cp.find_compose_file(repo) == (repo / "docker-compose.yml").resolve()
 
 
-def test_find_compose_file_falls_back_to_repo_root(tmp_path):
-    (tmp_path / "docker-compose.yml").write_text("services: {}\n")
-    assert cp.find_compose_file(tmp_path) == (tmp_path / "docker-compose.yml").resolve()
-
-
-def test_find_compose_file_prefers_deploy_over_root(repo):
-    (repo / "docker-compose.yml").write_text("services: {}\n")
-    assert cp.find_compose_file(repo).parent.name == "deploy"
+def test_find_compose_file_ignores_old_deploy_location(tmp_path):
+    """Vị trí cũ `deploy/docker-compose.yml` không còn được chấp nhận (compose + .env nay cùng ở gốc)."""
+    (tmp_path / "deploy").mkdir()
+    (tmp_path / "deploy" / "docker-compose.yml").write_text("services: {}\n")
+    with pytest.raises(cp.ComposeNotFound):
+        cp.find_compose_file(tmp_path)
 
 
 def test_find_compose_file_raises_with_the_places_it_tried(tmp_path):
@@ -39,22 +37,18 @@ def test_find_compose_file_without_any_root_raises():
 
 def test_frozen_executable_looks_next_to_the_exe_and_in_meipass(tmp_path, monkeypatch):
     bundle = tmp_path / "bundle"
-    (bundle / "deploy").mkdir(parents=True)
-    (bundle / "deploy" / "docker-compose.yml").write_text("services: {}\n")
+    bundle.mkdir(parents=True)
+    (bundle / "docker-compose.yml").write_text("services: {}\n")
     exe_dir = tmp_path / "app"
     exe_dir.mkdir()
     monkeypatch.setattr(cp.sys, "frozen", True, raising=False)
     monkeypatch.setattr(cp.sys, "_MEIPASS", str(bundle), raising=False)
     monkeypatch.setattr(cp.sys, "executable", str(exe_dir / "co2-setup.exe"))
-    assert (
-        cp.find_compose_file(tmp_path / "khong-co")
-        == (bundle / "deploy" / "docker-compose.yml").resolve()
-    )
-    # exe đặt cạnh thư mục deploy
-    (exe_dir / "deploy").mkdir()
-    (exe_dir / "deploy" / "docker-compose.yml").write_text("services: {}\n")
+    assert cp.find_compose_file(tmp_path / "khong-co") == (bundle / "docker-compose.yml").resolve()
+    # exe đặt cạnh docker-compose.yml
+    (exe_dir / "docker-compose.yml").write_text("services: {}\n")
     monkeypatch.setattr(cp.sys, "_MEIPASS", str(tmp_path / "trong"), raising=False)
-    assert cp.find_compose_file(None).parent.parent == exe_dir.resolve()
+    assert cp.find_compose_file(None).parent == exe_dir.resolve()
 
 
 def test_runner_rejects_missing_explicit_compose_file(tmp_path):

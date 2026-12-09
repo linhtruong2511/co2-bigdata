@@ -28,7 +28,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
-load_dotenv(ROOT / "deploy" / ".env", override=False)
+load_dotenv(ROOT / ".env", override=False)
 
 from co2.processing import Params
 from co2.processing.cluster import close_client, make_client

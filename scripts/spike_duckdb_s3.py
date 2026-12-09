@@ -7,7 +7,7 @@ Chỉ ĐỌC, không ghi gì lên S3/Postgres. In ra:
   - thử đọc có/không extension `spatial`.
 
 Chạy:  python scripts/spike_duckdb_s3.py [--file processed/soundings/.../part-XXXX.parquet]
-Cần stack Docker (SeaweedFS) đang chạy; cấu hình S3 lấy từ deploy/.env (như các script khác).
+Cần stack Docker (SeaweedFS) đang chạy; cấu hình S3 lấy từ .env ở gốc repo (như các script khác).
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
-load_dotenv(ROOT / "deploy" / ".env", override=False)
+load_dotenv(ROOT / ".env", override=False)
 
 import duckdb  # noqa: E402
 

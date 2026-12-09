@@ -1,4 +1,4 @@
-"""Test tải RAW lên/xuống S3 thật (bucket tmp). Cần `docker compose up -d` trong deploy/."""
+"""Test tải RAW lên/xuống S3 thật (bucket tmp). Cần `docker compose up -d` ở gốc repo."""
 
 from __future__ import annotations
 

@@ -15,7 +15,7 @@ Hai loại backup độc lập (xem docstring của package):
   python -m co2.backup all                                            # db create rồi files create
 
 Cần `BACKUP_DIR` (hoặc `--dir`). Trong Docker: ``docker compose exec api python -m co2.backup ...``.
-Backup KHÔNG chứa `deploy/.env`: hãy lưu riêng, nhất là AIRFLOW_FERNET_KEY (mất khóa này thì connection và
+Backup KHÔNG chứa `.env`: hãy lưu riêng, nhất là AIRFLOW_FERNET_KEY (mất khóa này thì connection và
 variable đã mã hóa trong airflow.dump không đọc lại được).
 
 Mã thoát: 0 ổn; 1 chạy xong nhưng có lỗi hoặc kiểm tra không đạt; 2 sai tham số/cấu hình; 3 đang có lần
@@ -390,7 +390,7 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if a.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
     )
-    _load_env(a.env_file or [Path(".env"), Path("deploy/.env")])
+    _load_env(a.env_file or [Path(".env")])
     env = dict(os.environ)
     if a.dir:
         env["BACKUP_DIR"] = str(a.dir)

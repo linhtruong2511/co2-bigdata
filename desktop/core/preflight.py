@@ -24,7 +24,7 @@ COMPOSE_MISSING = "compose_missing"
 CHECK_ERROR = "error"
 
 # Cổng publish ra máy host của stack. Compose KHÔNG có mặc định cho 4 cổng đầu (`${POSTGRES_PORT}:5432`...),
-# nên ứng dụng luôn ghi đủ vào deploy/.env. Postgres dùng 5433 (như môi trường dev của dự án) để ít đụng
+# nên ứng dụng luôn ghi đủ vào .env. Postgres dùng 5433 (như môi trường dev của dự án) để ít đụng
 # Postgres cài sẵn trên máy ở 5432.
 DEFAULT_PORTS: dict[str, int] = {
     "POSTGRES_PORT": 5433,

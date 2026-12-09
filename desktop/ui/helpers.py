@@ -27,7 +27,7 @@ class ServiceUrls:
 
 
 def is_valid_repo_root(path: Path | str) -> bool:
-    """`path` hợp lệ khi chứa `deploy/docker-compose.yml`."""
+    """`path` hợp lệ khi chứa `docker-compose.yml`."""
     try:
         return (Path(path) / COMPOSE_RELATIVE).is_file()
     except OSError:
@@ -42,7 +42,7 @@ def discover_repo_root(
     frozen: bool | None = None,
     executable: Path | str | None = None,
 ) -> Path | None:
-    """Tìm thư mục gốc dự án chứa `deploy/docker-compose.yml` theo thứ tự ưu tiên."""
+    """Tìm thư mục gốc dự án chứa `docker-compose.yml` theo thứ tự ưu tiên."""
     candidates: list[Path] = []
     if explicit is not None and str(explicit).strip():
         candidates.append(Path(explicit))
@@ -75,7 +75,7 @@ def discover_repo_root(
 
 
 def effective_ports(env_values: Mapping[str, str]) -> dict[str, int]:
-    """Đọc 8 cổng từ `deploy/.env` (thiếu/sai định dạng thì quay về `DEFAULT_PORTS`)."""
+    """Đọc 8 cổng từ `.env` (thiếu/sai định dạng thì quay về `DEFAULT_PORTS`)."""
     out = dict(DEFAULT_PORTS)
     for key in DEFAULT_PORTS:
         raw = env_values.get(key, "").strip()
@@ -138,4 +138,4 @@ def default_backup_dir(repo_root: Path | str, env_values: Mapping[str, str]) -> 
     p = Path(raw)
     if p.is_absolute():
         return p
-    return (root / "deploy" / p).resolve()
+    return (root / p).resolve()

@@ -1,6 +1,6 @@
 """Fixture dùng chung cho mọi test.
 
-- Nạp deploy/.env (nếu có) để test tích hợp dùng đúng thông tin của stack Compose; biến đã có
+- Nạp .env ở gốc repo (nếu có) để test tích hợp dùng đúng thông tin của stack Compose; biến đã có
   sẵn trong môi trường không bị ghi đè.
 - CSDL Postgres tạm (không đụng CSDL `co2` thật): `temp_engine`, `migrated`, `alembic_config`.
 - `make_lite_file`: tạo tệp OCO-2 Lite nhỏ (HDF5) giống cấu trúc thật, cho test M1/M4.
@@ -20,7 +20,7 @@ from dotenv import load_dotenv
 from sqlalchemy import Engine, text
 
 ROOT = Path(__file__).resolve().parents[1]
-load_dotenv(ROOT / "deploy" / ".env", override=False)
+load_dotenv(ROOT / ".env", override=False)
 
 from co2.storage.config import Settings
 from co2.storage.db import make_engine

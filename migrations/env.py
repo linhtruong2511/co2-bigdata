@@ -20,7 +20,7 @@ from co2.storage.models import Base
 try:  # python-dotenv là phụ thuộc dev; không có thì dùng biến môi trường sẵn có
     from dotenv import load_dotenv
 
-    load_dotenv(Path(__file__).resolve().parents[1] / "deploy" / ".env", override=False)
+    load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 except ImportError:
     pass
 

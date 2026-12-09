@@ -16,12 +16,12 @@ REAL_ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture
 def repo(tmp_path) -> Path:
-    """Repo giả chỉ có `deploy/.env.example` thật và `deploy/docker-compose.yml` rỗng."""
+    """Repo giả chỉ có `.env.example` thật và `docker-compose.yml` rỗng (cùng ở gốc)."""
     root = tmp_path / "repo"
-    (root / "deploy").mkdir(parents=True)
-    example = (REAL_ROOT / "deploy" / ".env.example").read_bytes()
-    (root / "deploy" / ".env.example").write_bytes(example)
-    (root / "deploy" / "docker-compose.yml").write_text("name: co2-platform\nservices: {}\n")
+    root.mkdir(parents=True)
+    example = (REAL_ROOT / ".env.example").read_bytes()
+    (root / ".env.example").write_bytes(example)
+    (root / "docker-compose.yml").write_text("name: co2-platform\nservices: {}\n")
     return root
 
 
@@ -183,7 +183,7 @@ class FakeRunner:
         self._CommandResult = CommandResult
         self._ServiceStatus = ServiceStatus
         self.repo_root = repo_root
-        self.project_dir = repo_root / "deploy"
+        self.project_dir = repo_root
         self.calls: list[tuple] = []
         self.cancelled = False
         self.results: dict[str, list] = {}  # khóa "up"/"run_once"/"exec"/"stop" -> kết quả tuần tự

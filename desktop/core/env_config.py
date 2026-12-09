@@ -1,7 +1,7 @@
-"""Sinh và cập nhật `deploy/.env` (từ `deploy/.env.example`) và `.env` gốc (tài khoản Earthdata tùy chọn).
+"""Sinh và cập nhật `.env` ở gốc repo (từ `.env.example`): hạ tầng, cổng, secret và tài khoản Earthdata (tùy chọn).
 
 Quy tắc an toàn:
-  * Đã có `deploy/.env` với secret thật thì **giữ nguyên** secret cũ (đổi `POSTGRES_PASSWORD` hay khóa Fernet
+  * Đã có `.env` với secret thật thì **giữ nguyên** secret cũ (đổi `POSTGRES_PASSWORD` hay khóa Fernet
     khi volume đã khởi tạo sẽ làm hỏng truy cập dữ liệu cũ); chỉ sinh mới khi thiếu/là giá trị mẫu `doi_*`,
     hoặc khi người dùng yêu cầu rõ `regenerate_secrets=True` (kèm cảnh báo trong kết quả).
   * Không bao giờ ghi giá trị secret ra log, `repr` hay thông báo lỗi; `EnvPlan` che giá trị khi in.
@@ -23,7 +23,6 @@ from pathlib import Path
 
 from desktop.core.preflight import DEFAULT_PORTS, PORT_VARIABLES
 
-DEPLOY_DIR = "deploy"
 ENV_NAME = ".env"
 EXAMPLE_NAME = ".env.example"
 BACKUP_SUFFIX = ".bak"
@@ -245,7 +244,7 @@ def _check_setting(name: str, value: object) -> str:
     raise AssertionError(name)  # pragma: no cover - khóa lạ đã bị chặn ở `plan_deploy_env`
 
 
-# ---------------------------------------------------------------- kế hoạch deploy/.env
+# ---------------------------------------------------------------- kế hoạch .env
 @dataclass(frozen=True)
 class EnvPlan:
     """Kết quả `plan_deploy_env`: nội dung sẽ ghi và báo cáo thay đổi (không chứa giá trị secret khi in)."""
@@ -275,17 +274,16 @@ def plan_deploy_env(
     *,
     regenerate_secrets: bool = False,
 ) -> EnvPlan:
-    """Tính nội dung `deploy/.env` mới mà **chưa ghi** (xem `write_env_plan`).
+    """Tính nội dung `.env` mới mà **chưa ghi** (xem `write_env_plan`).
 
     `settings`: cài đặt người dùng (`USER_SETTING_KEYS`); giá trị `None`/rỗng bị bỏ qua. Cổng/bộ nhớ/thư mục
     backup không có trong `settings` thì giữ giá trị đang có trong tệp (hoặc mặc định cho 4 cổng Compose bắt buộc).
     """
     root = Path(repo_root)
-    deploy = root / DEPLOY_DIR
-    example_text = _read_text(deploy / EXAMPLE_NAME)
+    example_text = _read_text(root / EXAMPLE_NAME)
     if example_text is None:
-        raise EnvConfigError(f"Không tìm thấy {deploy / EXAMPLE_NAME}")
-    env_path = deploy / ENV_NAME
+        raise EnvConfigError(f"Không tìm thấy {root / EXAMPLE_NAME}")
+    env_path = root / ENV_NAME
     current_text = _read_text(env_path)
     existed = current_text is not None
     base_text = current_text if existed else example_text
@@ -354,7 +352,7 @@ def plan_deploy_env(
 
 
 def write_env_plan(plan: EnvPlan) -> Path:
-    """Ghi `plan.text` vào `deploy/.env` (nguyên tử, có `.env.bak` nếu đè nội dung khác)."""
+    """Ghi `plan.text` vào `.env` (nguyên tử, có `.env.bak` nếu đè nội dung khác)."""
     if plan.changed:
         write_text_atomic(plan.path, plan.text)
     return plan.path
@@ -373,13 +371,13 @@ def ensure_deploy_env(
 
 
 def read_deploy_env(repo_root: Path | str) -> dict[str, str]:
-    """Giá trị trong `deploy/.env` hiện có (rỗng nếu chưa có tệp). Chứa secret: đừng ghi log."""
-    return parse_env(_read_text(Path(repo_root) / DEPLOY_DIR / ENV_NAME) or "")
+    """Giá trị trong `.env` hiện có (rỗng nếu chưa có tệp). Chứa secret: đừng ghi log."""
+    return parse_env(_read_text(Path(repo_root) / ENV_NAME) or "")
 
 
-# ---------------------------------------------------------------- .env gốc: tài khoản Earthdata (tùy chọn)
+# ---------------------------------------------------------------- tài khoản Earthdata (tùy chọn, cùng tệp .env)
 def read_earthdata(repo_root: Path | str) -> dict[str, str]:
-    """Các khóa Earthdata không rỗng trong `.env` gốc. Chứa mật khẩu/token: đừng ghi log."""
+    """Các khóa Earthdata không rỗng trong `.env`. Chứa mật khẩu/token: đừng ghi log."""
     values = parse_env(_read_text(Path(repo_root) / ENV_NAME) or "")
     return {k: values[k] for k in EARTHDATA_KEYS if values.get(k, "").strip()}
 
@@ -391,7 +389,7 @@ def save_earthdata(
     password: str | None = None,
     token: str | None = None,
 ) -> tuple[str, ...]:
-    """Ghi các trường Earthdata **không rỗng** vào `.env` gốc (trường rỗng/None giữ nguyên, không xóa) và
+    """Ghi các trường Earthdata **không rỗng** vào `.env` (trường rỗng/None giữ nguyên, không xóa) và
     giữ nguyên mọi khóa khác. Trả về tên các khóa đã ghi (không phải giá trị)."""
     wanted = {
         "EARTHDATA_USERNAME": username,

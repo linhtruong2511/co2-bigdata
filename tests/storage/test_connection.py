@@ -1,4 +1,4 @@
-"""Test tích hợp: cần `docker compose up -d` trong deploy/ (Postgres + SeaweedFS thật)."""
+"""Test tích hợp: cần `docker compose up -d` ở gốc repo (Postgres + SeaweedFS thật)."""
 
 import uuid
 

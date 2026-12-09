@@ -22,7 +22,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
-load_dotenv(ROOT / "deploy" / ".env", override=False)
+load_dotenv(ROOT / ".env", override=False)
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import duckdb  # noqa: E402

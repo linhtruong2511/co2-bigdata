@@ -101,7 +101,7 @@ def test_validate_user_form_checks_username_strength_and_match():
 def test_default_backup_dir_resolves_relative_and_absolute(repo):
     assert default_backup_dir(repo, {}) == (repo / "backups").resolve()
     assert (
-        default_backup_dir(repo, {"BACKUP_HOST_DIR": "../custom_bkp"})
+        default_backup_dir(repo, {"BACKUP_HOST_DIR": "./custom_bkp"})
         == (repo / "custom_bkp").resolve()
     )
     abs_dir = Path("D:/backups/co2")

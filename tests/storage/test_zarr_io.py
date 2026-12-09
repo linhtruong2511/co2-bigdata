@@ -1,4 +1,4 @@
-"""Test tích hợp Zarr trên S3 thật (bucket tmp). Cần `docker compose up -d` trong deploy/."""
+"""Test tích hợp Zarr trên S3 thật (bucket tmp). Cần `docker compose up -d` ở gốc repo."""
 
 import uuid
 from datetime import date

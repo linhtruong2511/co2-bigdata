@@ -31,14 +31,12 @@ Hai nguyên tắc cần nhớ:
 
 ## 2. Chuẩn bị (làm một lần)
 
-1. `deploy/.env`: mật khẩu Postgres, khóa S3, `AIRFLOW_FERNET_KEY`, `AIRFLOW_JWT_SECRET` (xem `deploy/.env.example`).
-2. `.env` ở **gốc repo**: `EARTHDATA_USERNAME` + `EARTHDATA_PASSWORD` (hoặc `EARTHDATA_TOKEN`). Chỉ container `airflow-scheduler` đọc tệp này (task chạy trong tiến trình con của nó). Tài khoản phải đã chấp nhận EULA "NASA GESDISC DATA ARCHIVE".
+1. `.env` ở **gốc repo** (tệp cấu hình duy nhất, sao từ `.env.example`): mật khẩu Postgres, khóa S3, `AIRFLOW_FERNET_KEY`, `AIRFLOW_JWT_SECRET`.
+2. Cũng trong `.env`: `EARTHDATA_USERNAME` + `EARTHDATA_PASSWORD` (hoặc `EARTHDATA_TOKEN`). Chỉ container `airflow-scheduler` nhận các biến này (task chạy trong tiến trình con của nó). Tài khoản phải đã chấp nhận EULA "NASA GESDISC DATA ARCHIVE".
 3. Khởi động stack và tạo schema:
 
    ```
-   cd deploy
    docker compose up -d                 # lần đầu build image co2-airflow ~8 phút
-   cd ..
    .venv\Scripts\alembic upgrade head
    ```
 
@@ -172,7 +170,7 @@ docker compose exec postgres psql -U co2 -d co2 -c "SELECT count(*) FROM raw_fil
 **Bucket và lưới (Python trên máy host, venv của repo):**
 
 ```python
-from dotenv import load_dotenv; load_dotenv("deploy/.env")
+from dotenv import load_dotenv; load_dotenv(".env")
 from co2.storage import get_filesystem, zarr_io
 
 fs = get_filesystem()
@@ -197,7 +195,7 @@ ds.close()
 | Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
 | --- | --- | --- |
 | DAG không hiện / `airflow dags list-import-errors` có lỗi | Lỗi cú pháp, hoặc `import co2` lỗi trong image | Đọc lỗi; thư mục `dags/` được mount nên sửa là có hiệu lực sau vài chục giây, không cần build lại |
-| Sửa code trong `src/co2` mà không có tác dụng | Code `co2` nằm **trong image** (Airflow và Dask worker đều dùng) | `cd deploy && docker compose build airflow-init && docker compose up -d` (build lại và tạo lại container, gồm cả worker) |
+| Sửa code trong `src/co2` mà không có tác dụng | Code `co2` nằm **trong image** (Airflow và Dask worker đều dùng) | `docker compose build airflow-init && docker compose up -d` (build lại và tạo lại container, gồm cả worker) |
 | `ingest` fail ngay với lỗi xác thực | Thiếu/sai Earthdata trong `.env` gốc, hoặc chưa chấp nhận EULA | Sửa `.env`, `docker compose up -d airflow-scheduler` để nạp lại biến, trigger lại |
 | `ingest` fail với "danh mục chưa có tệp REGISTERED" | Chưa backfill lần đầu | Trigger với `start` |
 | `process_daily` fail `KeyError: DASK_SCHEDULER_ADDRESS` hoặc không nối được Dask | Biến môi trường/dịch vụ Dask không chạy | `docker compose ps`; xem log `dask-scheduler`, `dask-worker`; image Airflow và worker phải cùng bản (cùng build) |

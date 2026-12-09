@@ -1,6 +1,6 @@
 """Cấu hình kết nối Postgres + S3, đọc từ biến môi trường.
 
-Dùng chung tên biến với `deploy/.env` (cấp cho docker compose), nên không cần
+Dùng chung tên biến với `.env` (cấp cho docker compose), nên không cần
 khai báo hai lần. Mật khẩu/khóa bắt buộc phải có, không có giá trị mặc định.
 """
 

@@ -200,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if a.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
     )
-    _load_env(a.env_file or [Path(".env"), Path("deploy/.env")])
+    _load_env(a.env_file or [Path(".env")])
     sources = ("oco2", "gosat2") if a.source == "all" else (a.source,)
     for src in sources:
         try:

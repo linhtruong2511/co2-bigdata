@@ -6,7 +6,7 @@ Kiểm tra đã có người dùng hoạt động chưa: ``python -m co2.api has
 Quên mật khẩu (kể cả người dùng hoạt động duy nhất): ``python -m co2.api reset-password --username <tên>``.
 
 Đọc cấu hình từ biến môi trường (Postgres/S3 như các CLI khác, thêm `API_*`, xem `config.py`);
-nếu cài `python-dotenv` thì nạp thêm `.env` và `deploy/.env` (không ghi đè biến đã có).
+nếu cài `python-dotenv` thì nạp thêm `.env` ở gốc repo (không ghi đè biến đã có).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--reload", action="store_true", help="tự khởi động lại khi sửa mã (dev)")
     ap.add_argument("--log-level", default="info")
     ap.add_argument(
-        "--env-file", type=Path, action="append", help="tệp .env (mặc định: .env, deploy/.env)"
+        "--env-file", type=Path, action="append", help="tệp .env (mặc định: .env)"
     )
     return ap
 
@@ -105,7 +105,7 @@ def reset_password_main(argv: list[str]) -> int:
     ap.add_argument("--username", required=True)
     ap.add_argument("--env-file", type=Path, action="append")
     a = ap.parse_args(argv)
-    _load_env(a.env_file or [Path(".env"), Path("deploy/.env")])
+    _load_env(a.env_file or [Path(".env")])
 
     from co2.api import security, users
     from co2.storage.config import ConfigError
@@ -144,7 +144,7 @@ def create_user_main(argv: list[str]) -> int:
     )
     ap.add_argument("--env-file", type=Path, action="append")
     a = ap.parse_args(argv)
-    _load_env(a.env_file or [Path(".env"), Path("deploy/.env")])
+    _load_env(a.env_file or [Path(".env")])
 
     from co2.api import security, users
     from co2.storage.config import ConfigError
@@ -186,7 +186,7 @@ def has_users_main(argv: list[str]) -> int:
     )
     ap.add_argument("--env-file", type=Path, action="append")
     a = ap.parse_args(argv)
-    _load_env(a.env_file or [Path(".env"), Path("deploy/.env")])
+    _load_env(a.env_file or [Path(".env")])
 
     from co2.storage.config import ConfigError
 
@@ -211,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0] == "reset-password":
         return reset_password_main(argv[1:])
     a = build_parser().parse_args(argv)
-    _load_env(a.env_file or [Path(".env"), Path("deploy/.env")])
+    _load_env(a.env_file or [Path(".env")])
 
     import uvicorn
 

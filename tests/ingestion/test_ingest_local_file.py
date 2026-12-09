@@ -1,6 +1,6 @@
 """Test `ingest_local_file` (validate → upload RAW → đăng ký) trên Postgres + S3 thật.
 
-Cần `docker compose up -d` trong deploy/. Mỗi test dùng một `version` ngẫu nhiên nên object nằm
+Cần `docker compose up -d` ở gốc repo. Mỗi test dùng một `version` ngẫu nhiên nên object nằm
 dưới `raw/oco2/<version>/` riêng và được xóa sau test (không đụng dữ liệu thật trong bucket raw).
 """
 

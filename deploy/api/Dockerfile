@@ -1,6 +1,6 @@
 # Image API (M6): FastAPI + DuckDB. Dựng từ python:3.12-slim, KHÔNG dựng từ image Airflow
 # (bản FastAPI của Airflow bị ghim khác bản dev; xem docs/session.md, 2026-12-06).
-# Compose tự build (deploy/docker-compose.yml); build tay từ gốc repo:
+# Compose tự build (docker-compose.yml); build tay từ gốc repo:
 #   docker build -f deploy/api/Dockerfile -t co2-api:local .
 FROM python:3.12-slim-bookworm
 

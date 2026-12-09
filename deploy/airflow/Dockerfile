@@ -1,6 +1,6 @@
 # Image dùng chung cho Airflow (api-server, scheduler, dag-processor, triggerer) và cho
 # dask-scheduler/dask-worker: cùng Python, cùng dask/distributed, cùng `co2`.
-# Compose tự build (xem deploy/docker-compose.yml); build tay từ gốc repo:
+# Compose tự build (xem docker-compose.yml); build tay từ gốc repo:
 #   docker build -f deploy/airflow/Dockerfile -t co2-airflow:local .
 ARG AIRFLOW_VERSION=3.3.2
 FROM apache/airflow:${AIRFLOW_VERSION}-python3.12

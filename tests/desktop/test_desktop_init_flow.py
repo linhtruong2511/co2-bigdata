@@ -162,8 +162,8 @@ def test_different_dir_is_mounted_separately_and_passed_with_dir(fake_runner, ba
     assert not any(v.endswith(":/backups") for v in call[3]["volumes"])
 
 
-def test_host_backup_dir_is_read_from_deploy_env(fake_runner, repo, backup):
-    (repo / "deploy" / ".env").write_bytes(f"BACKUP_HOST_DIR={backup.as_posix()}\n".encode())
+def test_host_backup_dir_is_read_from_env(fake_runner, repo, backup):
+    (repo / ".env").write_bytes(f"BACKUP_HOST_DIR={backup.as_posix()}\n".encode())
     opts = flow.RestoreOptions(backup_dir=backup, databases=("co2",), buckets=())
     result, _ = _restore(fake_runner, opts)
     assert result.ok
@@ -174,12 +174,12 @@ def test_host_backup_dir_is_read_from_deploy_env(fake_runner, repo, backup):
 def test_default_host_backup_dir_is_repo_backups(fake_runner, repo):
     default = repo / "backups"
     assert flow._same_dir(flow.effective_backup_host_dir(fake_runner), default)
-    (repo / "deploy" / ".env").write_bytes(b"BACKUP_HOST_DIR=D:/o-khac/co2\n")
+    (repo / ".env").write_bytes(b"BACKUP_HOST_DIR=D:/o-khac/co2\n")
     assert flow.effective_backup_host_dir(fake_runner) == Path("D:/o-khac/co2")
 
 
 def test_relative_backup_host_dir_is_relative_to_compose_dir(fake_runner, repo):
-    (repo / "deploy" / ".env").write_bytes(b"BACKUP_HOST_DIR=../sao-luu\n")
+    (repo / ".env").write_bytes(b"BACKUP_HOST_DIR=./sao-luu\n")
     assert flow._same_dir(flow.effective_backup_host_dir(fake_runner), repo / "sao-luu")
 
 

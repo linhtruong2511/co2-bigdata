@@ -36,7 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--env-file",
         type=Path,
         action="append",
-        help="nạp thêm tệp .env (mặc định: .env, deploy/.env)",
+        help="nạp thêm tệp .env (mặc định: .env)",
     )
     sub = ap.add_subparsers(dest="command", required=True)
 
@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if a.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
     )
-    _load_env(a.env_file or [Path(".env"), Path("deploy/.env")])
+    _load_env(a.env_file or [Path(".env")])
     if a.command == "ingest":
         if not a.src.is_dir():
             print(f"LỖI: không phải thư mục: {a.src}", file=sys.stderr)

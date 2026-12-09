@@ -16,7 +16,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--repo",
         type=Path,
         default=None,
-        help="Thư mục gốc dự án chứa deploy/docker-compose.yml",
+        help="Thư mục gốc dự án chứa docker-compose.yml",
     )
     return ap
 
