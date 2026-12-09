@@ -5,6 +5,8 @@ Không cần Postgres/S3/Dask; dữ liệu tổng hợp.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -130,6 +132,19 @@ def test_qc_float_flag_with_nan_is_dropped():
     assert qc_mask(df, P).tolist() == [True, False]
 
 
+def test_qc_drops_nat_time():
+    df = pd.DataFrame(
+        {
+            "time": pd.to_datetime(["2021-01-20T00:00:00Z", None], utc=True),
+            "xco2": np.array([412.0, 412.0], dtype="f4"),
+            "xco2_uncertainty": np.array([0.5, 0.5], dtype="f4"),
+            "xco2_quality_flag": np.array([0, 0], dtype="i1"),
+        }
+    )
+    out = apply_qc(df, Params())
+    assert len(out) == 1 and out["time"].notna().all()
+
+
 def test_qc_empty_and_missing_column():
     assert len(apply_qc(frame([], [], []), P)) == 0
     with pytest.raises(KeyError):
@@ -140,6 +155,71 @@ def test_qc_resets_index_and_keeps_columns():
     df = frame([5.1, 5.2, 5.3], [100.1] * 3, [420.0, 200.0, 421.0])
     out = apply_qc(df, P)
     assert out.index.tolist() == [0, 1] and list(out.columns) == list(df.columns)
+
+
+# --- discover (thuần: list_raw_files được thay bằng bản giả, không cần Postgres) ------------
+
+
+def _row(id_, name, version):
+    return SimpleNamespace(
+        id=id_,
+        file_name=name,
+        object_key=f"raw/{name}",
+        checksum="c",
+        size_bytes=1,
+        version=version,
+    )
+
+
+def test_discover_prefers_newer_version_for_same_day(monkeypatch):
+    from datetime import date
+
+    from co2.processing import discover as discover_mod
+
+    seen = {}
+    rows = [
+        _row(1, "oco2_LtCO2_260101_B11300Ar_261104201122s.nc4", "v11.2r"),  # mốc xử lý mới hơn
+        _row(2, "oco2_LtCO2_260101_B11300Ar_240918000000s.nc4", "v11.3r"),  # nhưng version cao hơn
+        _row(3, "oco2_LtCO2_260102_B11300Ar_240918000000s.nc4", "v11.2r"),
+    ]
+
+    def fake_list(**kw):
+        seen.update(kw)
+        return rows
+
+    monkeypatch.setattr(discover_mod, "list_raw_files", fake_list)
+    tasks = discover_mod.discover(date(2026, 1, 1), date(2026, 1, 2))
+    assert seen["version"] is None and seen["product"] == domain.OCO2_SHORT_NAME
+    assert [(t.raw_file_id, t.day, t.version, t.source) for t in tasks] == [
+        (2, date(2026, 1, 1), "v11.3r", "oco2"),
+        (3, date(2026, 1, 2), "v11.2r", "oco2"),
+    ]
+
+
+def test_discover_gosat2_uses_default_product_and_name_parser(monkeypatch):
+    from datetime import date
+
+    from co2.processing import discover as discover_mod
+
+    seen = {}
+
+    def fake_list(**kw):
+        seen.update(kw)
+        return [_row(7, "GOSAT2TFTS220210120_02SWFPV0220000018.h5", "v0220")]
+
+    monkeypatch.setattr(discover_mod, "list_raw_files", fake_list)
+    (t,) = discover_mod.discover(date(2021, 1, 20), date(2021, 1, 20), source=domain.GOSAT2_SOURCE)
+    assert seen["product"] == domain.GOSAT2_PRODUCT and seen["source"] == "gosat2"
+    assert (t.source, t.version, t.day) == ("gosat2", "v0220", date(2021, 1, 20))
+
+
+def test_rawtask_positional_signature_is_backward_compatible():
+    from datetime import date
+
+    from co2.processing.discover import RawTask
+
+    t = RawTask(1, "f", "k", None, None, date(2026, 1, 1))
+    assert t.source == domain.OCO2_SOURCE and t.version == domain.OCO2_VERSION
 
 
 # --- AOI -----------------------------------------------------------------------------

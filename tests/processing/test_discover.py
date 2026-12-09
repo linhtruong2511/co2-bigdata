@@ -102,6 +102,15 @@ def test_filters_by_version_and_product(migrated, reg):
     assert _discover(migrated, date(2026, 1, 1), date(2026, 1, 1), product="OTHER") == []
 
 
+def test_discover_all_versions_picks_latest_version_for_same_day(migrated, reg):
+    d = date(2026, 1, 1)
+    reg(d, stamp="240918000000", version="v11.2r")
+    reg(d, stamp="260529000000", version="v11.3r")
+    tasks = discover(d, d, version=None, engine=migrated)
+    assert len(tasks) == 1
+    assert tasks[0].version == "v11.3r" and tasks[0].source == domain.OCO2_SOURCE
+
+
 def test_empty_catalog_and_bad_range(migrated):
     assert _discover(migrated, date(2026, 1, 1), date(2026, 1, 31)) == []
     with pytest.raises(ValueError, match="sau end"):
