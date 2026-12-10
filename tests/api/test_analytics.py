@@ -6,10 +6,12 @@ Mỗi kết quả được đối chiếu với tính trực tiếp bằng panda
 
 from __future__ import annotations
 
+import duckdb
 import numpy as np
 import pandas as pd
 import pytest
 
+from co2.api import lake as lake_mod
 from co2.api.analytics import make_filters
 from co2.api.config import ApiSettings
 from co2.api.lake import FilterError, Lake
@@ -259,7 +261,19 @@ async def test_stats_of_single_sounding_has_zero_stddev(lake_client, soundings):
     assert body["mean_xco2"] == round(float(one.xco2), 2)
 
 
-async def test_stats_is_503_when_lake_is_unreachable(make_client, dead_engine):
+async def test_stats_is_503_when_lake_is_unreachable(make_client, dead_engine, monkeypatch):
+    # Nối thật vào cổng chết mất ~9 s trên Windows (không cài đặt DuckDB nào rút ngắn được), nên cho
+    # con trỏ ném đúng lỗi mà DuckDB ném khi không nối được: vẫn kiểm tra IOException → 503, không lộ khóa.
+    class DeadCursor:
+        def execute(self, *a, **k):
+            raise duckdb.IOException(
+                "IO Error: Could not connect to server error for HTTP GET to 'http://127.0.0.1:1/processed/'"
+            )
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(lake_mod.Lake, "_cursor", lambda self: DeadCursor())
     dead_s3 = S3Settings("http://127.0.0.1:1", "ak-secret", "sk-secret", "r1")
     lk = Lake(dead_s3)
     try:

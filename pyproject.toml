@@ -97,7 +97,11 @@ testpaths = ["tests"]
 pythonpath = ["."]
 markers = [
     "integration: cần Postgres + S3 thật (docker compose up ở gốc repo); bỏ qua bằng -m 'not integration'",
+    "slow: chạy > ~10 s (huấn luyện mô hình, cụm Dask thật); mặc định bị bỏ qua, chạy bằng -m 'slow' hoặc -m ''",
+    "golden: so khớp với dữ liệu prototype cũ trong legacy/ (không có sẵn trên mọi máy, tự skip nếu thiếu)",
 ]
+# Mặc định bỏ test chậm; chạy đầy đủ: `pytest -m ""` (hoặc `-m slow` chỉ test chậm)
+addopts = "-m 'not slow'"
 
 [tool.ruff]
 line-length = 100

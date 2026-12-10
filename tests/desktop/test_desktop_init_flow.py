@@ -452,7 +452,7 @@ def test_fresh_init_skips_stations_when_directory_is_missing_or_empty(fake_runne
     assert any("stations" in w for w in result.warnings)
     assert [e.status for e in result.steps if e.step == "nạp dữ liệu trạm"] == [flow.STEP_SKIP]
     (repo / "stations").mkdir()
-    (repo / "stations" / "ghi-chu.txt").write_text("không phải CSV")
+    (repo / "stations" / "ghi-chu.txt").write_text("không phải CSV", encoding="utf-8")
     fake_runner.calls.clear()
     result2, _ = _fresh(fake_runner, flow.FreshOptions(include_stations=True))
     assert result2.ok and fake_runner.kinds() == ["up", "exec"]

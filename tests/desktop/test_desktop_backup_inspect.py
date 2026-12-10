@@ -46,7 +46,7 @@ def test_partial_and_foreign_directories_are_ignored(make_backup):
     root = make_backup(snapshots={NEW: {"co2": b"x"}})
     (root / "db" / "20261210T000000Z.partial").mkdir()
     (root / "db" / "random-folder").mkdir()
-    (root / "db" / "20261211T000000Z.txt").write_text("không phải thư mục")
+    (root / "db" / "20261211T000000Z.txt").write_text("không phải thư mục", encoding="utf-8")
     assert [s.id for s in bi.scan_backup_dir(root).snapshots] == [NEW]
 
 
@@ -100,7 +100,7 @@ def test_verify_json_result_is_exposed(make_backup):
 
 def test_corrupt_manifest_is_listed_but_not_restorable(make_backup):
     root = make_backup(snapshots={NEW: {"co2": b"x"}})
-    (root / "db" / NEW / "manifest.json").write_text("{không phải json")
+    (root / "db" / NEW / "manifest.json").write_text("{không phải json", encoding="utf-8")
     snap = bi.scan_backup_dir(root).snapshots[0]
     assert not snap.manifest_ok and snap.restorable_databases == ()
     assert "manifest" in snap.problems[0]
@@ -213,7 +213,10 @@ def test_unsafe_bucket_directory_names_are_ignored(make_backup):
 def test_corrupt_index_lines_are_skipped(make_backup):
     root = make_backup(buckets={"raw": {"a": b"12", "b": b"345"}})
     index = root / "files" / "index" / "raw.jsonl"
-    index.write_text(index.read_text() + "{dòng dở\n\n" + json.dumps({"key": "c"}) + "\n")
+    index.write_text(
+        index.read_text(encoding="utf-8") + "{dòng dở\n\n" + json.dumps({"key": "c"}) + "\n",
+        encoding="utf-8",
+    )
     raw = bi.scan_backup_dir(root).bucket("raw")
     assert (raw.indexed_objects, raw.indexed_bytes) == (2, 5)
 

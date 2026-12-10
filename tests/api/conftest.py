@@ -389,29 +389,44 @@ async def grid_client(make_client, dead_engine, grid_store):
 
 
 # ---------------------------------------------------------------- kho dữ liệu (U2.1–U2.4)
-@pytest.fixture
-async def repo_engine():
-    """Engine tới Postgres thật, schema tạm chỉ có `raw_files` + `processing_runs` (cần PostGIS để tạo kiểu
-    `geometry`; `search_path` gồm `public` để kiểu này tìm được). Xóa schema khi xong. Chỉ test `integration` dùng."""
+@pytest.fixture(scope="module")
+def _repo_schema():
+    """Schema tạm chỉ có `raw_files` + `processing_runs`, dựng MỘT lần mỗi module (cần PostGIS để tạo
+    kiểu `geometry`; `search_path` gồm `public` để kiểu này tìm được). Xóa schema khi module xong.
+    Dựng bằng engine đồng bộ để không phụ thuộc phạm vi của `anyio_backend` (scope function)."""
+    from co2.storage.db import make_engine
     from co2.storage.models import Base, ProcessingRun, RawFile
 
     pg = Settings.from_env().postgres
     schema = f"co2_repotest_{uuid.uuid4().hex[:10]}"
-    admin = make_async_engine(pg)
-    async with admin.begin() as conn:
-        await conn.execute(text(f'CREATE SCHEMA "{schema}"'))
+    admin = make_engine(pg)
+    with admin.begin() as conn:
+        conn.execute(text(f'CREATE SCHEMA "{schema}"'))
+    try:
+        with admin.begin() as conn:
+            conn.execute(text(f'SET LOCAL search_path TO "{schema}", public'))
+            # checkfirst=False: `public` nằm trong search_path (để thấy kiểu geometry) nên nếu bảng thật đã có
+            # ở `public`, checkfirst sẽ bỏ qua việc tạo bảng tạm và test GHI VÀO BẢNG THẬT.
+            Base.metadata.create_all(
+                conn, tables=[RawFile.__table__, ProcessingRun.__table__], checkfirst=False
+            )
+        yield schema
+    finally:
+        with admin.begin() as conn:
+            conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+        admin.dispose()
+
+
+@pytest.fixture
+async def repo_engine(_repo_schema):
+    """Engine tới Postgres thật, trỏ vào schema tạm của module (`_repo_schema`); bảng được `TRUNCATE`
+    trước mỗi test nên mỗi test thấy kho trống. Chỉ test `integration` dùng."""
+    pg = Settings.from_env().postgres
     engine = make_async_engine(
-        pg, connect_args={"server_settings": {"search_path": f"{schema},public"}}
+        pg, connect_args={"server_settings": {"search_path": f"{_repo_schema},public"}}
     )
     try:
         async with engine.begin() as conn:
-            # checkfirst=False: `public` nằm trong search_path (để thấy kiểu geometry) nên nếu bảng thật đã có
-            # ở `public`, checkfirst sẽ bỏ qua việc tạo bảng tạm và test GHI VÀO BẢNG THẬT.
-            await conn.run_sync(
-                lambda c: Base.metadata.create_all(
-                    c, tables=[RawFile.__table__, ProcessingRun.__table__], checkfirst=False
-                )
-            )
             # Chốt chặn: bảng mà các truy vấn của test sẽ thấy phải nằm trong schema tạm
             where = (
                 await conn.execute(
@@ -421,15 +436,13 @@ async def repo_engine():
                     )
                 )
             ).scalar_one()
-            assert where == schema, (
+            assert where == _repo_schema, (
                 f"raw_files phân giải sang schema {where!r}, không phải schema tạm"
             )
+            await conn.execute(text("TRUNCATE raw_files, processing_runs RESTART IDENTITY CASCADE"))
         yield engine
     finally:
         await engine.dispose()
-        async with admin.begin() as conn:
-            await conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
-        await admin.dispose()
 
 
 # ---------------------------------------------------------------- trạm (U4.1)

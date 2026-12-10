@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -39,13 +40,15 @@ def alembic_config():
     return make_alembic_config
 
 
-@pytest.fixture
-def temp_engine():
+@contextmanager
+def _temp_database(template: str | None = None):
+    """Tạo CSDL tạm (trống, hoặc nhân bản từ `template`), trả engine, xóa khi xong."""
     pg = Settings.from_env().postgres
     admin = make_engine(pg, isolation_level="AUTOCOMMIT")
     name = f"co2_migtest_{uuid.uuid4().hex[:10]}"
+    create = f'CREATE DATABASE "{name}"' + (f' TEMPLATE "{template}"' if template else "")
     with admin.connect() as conn:
-        conn.execute(text(f'CREATE DATABASE "{name}"'))
+        conn.execute(text(create))
     engine = make_engine(replace(pg, database=name))
     try:
         yield engine
@@ -57,10 +60,27 @@ def temp_engine():
 
 
 @pytest.fixture
-def migrated(temp_engine):
-    """CSDL tạm đã `alembic upgrade head`."""
-    command.upgrade(make_alembic_config(temp_engine), "head")
-    return temp_engine
+def temp_engine():
+    """CSDL tạm TRỐNG (cho test migration chạy upgrade từ đầu)."""
+    with _temp_database() as engine:
+        yield engine
+
+
+@pytest.fixture(scope="session")
+def _migrated_template():
+    """CSDL mẫu đã `alembic upgrade head`, dựng MỘT lần mỗi phiên. Không ai kết nối vào nó sau khi
+    dựng xong (Postgres không cho nhân bản CSDL đang có kết nối)."""
+    with _temp_database() as engine:
+        command.upgrade(make_alembic_config(engine), "head")
+        engine.dispose()
+        yield engine.url.database
+
+
+@pytest.fixture
+def migrated(_migrated_template):
+    """CSDL tạm đã ở `head`, nhân bản từ CSDL mẫu (nhanh hơn chạy lại migration ở mỗi test)."""
+    with _temp_database(template=_migrated_template) as engine:
+        yield engine
 
 
 @pytest.fixture

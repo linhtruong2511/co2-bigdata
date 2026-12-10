@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hướng dẫn khởi tạo dự án CO2: chuẩn bị dữ liệu restore, dựng hệ thống, nạp dữ liệu</title>
+<style>
+  :root {
+    --bg: #f6f8fa; --panel: #ffffff; --text: #1f2933; --muted: #5f6b7a; --line: #d8dee6;
+    --accent: #0b6bcb; --accent-soft: #e6f0fb;
+    --ok: #1a7f4b; --ok-soft: #e4f5ec;
+    --warn: #9a6700; --warn-soft: #fff4d6;
+    --bad: #b42318; --bad-soft: #fde8e6;
+    --code-bg: #0f1720; --code-text: #e6edf3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e141b; --panel: #161e27; --text: #e3e9ef; --muted: #98a5b3; --line: #2a3644;
+      --accent: #5aa9ff; --accent-soft: #14283d;
+      --ok: #4cc38a; --ok-soft: #12291f;
+      --warn: #e3b341; --warn-soft: #2f2610;
+      --bad: #ff7b72; --bad-soft: #351716;
+      --code-bg: #0a0f15; --code-text: #e6edf3;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.65 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  .layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: 100vh; }
+  nav.toc { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto;
+    padding: 24px 18px; border-right: 1px solid var(--line); background: var(--panel); }
+  nav.toc h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+  nav.toc ol { list-style: none; margin: 0; padding: 0; }
+  nav.toc li { margin: 2px 0; }
+  nav.toc a { display: block; padding: 5px 10px; border-radius: 6px; color: var(--text); text-decoration: none; font-size: 14px; }
+  nav.toc a:hover { background: var(--accent-soft); color: var(--accent); }
+  nav.toc .sub a { padding-left: 24px; font-size: 13px; color: var(--muted); }
+  main { max-width: 960px; padding: 36px 40px 80px; }
+  header.hero { margin-bottom: 28px; }
+  header.hero h1 { font-size: 28px; line-height: 1.25; margin: 0 0 8px; }
+  header.hero p { color: var(--muted); margin: 4px 0; }
+  h2 { font-size: 22px; margin: 44px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h2 .num { color: var(--accent); margin-right: 6px; }
+  h3 { font-size: 17px; margin: 28px 0 8px; }
+  h4 { font-size: 15px; margin: 18px 0 6px; }
+  p { margin: 8px 0; }
+  a { color: var(--accent); }
+  code { font: 13px/1.4 Consolas, "Cascadia Mono", monospace; background: var(--accent-soft); color: var(--text);
+    padding: 1px 6px; border-radius: 4px; }
+  pre { position: relative; background: var(--code-bg); color: var(--code-text); border-radius: 8px;
+    padding: 14px 16px; overflow-x: auto; margin: 10px 0; }
+  pre code { background: none; color: inherit; padding: 0; font-size: 13px; line-height: 1.55; white-space: pre; }
+  pre .c { color: #8b98a6; }
+  button.copy { position: absolute; top: 8px; right: 8px; font-size: 12px; padding: 3px 9px; border-radius: 5px;
+    border: 1px solid #3a4a5c; background: #1c2733; color: #c9d4df; cursor: pointer; opacity: 0; transition: opacity .15s; }
+  pre:hover button.copy, button.copy:focus { opacity: 1; }
+  button.copy.done { color: #4cc38a; border-color: #4cc38a; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  th { background: var(--accent-soft); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  .callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 10px 14px;
+    border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .callout.bad { border-color: var(--bad); background: var(--bad-soft); }
+  .callout.ok { border-color: var(--ok); background: var(--ok-soft); }
+  .callout strong:first-child { display: inline-block; margin-right: 4px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 14px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card h4 { margin: 0 0 6px; font-size: 16px; }
+  .card .tag { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+    background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 2px 9px; margin-bottom: 8px; }
+  .card ul { margin: 6px 0 0; padding-left: 18px; }
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 12px 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 2px 0 14px 46px; }
+  ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+  ol.steps > li > strong:first-child { display: block; margin-bottom: 2px; }
+  .tree { font: 13px/1.5 Consolas, "Cascadia Mono", monospace; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; padding: 12px 16px; white-space: pre; overflow-x: auto; }
+  .tree .d { color: var(--muted); }
+  .pill { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; font-weight: 600; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; margin: 10px 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  ul.check { list-style: none; padding-left: 0; }
+  ul.check li { padding-left: 28px; position: relative; margin: 5px 0; }
+  ul.check li::before { content: "\2610"; position: absolute; left: 4px; color: var(--accent); font-size: 17px; line-height: 1.35; }
+  footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.toc { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
+    main { padding: 24px 18px 60px; }
+  }
+  @media print {
+    nav.toc, button.copy { display: none; }
+    .layout { display: block; }
+    pre { white-space: pre-wrap; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav class="toc" aria-label="Mục lục">
+  <h2>Mục lục</h2>
+  <ol>
+    <li><a href="#tong-quan">1. Tổng quan và chọn hướng đi</a></li>
+    <li><a href="#yeu-cau">2. Yêu cầu máy</a></li>
+    <li><a href="#chuan-bi-backup">3. Chuẩn bị dữ liệu restore</a></li>
+    <li class="sub"><a href="#tao-backup">3.1 Tạo backup ở máy nguồn</a></li>
+    <li class="sub"><a href="#cau-truc-backup">3.2 Cấu trúc thư mục backup</a></li>
+    <li class="sub"><a href="#kiem-tra-backup">3.3 Kiểm tra backup</a></li>
+    <li class="sub"><a href="#goi-chuyen">3.4 Gói cần mang sang máy mới</a></li>
+    <li><a href="#env">4. Chuẩn bị tệp .env</a></li>
+    <li><a href="#duong-a">5. Đường A: Restore từ backup</a></li>
+    <li><a href="#duong-b">6. Đường B: Khởi tạo trắng</a></li>
+    <li><a href="#tai-khoan">7. Tạo tài khoản đăng nhập</a></li>
+    <li><a href="#nap-du-lieu">8. Nạp dữ liệu</a></li>
+    <li class="sub"><a href="#nap-cuc-bo">8.1 Từ thư mục trên máy</a></li>
+    <li class="sub"><a href="#nap-online">8.2 Từ nguồn trực tuyến (Airflow)</a></li>
+    <li class="sub"><a href="#xu-ly">8.3 Xử lý thành lưới</a></li>
+    <li><a href="#nghiem-thu">9. Kiểm tra hệ thống đã sẵn sàng</a></li>
+    <li><a href="#su-co">10. Sự cố thường gặp</a></li>
+    <li><a href="#tham-khao">11. Tài liệu liên quan</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="hero">
+  <h1>Khởi tạo dự án nền tảng giám sát CO2 trên máy mới</h1>
+  <p>Chuẩn bị dữ liệu restore · dựng hệ thống · tạo tài khoản · nạp dữ liệu vệ tinh.</p>
+  <p>Áp dụng cho nhánh <code>main</code>, cập nhật 2026-12-10. Mọi lệnh <code>docker compose</code> chạy ở <strong>gốc repo</strong> (cạnh <code>docker-compose.yml</code> và <code>.env</code>), không còn <code>cd deploy</code>.</p>
+</header>
+
+<!-- ============================================================ 1 -->
+<h2 id="tong-quan"><span class="num">1.</span>Tổng quan và chọn hướng đi</h2>
+<p>Dựng một hệ thống mới gồm bốn việc nối tiếp nhau: <strong>(1)</strong> cấu hình <code>.env</code>, <strong>(2)</strong> khởi tạo dữ liệu nền (restore từ backup <em>hoặc</em> khởi tạo trắng), <strong>(3)</strong> tạo tài khoản, <strong>(4)</strong> nạp thêm dữ liệu vệ tinh nếu cần.</p>
+
+<div class="cards">
+  <div class="card">
+    <span class="tag">Đường A</span>
+    <h4>Restore từ backup</h4>
+    <p>Khôi phục CSDL và bucket S3 từ thư mục do <code>co2.backup</code> tạo ra.</p>
+    <ul>
+      <li><strong>Hợp khi:</strong> chuyển sang máy khác, dựng lại sau sự cố, cần có sẵn dữ liệu đã xử lý.</li>
+      <li><strong>Được:</strong> có ngay lưới, sounding, danh mục, người dùng.</li>
+      <li><strong>Mất:</strong> phải có thư mục backup (bucket <code>raw</code> nặng cỡ chục GB).</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag">Đường B</span>
+    <h4>Khởi tạo trắng</h4>
+    <p>Bật stack, chạy <code>alembic upgrade head</code>, tùy chọn nhập 11 CSV trạm trong <code>stations/</code>.</p>
+    <ul>
+      <li><strong>Hợp khi:</strong> chưa có backup, bắt đầu từ đầu hoặc thử nghiệm.</li>
+      <li><strong>Được:</strong> nhanh, nhẹ, schema luôn khớp code.</li>
+      <li><strong>Mất:</strong> hệ thống rỗng, phải nạp dữ liệu vệ tinh (mục 8) rồi xử lý.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag">Công cụ</span>
+    <h4>Desktop Launcher hay dòng lệnh</h4>
+    <p><code>python -m desktop</code> (Tkinter, Windows) làm đủ các bước bằng giao diện 6 tab; dòng lệnh làm được cùng việc đó.</p>
+    <ul>
+      <li><strong>Launcher:</strong> ít gõ lệnh, kiểm tra cổng/Docker/ổ đĩa sẵn, có nút Hủy.</li>
+      <li><strong>Dòng lệnh:</strong> chạy được trên máy chủ không có giao diện, dễ ghi vào script.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="callout">
+  <strong>Cách chọn nhanh:</strong> có thư mục backup hợp lệ thì chọn <strong>Đường A</strong>; không có thì <strong>Đường B</strong>. Cả hai đường đều kết thúc bằng mục 7 (tài khoản) và có thể nối tiếp mục 8 (nạp thêm dữ liệu). Đường A và B <em>loại trừ nhau</em> trên cùng một CSDL: restore dùng <code>--replace</code> sẽ xóa CSDL đích hiện có.
+</div>
+
+<p>Hai tab của Launcher tương ứng với hai đường: tab <strong>3. Khởi tạo dữ liệu</strong> có nút chọn "Khôi phục từ thư mục Backup" hoặc "Khởi tạo trắng"; tab <strong>6. Nạp dữ liệu vệ tinh</strong> là mục 8.1 dưới đây.</p>
+
+<!-- ============================================================ 2 -->
+<h2 id="yeu-cau"><span class="num">2.</span>Yêu cầu máy</h2>
+<table>
+  <tr><th style="width:26%">Thành phần</th><th>Yêu cầu</th><th style="width:30%">Ghi chú</th></tr>
+  <tr><td>Hệ điều hành</td><td>Windows 11 (Launcher chỉ hỗ trợ Windows)</td><td>Dòng lệnh chạy được cả nơi khác có Docker</td></tr>
+  <tr><td>Docker</td><td>Docker Desktop, chế độ <strong>Linux containers</strong>, có <code>docker compose</code></td><td>Launcher báo lỗi riêng nếu đang ở Windows containers</td></tr>
+  <tr><td>Python</td><td>3.12, chỉ cần cho <code>python -m desktop</code> hoặc CLI chạy trên máy host</td><td>Chạy trong container thì không cần</td></tr>
+  <tr><td>Ổ đĩa trống</td><td>Launcher yêu cầu tối thiểu <strong>20 GB</strong>. Nếu restore bucket <code>raw</code>, dự trù <strong>60 GB trở lên</strong> (ước lượng: một bản trong thư mục backup + một bản trong volume SeaweedFS + image)</td><td>Xem cảnh báo bên dưới</td></tr>
+  <tr><td>Cổng host (chỉ bind 127.0.0.1)</td><td>Postgres 5433 (Launcher) hoặc 5432, S3 8333, SeaweedFS 9333/8888, Airflow 8080, Dask 8787, API 8000, Web 8081</td><td>Tab 1 của Launcher tìm cổng trống thay thế</td></tr>
+  <tr><td>RAM</td><td>Tham chiếu của dự án: 8 vCPU / 32 GB cho dev. Mỗi Dask worker mặc định giới hạn 3 GiB (<code>DASK_WORKER_MEMORY</code>)</td><td>Máy yếu thì giữ 1 worker</td></tr>
+</table>
+<div class="callout bad">
+  <strong>Ổ đĩa Docker:</strong> dữ liệu Docker Desktop trên máy phát triển nằm ở ổ <code>D:</code>. Khi nạp 400 tệp OCO-2, ổ này cạn từ 37,8 GB xuống 0,04 GB, Postgres báo <code>could not fdatasync</code> và Docker Desktop dừng (nhật ký 2026-12-09). Hãy kiểm tra ổ chứa disk image của Docker (Settings → Resources → Advanced → Disk image location), không chỉ ổ chứa repo.
+</div>
+
+<!-- ============================================================ 3 -->
+<h2 id="chuan-bi-backup"><span class="num">3.</span>Chuẩn bị dữ liệu restore</h2>
+<p>Bỏ qua mục này nếu đi <strong>Đường B</strong>. Backup do module <code>co2.backup</code> tạo, gồm hai loại <strong>độc lập</strong>: snapshot CSDL (<code>db</code>) và gương tăng dần của các bucket S3 (<code>files</code>).</p>
+
+<h3 id="tao-backup">3.1 Tạo backup ở máy nguồn</h3>
+<p>Chạy trong container <code>api</code> (cần <code>pg_dump</code> cùng major 15 với server, nên không dùng <code>pg_dump</code> của máy host). Nên chạy khi không có DAG đang chạy, vì Zarr đang ghi có thể lẫn chunk cũ và mới.</p>
+<pre><code><span class="c"># DB trước, file sau (thứ tự này bảo đảm mọi dòng DB đều có object tương ứng trong gương)</span>
+docker compose exec api python -m co2.backup all create
+
+<span class="c"># hoặc từng loại</span>
+docker compose exec api python -m co2.backup db create
+docker compose exec api python -m co2.backup files create
+docker compose exec api python -m co2.backup files create --bucket raw    <span class="c"># chỉ một bucket</span></code></pre>
+<p>Hoặc bấm nút tạo backup ở trang <strong>Sao lưu</strong> (<code>/backups</code>) trên giao diện web; nút chạy đúng lệnh <code>create</code> ở trên. Backup được ghi vào thư mục host <code>BACKUP_HOST_DIR</code> (mặc định <code>&lt;repo&gt;/backups</code>, gắn vào container ở <code>/backups</code>).</p>
+
+<table>
+  <tr><th style="width:22%">Loại</th><th>Chứa gì</th><th>Dung lượng tham khảo (kiểm kê 2026-12-09)</th></tr>
+  <tr><td><code>db</code></td><td><code>pg_dump -Fc</code> của ba CSDL <code>co2</code>, <code>airflow</code>, <code>mlflow</code> (CSDL chưa tồn tại thì bỏ qua) + <code>manifest.json</code> (SHA-256, số dòng bảng chính). Giữ <code>BACKUP_KEEP</code> snapshot gần nhất (mặc định 7)</td><td>Nhỏ (MB)</td></tr>
+  <tr><td><code>files</code></td><td>Gương các bucket <code>raw</code>, <code>processed</code>, <code>products</code>, <code>models</code>. Không có <code>tmp</code>. Lần đầu chép hết, sau chỉ chép phần mới/đổi</td><td><code>raw</code> ≈ 14 GB (249 tệp), <code>processed</code> ≈ 16 MB (934 object)</td></tr>
+</table>
+
+<div class="callout warn">
+  <strong>Backup KHÔNG chứa:</strong>
+  <ul style="margin:6px 0 0; padding-left:20px">
+    <li>Tệp <code>.env</code>. Phải lưu riêng, đặc biệt <code>AIRFLOW_FERNET_KEY</code>: mất khóa này thì connection/variable đã mã hóa trong <code>airflow.dump</code> không đọc lại được.</li>
+    <li>Volume <code>analysis_data</code> của phân hệ Xử lý dữ liệu (tệp tải lên, mô hình đã huấn luyện). Phải sao lưu tay.</li>
+    <li>Bucket <code>tmp</code> (xóa tự động sau 7 ngày).</li>
+    <li>Chưa chống được hỏng ổ: hãy chép thư mục backup ra ổ khác hoặc ổ ngoài.</li>
+  </ul>
+</div>
+
+<h3 id="cau-truc-backup">3.2 Cấu trúc thư mục backup</h3>
+<p>Thư mục nguồn khi restore phải có đúng bố cục này (Launcher kiểm tra và từ chối nếu không nhận ra):</p>
+<div class="tree">&lt;thư mục backup&gt;/
+├─ db/
+│  └─ 20261209T031500Z/            <span class="d"># mã snapshot = thời điểm UTC YYYYmmddTHHMMSSZ</span>
+│     ├─ co2.dump  airflow.dump  mlflow.dump
+│     ├─ manifest.json             <span class="d"># SHA-256 từng dump</span>
+│     └─ verify.json               <span class="d"># có nếu đã chạy db verify</span>
+├─ files/
+│  ├─ mirror/&lt;bucket&gt;/&lt;key...&gt;     <span class="d"># gương S3: raw, processed, products, models</span>
+│  ├─ index/&lt;bucket&gt;.jsonl         <span class="d"># key, size, etag của lần đồng bộ gần nhất</span>
+│  └─ runs/&lt;id&gt;.json
+├─ status/   .locks/   logs/       <span class="d"># trạng thái và nhật ký, không cần khi restore</span></div>
+<ul>
+  <li>Thư mục <code>db/&lt;id&gt;.partial</code> là snapshot dở (bị ngắt giữa chừng), <strong>không</strong> dùng được.</li>
+  <li>Mã snapshot sắp theo tên là sắp theo thời gian; không cần đổi tên thư mục.</li>
+</ul>
+
+<h3 id="kiem-tra-backup">3.3 Kiểm tra backup trước khi tin vào nó</h3>
+<p>Nên làm ở máy nguồn <em>trước</em> khi mang đi. Một backup chưa từng được khôi phục thử chỉ là hy vọng.</p>
+<pre><code>docker compose exec api python -m co2.backup db list
+docker compose exec api python -m co2.backup files list
+
+<span class="c"># khôi phục thử vào một CSDL tạm rồi xóa nó (diễn tập khôi phục); thêm --no-restore để chỉ kiểm SHA-256</span>
+docker compose exec api python -m co2.backup db verify
+
+<span class="c"># so gương với chỉ mục và bucket thật; --deep băm MD5 từng tệp (chậm, chỉ làm khi cần)</span>
+docker compose exec api python -m co2.backup files verify
+docker compose exec api python -m co2.backup files verify --deep</code></pre>
+<table>
+  <tr><th style="width:12%">Mã thoát</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>0</code></td><td>Ổn</td></tr>
+  <tr><td><code>1</code></td><td>Chạy xong nhưng có lỗi, hoặc <code>verify</code> không đạt</td></tr>
+  <tr><td><code>2</code></td><td>Sai tham số hoặc cấu hình (thiếu <code>BACKUP_DIR</code>, thiếu <code>--yes</code>)</td></tr>
+  <tr><td><code>3</code></td><td>Đang có lần chạy cùng loại (khóa chống chạy chồng)</td></tr>
+</table>
+
+<h3 id="goi-chuyen">3.4 Gói cần mang sang máy mới</h3>
+<ul class="check">
+  <li>Thư mục backup (<code>db/</code> và <code>files/</code>), chép sang ổ có đủ chỗ.</li>
+  <li><strong><code>.env</code> của máy nguồn</strong>, hoặc ít nhất <code>AIRFLOW_FERNET_KEY</code>, <code>POSTGRES_PASSWORD</code>, <code>S3_ACCESS_KEY</code>/<code>S3_SECRET_KEY</code>, <code>API_JWT_SECRET</code>. Chuyển bằng kênh an toàn, không commit, không gửi qua chat.</li>
+  <li>Mã nguồn repo ở đúng commit (hoặc mới hơn) so với lúc backup.</li>
+  <li>(Nếu dùng phân hệ Xử lý dữ liệu) bản sao volume <code>analysis_data</code>, vì backup không có.</li>
+  <li>(Nếu cần nạp lại dữ liệu vệ tinh thô từ máy) thư mục chứa tệp <code>.nc4</code>/<code>.h5</code> gốc.</li>
+</ul>
+
+<!-- ============================================================ 4 -->
+<h2 id="env"><span class="num">4.</span>Chuẩn bị tệp .env</h2>
+<p><code>.env</code> ở gốc repo là tệp cấu hình <strong>duy nhất</strong> (Compose, API, migration, CLI và Launcher đều đọc nó). <strong>Không commit.</strong></p>
+
+<h3>4.1 Máy mới, đi Đường B (khởi tạo trắng)</h3>
+<pre><code>copy .env.example .env
+<span class="c"># sinh các khóa ngẫu nhiên, mỗi khóa một lần</span>
+python -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"   <span class="c"># AIRFLOW_FERNET_KEY</span>
+python -c "import secrets;print(secrets.token_hex(32))"                                  <span class="c"># AIRFLOW_JWT_SECRET</span>
+python -c "import secrets;print(secrets.token_hex(32))"                                  <span class="c"># API_JWT_SECRET (khác khóa Airflow, >= 32 ký tự)</span></code></pre>
+<p>Rồi sửa mọi giá trị <code>doi_...</code> trong <code>.env</code>: <code>POSTGRES_PASSWORD</code>, <code>S3_ACCESS_KEY</code>, <code>S3_SECRET_KEY</code>, ba khóa trên. Launcher (tab 2) làm tất cả việc này và có nút "Xem trước thay đổi".</p>
+
+<h3>4.2 Máy mới, đi Đường A (restore từ backup)</h3>
+<div class="callout warn">
+  <strong>Dùng lại <code>AIRFLOW_FERNET_KEY</code> của máy nguồn</strong> nếu bạn khôi phục CSDL <code>airflow</code>. Các khóa còn lại (Postgres, S3, JWT) có thể đặt mới vì chúng không nằm trong dump, trừ khi bạn muốn giữ nguyên.
+  Đừng tick "Sinh lại toàn bộ khóa bảo mật" ở tab 2 của Launcher khi restore <code>airflow</code>.
+</div>
+
+<h3>4.3 Các biến cần chú ý</h3>
+<table>
+  <tr><th style="width:30%">Biến</th><th>Vai trò</th></tr>
+  <tr><td><code>POSTGRES_USER</code>, <code>POSTGRES_PASSWORD</code>, <code>POSTGRES_PORT</code></td><td>Postgres; cổng publish ra host (container luôn nghe 5432)</td></tr>
+  <tr><td><code>S3_ACCESS_KEY</code>, <code>S3_SECRET_KEY</code>, <code>S3_PORT</code></td><td>Khóa S3 của SeaweedFS</td></tr>
+  <tr><td><code>AIRFLOW_FERNET_KEY</code>, <code>AIRFLOW_JWT_SECRET</code></td><td>Dùng chung cho mọi tiến trình Airflow</td></tr>
+  <tr><td><code>API_JWT_SECRET</code></td><td><strong>Bắt buộc</strong>, ≥ 32 ký tự; thiếu thì container <code>api</code> không khởi động. Đổi khóa = mọi token cũ mất hiệu lực</td></tr>
+  <tr><td><code>BACKUP_HOST_DIR</code>, <code>BACKUP_KEEP</code></td><td>Thư mục backup trên host (mặc định <code>./backups</code>, tính từ gốc repo) và số snapshot giữ lại</td></tr>
+  <tr><td><code>API_PORT</code>, <code>WEB_PORT</code>, <code>AIRFLOW_PORT</code>, <code>DASK_DASHBOARD_PORT</code></td><td>Cổng host; đổi nếu trùng</td></tr>
+  <tr><td><code>EARTHDATA_USERNAME/PASSWORD</code> (hoặc <code>EARTHDATA_TOKEN</code>), <code>GOSAT2_USER/PASSWORD</code>, <code>CDSAPI_KEY</code></td><td>Chỉ cần khi thu nhận trực tuyến (mục 8.2). Nạp từ thư mục trên máy không cần</td></tr>
+</table>
+
+<!-- ============================================================ 5 -->
+<h2 id="duong-a"><span class="num">5.</span>Đường A: Restore từ backup</h2>
+
+<h3>5.1 Chọn cái cần khôi phục (đánh đổi)</h3>
+<table>
+  <tr><th style="width:18%">Thành phần</th><th>Nên khôi phục?</th><th>Đánh đổi</th></tr>
+  <tr><td>CSDL <code>co2</code></td><td><span class="pill ok">Luôn</span></td><td>Danh mục <code>raw_files</code>, <code>processing_runs</code>, <code>stations</code>, <code>products</code>, <code>users</code>. Mặc định của Launcher đã tick</td></tr>
+  <tr><td>CSDL <code>airflow</code></td><td><span class="pill warn">Tùy</span></td><td>Giữ lịch sử run, pool, connection; nhưng phải có đúng Fernet key. Không khôi phục thì <code>airflow-init</code> tạo CSDL mới sạch, mất lịch sử run</td></tr>
+  <tr><td>CSDL <code>mlflow</code></td><td><span class="pill warn">Tùy</span></td><td>Chưa có MLflow trong Compose; chỉ cần nếu snapshot có file này</td></tr>
+  <tr><td>Bucket <code>processed</code></td><td><span class="pill ok">Nên</span></td><td>Lưới Zarr + sounding Parquet; nhỏ, khôi phục nhanh, đủ để giao diện chạy. Mặc định đã tick</td></tr>
+  <tr><td>Bucket <code>raw</code></td><td><span class="pill warn">Tùy</span></td><td>~14 GB, lâu. <strong>Bắt buộc</strong> nếu muốn xử lý lại (<code>--force</code>, đổi tham số): <code>raw_files</code> trong DB trỏ tới object ở đây, thiếu thì tệp đó thành lỗi khi xử lý. Chỉ xem dữ liệu đã xử lý thì có thể bỏ</td></tr>
+  <tr><td>Bucket <code>products</code>, <code>models</code></td><td><span class="pill warn">Tùy</span></td><td>Chỉ khi gương có dữ liệu (bản đồ nội suy M5, mô hình)</td></tr>
+</table>
+
+<div class="callout bad">
+  <strong>Khôi phục CSDL là thao tác thay thế.</strong> Launcher luôn dùng <code>--replace</code>: xóa CSDL đích hiện có và đuổi mọi kết nối. Chỉ làm trên hệ thống rỗng hoặc khi bạn chắc muốn mất dữ liệu hiện tại. Muốn thử an toàn, khôi phục sang CSDL phụ (<code>--target co2_restored</code>, không kèm <code>--replace</code>).
+</div>
+
+<h3>5.2 Bằng Desktop Launcher</h3>
+<ol class="steps">
+  <li><strong>Mở Launcher</strong>
+    <pre><code>.venv\Scripts\python -m desktop
+<span class="c"># hoặc chỉ định thư mục repo</span>
+.venv\Scripts\python -m desktop --repo D:\Research\BigData\AirFlow</code></pre>
+  </li>
+  <li><strong>Tab 1 "Kiểm tra máy"</strong>
+    Kiểm Docker, <code>docker compose</code>, cổng, ổ đĩa. Nếu có cổng bị chiếm, bấm "Áp dụng cổng trống gợi ý sang Bước 2".
+  </li>
+  <li><strong>Tab 2 "Cấu hình .env"</strong>
+    Điền cổng, <code>BACKUP_HOST_DIR</code>, tài khoản nguồn dữ liệu (tùy chọn). Bấm "Xem trước thay đổi" rồi "Lưu cấu hình". Với restore <code>airflow</code>, đặt lại <code>AIRFLOW_FERNET_KEY</code> của máy nguồn trong <code>.env</code> (mục 4.2).
+  </li>
+  <li><strong>Tab 3 "Khởi tạo dữ liệu"</strong>
+    Chọn "Khôi phục từ thư mục Backup" → "Chọn..." thư mục backup → "Quét thư mục". Chọn snapshot, tick CSDL và bucket cần khôi phục (và <code>--overwrite</code> nếu muốn ghi đè object khác kích thước), bấm "Thực hiện khởi tạo &amp; Khởi chạy hệ thống".
+    Các bước chạy lần lượt: <em>kiểm tra → hạ tầng → dừng dịch vụ → khôi phục CSDL → khôi phục tệp S3 → khởi động hệ thống → chờ API</em>. Bảng "Tiến trình" hiện từng bước; có thể hủy giữa chừng.
+  </li>
+  <li><strong>Tab 4, 5</strong>
+    Tab 4 xem trạng thái dịch vụ. Tab 5 kiểm tra đã có người dùng chưa và mở web (mục 7).
+  </li>
+</ol>
+
+<h3>5.3 Bằng dòng lệnh</h3>
+<p>Cách đơn giản nhất: đặt <code>BACKUP_HOST_DIR</code> trong <code>.env</code> trỏ tới thư mục backup (dùng dấu <code>/</code>, ví dụ <code>E:/backup-co2</code>) để nó được gắn sẵn vào container <code>api</code> ở <code>/backups</code>.</p>
+<ol class="steps">
+  <li><strong>Dựng hạ tầng</strong> (Postgres, SeaweedFS, tạo bucket)
+    <pre><code>docker compose up -d postgres seaweedfs s3-init</code></pre>
+  </li>
+  <li><strong>Dừng dịch vụ đang giữ kết nối</strong> (bỏ qua nếu stack chưa từng chạy)
+    <pre><code>docker compose stop api airflow-apiserver airflow-scheduler airflow-dag-processor airflow-triggerer</code></pre>
+  </li>
+  <li><strong>Xem và kiểm snapshot</strong>
+    <pre><code>docker compose run --rm --no-deps api python -m co2.backup db list
+docker compose run --rm --no-deps api python -m co2.backup db verify 20261209T031500Z</code></pre>
+  </li>
+  <li><strong>Khôi phục CSDL</strong> (co2 trước; thêm airflow/mlflow nếu cần)
+    <pre><code>docker compose run --rm --no-deps api python -m co2.backup db restore ^
+    --snapshot 20261209T031500Z --database co2 --target co2 --replace --yes
+<span class="c"># tùy chọn:</span>
+docker compose run --rm --no-deps api python -m co2.backup db restore ^
+    --snapshot 20261209T031500Z --database airflow --target airflow --replace --yes</code></pre>
+    <p>Dòng nối <code>^</code> là của cmd; trong PowerShell dùng dấu <code>`</code>, trong bash dùng <code>\</code>, hoặc viết liền một dòng.</p>
+  </li>
+  <li><strong>Khôi phục tệp S3</strong>
+    <pre><code><span class="c"># mặc định chỉ chép lại object còn thiếu; --overwrite ghi đè cả object khác kích thước</span>
+docker compose run --rm --no-deps api python -m co2.backup files restore --bucket processed --yes
+docker compose run --rm --no-deps api python -m co2.backup files restore --bucket raw --yes   <span class="c"># ~14 GB, lâu</span></code></pre>
+  </li>
+  <li><strong>Bật toàn bộ stack và đưa schema lên bản mới nhất</strong>
+    <pre><code>docker compose up -d
+docker compose exec api alembic upgrade head      <span class="c"># không làm gì nếu schema đã khớp code</span></code></pre>
+  </li>
+  <li><strong>Đợi API sẵn sàng</strong>
+    <pre><code>curl http://127.0.0.1:8000/api/v1/health</code></pre>
+    Kết quả mong đợi: Postgres và S3 đều báo ok.
+  </li>
+</ol>
+
+<h4>Nếu thư mục backup nằm ngoài <code>BACKUP_HOST_DIR</code></h4>
+<p>Gắn thêm thư mục đó vào container tạm và chỉ cho CLI qua <code>--dir</code> (Launcher làm đúng như vậy, gắn vào <code>/backup-source</code>). <code>--dir</code> đứng <em>trước</em> tên nhóm lệnh:</p>
+<pre><code>docker compose run --rm --no-deps -v "E:/backup-co2:/backup-source" api ^
+    python -m co2.backup --dir /backup-source db restore --snapshot 20261209T031500Z ^
+    --database co2 --target co2 --replace --yes</code></pre>
+
+<div class="callout">
+  <strong>Vì sao DB trước, file sau, rồi mới bật toàn stack?</strong> Pipeline luôn tải lên S3 rồi mới ghi DB, nên mọi dòng trong dump đều có object trong gương. Bật Airflow/API sau cùng để chúng không ghi vào CSDL đang bị thay thế, và để Airflow không phát sinh run trên dữ liệu dở dang.
+</div>
+
+<!-- ============================================================ 6 -->
+<h2 id="duong-b"><span class="num">6.</span>Đường B: Khởi tạo trắng</h2>
+<p>Stack rỗng + schema mới + (tùy chọn) dữ liệu trạm. Chạy lại an toàn: <code>alembic upgrade head</code> và nhập trạm đều idempotent.</p>
+
+<h3>6.1 Bằng Desktop Launcher</h3>
+<p>Tab 1 → Tab 2 (mục 4.1) → Tab 3, chọn <strong>"Khởi tạo trắng"</strong>. Tùy chọn: nạp sẵn dữ liệu trạm (<code>stations/</code>, 11 tệp CSV), build lại image (<code>--build</code>), số Dask worker. Các bước: <em>khởi động hệ thống → migration → nạp dữ liệu trạm → chờ API</em>. Lần đầu build image <code>co2-airflow</code> mất cỡ 8 phút (có thể lâu hơn).</p>
+
+<h3>6.2 Bằng dòng lệnh</h3>
+<ol class="steps">
+  <li><strong>Bật stack</strong>
+    <pre><code>docker compose up -d
+<span class="c"># thêm worker Dask nếu muốn xử lý song song</span>
+docker compose up -d --scale dask-worker=4</code></pre>
+    Lần đầu build ba image (<code>co2-airflow</code>, <code>co2-api</code>, <code>co2-web</code>) nên chậm. Đây là lúc <code>s3-init</code> tạo 5 bucket (<code>raw processed products models tmp</code>) và <code>airflow-init</code> tạo CSDL <code>airflow</code> cùng bốn pool.
+  </li>
+  <li><strong>Tạo schema nghiệp vụ</strong>
+    <pre><code>docker compose exec api alembic upgrade head
+<span class="c"># hoặc từ máy host (venv của repo): .venv\Scripts\alembic upgrade head</span></code></pre>
+  </li>
+  <li><strong>(Tùy chọn) nhập dữ liệu trạm</strong>: 10 CSV số đo + 1 CSV danh mục, tập cố định đến 31/03/2026
+    <pre><code>docker compose run --rm --no-deps -v "D:/Research/BigData/AirFlow/stations:/tmp/stations:ro" api ^
+    python -m co2.stations ingest --src /tmp/stations
+docker compose exec api python -m co2.stations process</code></pre>
+    <code>ingest</code> chép CSV vào <code>raw/stations/v1/</code> và đăng ký <code>raw_files</code>; <code>process</code> sinh Parquet số đo + bảng <code>stations</code> (khoảng 121 trạm). Đây là hai bước độc lập.
+  </li>
+  <li><strong>Kiểm tra API</strong>
+    <pre><code>curl http://127.0.0.1:8000/api/v1/health</code></pre>
+  </li>
+</ol>
+<div class="callout warn">
+  <strong>Cẩn thận khi chạy lại dữ liệu trạm:</strong> danh mục trạm có băm riêng và <em>không</em> chịu <code>--force</code>; nạp lại sẽ ghi đè các chỉnh sửa tay trên giao diện (màn QL Trạm). Mỗi trạm có đúng một tệp RAW sở hữu: tệp RAW khác cùng mã trạm bị báo lỗi thay vì ghi đè.
+</div>
+
+<h3>6.3 Dữ liệu trắng thì thấy gì</h3>
+<p>Giao diện mở được nhưng Explorer trống và Tổng quan báo 0 tệp: đúng như mong đợi. Dữ liệu vệ tinh chỉ xuất hiện sau mục 8. Hai DAG Airflow ở trạng thái <em>paused</em>.</p>
+
+<!-- ============================================================ 7 -->
+<h2 id="tai-khoan"><span class="num">7.</span>Tạo tài khoản đăng nhập</h2>
+<p>Mọi endpoint (trừ <code>/health</code> và <code>/auth/login</code>) cần token. Hệ thống có <strong>một vai trò</strong>: đăng nhập được là toàn quyền. Cần schema đã tạo (có bảng <code>users</code>) và <code>API_JWT_SECRET</code> hợp lệ. Nếu bạn restore CSDL <code>co2</code> mà dump đã có người dùng thì bước này có thể bỏ qua.</p>
+<pre><code>docker compose exec -it api python -m co2.api create-user --username admin     <span class="c"># hỏi mật khẩu ẩn, >= 10 ký tự</span></code></pre>
+<ul>
+  <li>Tên đăng nhập luôn được đổi thành chữ thường và duy nhất không phân biệt hoa thường.</li>
+  <li>Launcher (tab 5) có nút "Kiểm tra DB đã có user chưa" và "Tạo tài khoản"; mật khẩu truyền qua stdin chứ không qua tham số dòng lệnh.</li>
+  <li>Token sống 60 phút (<code>API_TOKEN_TTL_MINUTES</code>); đăng nhập sai 5 lần trong 15 phút (theo tên + IP) thì bị chặn <code>429</code>.</li>
+</ul>
+<p>Mở giao diện tại <a href="http://127.0.0.1:8081">http://127.0.0.1:8081</a> (đổi theo <code>WEB_PORT</code>), API docs tại <code>http://127.0.0.1:8000/api/v1/docs</code>.</p>
+
+<!-- ============================================================ 8 -->
+<h2 id="nap-du-lieu"><span class="num">8.</span>Nạp dữ liệu</h2>
+<p>Dữ liệu chảy theo một chiều: <strong>nguồn → bucket <code>raw</code> + bảng <code>raw_files</code> → (xử lý) → bucket <code>processed</code> (Zarr, Parquet) + bảng <code>processing_runs</code></strong>. Nạp (M1) và xử lý (M4) là hai bước riêng; cả hai idempotent: chạy lại cùng tham số không sinh bản ghi trùng.</p>
+
+<table>
+  <tr><th style="width:20%">Nguồn</th><th style="width:26%">Tệp / cách lấy</th><th>Cần gì</th></tr>
+  <tr><td>OCO-2</td><td><code>oco2_*.nc4</code> (Lite v11.x), Earthdata</td><td>Thư mục trên máy, hoặc tài khoản Earthdata</td></tr>
+  <tr><td>ACOS GOSAT</td><td><code>acos_*.nc4</code>, Earthdata</td><td>Như OCO-2</td></tr>
+  <tr><td>OCO-3</td><td><code>oco3_*.nc4</code>, Earthdata</td><td>Như OCO-2</td></tr>
+  <tr><td>GOSAT-2</td><td><code>*.h5</code>, NIES SFTP</td><td>Thư mục trên máy, hoặc <code>GOSAT2_USER/PASSWORD</code></td></tr>
+  <tr><td>ERA5 (phụ trợ)</td><td><code>era5_sl_YYYYMMDD.nc</code>, Copernicus CDS</td><td>Chỉ qua trực tuyến: <code>CDSAPI_KEY</code> và đã chấp nhận license dataset "ERA5 hourly data on single levels"</td></tr>
+</table>
+
+<h3 id="nap-cuc-bo">8.1 Từ thư mục trên máy (khuyên dùng khi đã có tệp)</h3>
+<p>Nhanh nhất và không cần tài khoản nào. Nhận <code>.nc4</code> (OCO-2, ACOS, OCO-3, phân biệt bằng tiền tố tên tệp; tên lạ coi là OCO-2) và <code>.h5</code> (GOSAT-2), quét cả thư mục con. ERA5 <strong>không</strong> nạp được theo cách này.</p>
+
+<h4>Bằng Launcher: tab 6 "Nạp dữ liệu vệ tinh"</h4>
+<p>Cần bật hệ thống ở tab 4 trước. Chọn thư mục, nguồn, khoảng ngày, số tệp tối đa; bấm <strong>"Quét thử"</strong> (chỉ liệt kê, không ghi gì) rồi <strong>"Nạp vào hệ thống"</strong>. Tick "xử lý luôn" để sinh lưới ngày + tháng sau khi nạp.</p>
+
+<h4>Bằng dòng lệnh</h4>
+<p>Lệnh chạy trong container <code>dask-worker</code> (image <code>co2-airflow</code> có <code>h5py</code>; image <code>api</code> thì không), thư mục máy gắn vào chỉ đọc. Cần <code>postgres</code> và <code>seaweedfs</code> đang chạy, thêm <code>dask-scheduler</code> + <code>dask-worker</code> nếu dùng <code>--process</code>.</p>
+<pre><code><span class="c"># 1) quét thử: không chạm S3 hay DB</span>
+docker compose run --rm --no-deps -v "D:/data/carbon/Co2Data:/tmp/local-ingest:ro" dask-worker ^
+    python -m co2.ingestion local --src /tmp/local-ingest --source oco2 --dry-run
+
+<span class="c"># 2) nạp thật</span>
+docker compose run --rm --no-deps -v "D:/data/carbon/Co2Data:/tmp/local-ingest:ro" dask-worker ^
+    python -m co2.ingestion local --src /tmp/local-ingest --source oco2
+
+<span class="c"># 3) nạp và xử lý luôn thành lưới ngày + tháng, dùng Dask của Compose</span>
+docker compose run --rm --no-deps -v "D:/data/carbon/Co2Data:/tmp/local-ingest:ro" dask-worker ^
+    python -m co2.ingestion local --src /tmp/local-ingest --source all --process ^
+    --dask-address tcp://dask-scheduler:8786</code></pre>
+
+<table>
+  <tr><th style="width:24%">Tùy chọn</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>--source</code></td><td><code>all</code> (mặc định) | <code>oco2</code> | <code>gosat2</code> | <code>acos</code> | <code>oco3</code></td></tr>
+  <tr><td><code>--start</code>, <code>--end</code></td><td>Chỉ nhận tệp có ngày trong khoảng (<code>YYYY-MM-DD</code>)</td></tr>
+  <tr><td><code>--limit N</code></td><td>Tối đa N tệp <em>mới</em> (tính sau khi bỏ tệp đã có). Hợp để thử với vài tệp trước</td></tr>
+  <tr><td><code>--version</code></td><td>Ghi đè phiên bản sản phẩm; chỉ dùng khi chọn một nguồn, không dùng với <code>all</code></td></tr>
+  <tr><td><code>--retry-rejected</code></td><td>Nạp lại cả tệp từng bị <code>REJECTED</code></td></tr>
+  <tr><td><code>--process</code></td><td>Sau khi nạp, chạy M4 cho khoảng ngày đã quét. Thêm <code>--dask-address</code> để dùng cụm Dask; không thì <code>--workers N</code> (0 = tuần tự)</td></tr>
+  <tr><td><code>--dry-run</code></td><td>Chỉ liệt kê</td></tr>
+</table>
+
+<table>
+  <tr><th style="width:12%">Mã thoát</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>0</code></td><td>Xong</td></tr>
+  <tr><td><code>1</code></td><td>Xong nhưng có tệp <code>REJECTED</code>, lỗi từng tệp hoặc xung đột tên; các tệp còn lại vẫn được nạp. Xem nhật ký</td></tr>
+  <tr><td><code>2</code></td><td>Tham số sai (ví dụ thư mục không tồn tại)</td></tr>
+</table>
+
+<div class="callout">
+  <strong>Lưu ý vận hành:</strong>
+  <ul style="margin:6px 0 0; padding-left:20px">
+    <li>Nạp lại cùng thư mục là an toàn: tệp đã đăng ký bị bỏ qua, RAW bất biến. Hủy giữa chừng không mất tệp đã nạp.</li>
+    <li>Đọc thư mục host qua Docker Desktop (9p) chậm với tệp lớn; kho OCO-2 nạp từng đợt vài trăm tệp là hợp lý.</li>
+    <li>Tệp hỏng được ghi <code>REJECTED</code> kèm lý do và <strong>không</strong> lên RAW, không chặn tệp khác.</li>
+    <li>GOSAT-2: tệp cục bộ cũ mang phiên bản <code>0220</code>/<code>0221</code>, bản tải trực tuyến mặc định <code>0230</code>; bước xử lý chọn phiên bản cao nhất mỗi ngày.</li>
+  </ul>
+</div>
+
+<h3 id="nap-online">8.2 Từ nguồn trực tuyến qua Airflow</h3>
+<p>Dùng khi chưa có tệp trên máy hoặc muốn thu nhận tăng dần hằng ngày. Một DAG <code>dag_ingest_sources</code> cho mọi nguồn, chọn bằng tham số <code>source</code>.</p>
+<ol class="steps">
+  <li><strong>Điền tài khoản vào <code>.env</code>, rồi nạp lại biến cho scheduler</strong>
+    Chỉ container <code>airflow-scheduler</code> nhận các biến này (task chạy trong tiến trình con của nó).
+    <pre><code>docker compose up -d airflow-scheduler</code></pre>
+    Tài khoản Earthdata phải đã chấp nhận EULA "NASA GESDISC DATA ARCHIVE". Thiếu/sai xác thực thì task fail ngay, không retry.
+  </li>
+  <li><strong>Bỏ pause <code>dag_process_xco2</code> trước, <code>dag_ingest_sources</code> sau</strong>
+    <pre><code>docker compose exec airflow-scheduler airflow dags unpause dag_process_xco2
+docker compose exec airflow-scheduler airflow dags unpause dag_ingest_sources</code></pre>
+    <div class="callout warn" style="margin-top:8px"><strong>Cẩn thận:</strong> bỏ pause <code>dag_ingest_sources</code> tạo ngay một run <code>source=oco2</code> theo watermark, có thể tải hàng chục tệp (~4 phút/tệp). Muốn kiểm soát, backfill có giới hạn trước rồi mới bỏ pause. Danh mục rỗng mà không có <code>start</code> thì DAG fail ngay (không tự tải từ 2014).</div>
+  </li>
+  <li><strong>Backfill lần đầu</strong> (chia theo quý hoặc tháng)
+    <pre><code>docker compose exec airflow-scheduler airflow dags trigger dag_ingest_sources ^
+    --conf "{\"source\":\"oco2\",\"start\":\"2026-09-01\",\"end\":\"2026-09-30\"}"</code></pre>
+    Hoặc dùng nút Trigger trong Airflow UI (<code>http://127.0.0.1:8080</code>) hay trang <strong>Pipeline</strong> của web.
+  </li>
+</ol>
+
+<table>
+  <tr><th style="width:22%">Tham số</th><th style="width:16%">Mặc định</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>source</code></td><td><code>oco2</code></td><td><code>oco2</code> | <code>gosat2</code> | <code>acos</code> | <code>oco3</code> | <code>era5</code></td></tr>
+  <tr><td><code>start</code></td><td>trống</td><td>Có giá trị = backfill <code>[start, end]</code>; trống = tăng dần theo watermark</td></tr>
+  <tr><td><code>end</code></td><td>hôm nay UTC</td><td>Ngày cuối</td></tr>
+  <tr><td><code>lookback_days</code></td><td>7</td><td>(tăng dần) lùi bao nhiêu ngày so với watermark để bắt tệp đăng muộn</td></tr>
+  <tr><td><code>retry_rejected</code></td><td>false</td><td>Tải lại cả tệp từng bị <code>REJECTED</code></td></tr>
+</table>
+
+<div class="callout warn">
+  <strong>Thời gian và giới hạn:</strong> NASA tải ~0,2 MB/s ≈ 4 phút/tệp OCO-2 (~60 MB), nên backfill 1 năm ≈ 24 giờ, vượt <code>execution_timeout</code> 12 giờ của task: <strong>chia theo quý/tháng</strong> (tải dở không mất, run sau chỉ tải phần thiếu). Dữ liệu NASA mới thường đăng trễ ~2 tháng; run không có tệp mới vẫn kết thúc thành công. ERA5 gom một yêu cầu mỗi tháng, xếp hàng ở CDS chậm, và ngày mới nhất bị cắt theo độ trễ ~6 ngày. Lịch hằng ngày chỉ chạy <code>source=oco2</code>; nguồn khác phải chạy tay.
+</div>
+
+<h3 id="xu-ly">8.3 Xử lý thành lưới ngày/tháng</h3>
+<p>Nếu nạp thô mà chưa xử lý (không dùng <code>--process</code>), chạy một trong hai cách:</p>
+<pre><code><span class="c"># (a) Airflow: tự chạy khi ingest phát Asset; hoặc trigger tay. Bỏ start/end thì xử lý MỌI tệp RAW chưa xử lý</span>
+docker compose exec airflow-scheduler airflow dags trigger dag_process_xco2 ^
+    --conf "{\"start\":\"2026-09-01\",\"end\":\"2026-09-30\"}"
+
+<span class="c"># (b) CLI trên máy host (venv của repo; cài extra: pip install -e ".[ingestion,processing,dev]")</span>
+.venv\Scripts\python -m co2.processing --start 2026-09-01 --end 2026-09-30 --workers 4
+.venv\Scripts\python -m co2.processing.monthly --start 2026-09-01 --end 2026-09-30</code></pre>
+<p>Cách (b) cần Python 3.12 và venv trên máy host; <code>--workers 0</code> chạy tuần tự không Dask. Trong DAG, tham số <code>force</code> (xử lý lại cả tệp đã xong) <strong>bắt buộc kèm <code>start</code></strong> để tránh vô ý làm lại cả kho; chỉ dùng sau khi <strong>đổi code</strong> xử lý, vì băm tham số không phủ thay đổi code.</p>
+<p>Kết quả nằm ở <code>processed/grid/xco2_daily_0p1deg.zarr</code>, <code>xco2_monthly_0p1deg.zarr</code>, <code>aux_daily_0p1deg.zarr</code> (ERA5), <code>processed/grid/&lt;source&gt;/...</code> (gosat2, acos, oco3) và <code>processed/soundings/source=&lt;nguồn&gt;/year=YYYY/month=MM/part-YYYYMMDD.parquet</code>. Lưới tháng được tổng hợp từ lưới ngày và <strong>không tự cập nhật</strong> khi lưới ngày đổi; DAG gọi sẵn bước đó, CLI thì bạn tự chạy <code>monthly</code>.</p>
+
+<!-- ============================================================ 9 -->
+<h2 id="nghiem-thu"><span class="num">9.</span>Kiểm tra hệ thống đã sẵn sàng</h2>
+<ul class="check">
+  <li><code>docker compose ps</code>: mọi dịch vụ <em>healthy</em> hoặc <em>running</em> (<code>s3-init</code> và <code>airflow-init</code> thoát mã 0 là đúng).</li>
+  <li><code>curl http://127.0.0.1:8000/api/v1/health</code>: Postgres và S3 ok.</li>
+  <li>Đăng nhập được ở <code>http://127.0.0.1:8081</code>; trang <strong>Tổng quan</strong> hiện số liệu kho và trạng thái dịch vụ.</li>
+  <li>Airflow UI <code>:8080</code> không có lỗi import DAG; Dask dashboard <code>:8787</code> thấy worker.</li>
+  <li>Bảng <code>raw_files</code> và <code>processing_runs</code> có số liệu khớp mong đợi (truy vấn bên dưới).</li>
+  <li>(Sau restore) mở Explorer, chọn lưới ngày/tháng hoặc sounding: có dữ liệu hiển thị. Lưu ý khu vực mặc định là Quảng Ninh, rất thưa, có thể trống ở tháng mặc định; hãy đổi preset sang Việt Nam.</li>
+  <li>(Sau restore) trang <strong>Sao lưu</strong> liệt kê đúng snapshot.</li>
+</ul>
+<pre><code><span class="c"># đếm tệp RAW theo trạng thái</span>
+docker compose exec postgres psql -U co2 -d co2 -c "SELECT source, status, count(*), min(time_start)::date, max(time_end)::date FROM raw_files GROUP BY source, status ORDER BY 1,2;"
+
+<span class="c"># tệp RAW chưa có dòng xử lý OK (sẽ được xử lý ở lần chạy sau)</span>
+docker compose exec postgres psql -U co2 -d co2 -c "SELECT count(*) FROM raw_files r WHERE status='REGISTERED' AND NOT EXISTS (SELECT 1 FROM processing_runs p WHERE p.raw_file_id=r.id AND p.status='OK');"
+
+<span class="c"># tệp xử lý lỗi gần đây</span>
+docker compose exec postgres psql -U co2 -d co2 -c "SELECT r.file_name, p.error FROM processing_runs p JOIN raw_files r ON r.id=p.raw_file_id WHERE p.status='ERROR' ORDER BY p.id DESC LIMIT 10;"</code></pre>
+<p>(<code>-U co2</code> là <code>POSTGRES_USER</code> mặc định; đổi nếu bạn đặt khác. Số liệu tham chiếu của kho tại 2026-12-09: 249 <code>raw_files</code> gồm 238 OCO-2 và 11 tệp trạm, 291 <code>processing_runs</code>, 121 <code>stations</code>.)</p>
+
+<!-- ============================================================ 10 -->
+<h2 id="su-co"><span class="num">10.</span>Sự cố thường gặp</h2>
+<table>
+  <tr><th style="width:30%">Triệu chứng</th><th style="width:30%">Nguyên nhân thường gặp</th><th>Cách xử lý</th></tr>
+  <tr><td>Container <code>api</code> không khởi động</td><td>Thiếu hoặc ngắn <code>API_JWT_SECRET</code> (&lt; 32 ký tự)</td><td>Sinh khóa (mục 4.1), <code>docker compose up -d api</code>; xem <code>docker compose logs api</code></td></tr>
+  <tr><td>Cổng bị chiếm khi <code>up</code></td><td>Postgres/dịch vụ khác trên host dùng cùng cổng</td><td>Đặt <code>POSTGRES_PORT</code>, <code>S3_PORT</code>, <code>API_PORT</code>, <code>WEB_PORT</code>... khác trong <code>.env</code> (tab 1 Launcher gợi ý cổng trống)</td></tr>
+  <tr><td>Postgres báo <code>could not fdatasync</code>, Docker tự dừng</td><td>Ổ chứa disk image của Docker đầy</td><td>Giải phóng ổ hoặc chuyển disk image sang ổ khác, <code>docker compose up -d</code>, chạy lại lệnh nạp (idempotent)</td></tr>
+  <tr><td><code>db restore</code> lỗi khi xóa CSDL đích</td><td>Còn kết nối mở từ <code>api</code> hoặc <code>airflow-*</code></td><td>Dừng các dịch vụ đó (bước 2 ở mục 5.3); Launcher tự làm bước này</td></tr>
+  <tr><td>Airflow báo không đọc được connection/variable sau restore</td><td><code>AIRFLOW_FERNET_KEY</code> khác khóa lúc backup</td><td>Đặt lại đúng khóa cũ trong <code>.env</code>, <code>docker compose up -d</code>. Nếu mất khóa: tạo lại connection/variable tay</td></tr>
+  <tr><td><code>pg_dump</code> báo lệch phiên bản</td><td>Dùng <code>pg_dump</code> máy host khác major với server 15</td><td>Luôn chạy <code>co2.backup</code> trong container <code>api</code> (có <code>postgresql-client-15</code>); sửa Dockerfile thì <code>docker compose up -d --build api</code></td></tr>
+  <tr><td><code>co2.backup</code> báo thiếu <code>BACKUP_DIR</code> hoặc không ghi được</td><td>Thư mục host không ghi được (container chạy uid 10001) hoặc chưa đặt <code>--dir</code></td><td>Cấp quyền ghi thư mục; kiểm <code>BACKUP_HOST_DIR</code> (đường dẫn tương đối tính từ gốc repo)</td></tr>
+  <tr><td>Xử lý lỗi "không có object" cho tệp RAW</td><td>Restore CSDL nhưng không restore bucket <code>raw</code></td><td><code>files restore --bucket raw --yes</code>, hoặc nạp lại tệp (mục 8.1)</td></tr>
+  <tr><td><code>ingest</code> fail ngay với lỗi xác thực</td><td>Sai/thiếu tài khoản trong <code>.env</code>, hoặc chưa chấp nhận EULA/license</td><td>Sửa <code>.env</code>, <code>docker compose up -d airflow-scheduler</code>, trigger lại</td></tr>
+  <tr><td><code>process_daily</code> lỗi <code>KeyError: DASK_SCHEDULER_ADDRESS</code> hoặc không nối được Dask</td><td>Dịch vụ Dask không chạy, hoặc image Airflow và worker khác bản</td><td><code>docker compose ps</code>; xem log <code>dask-scheduler</code>/<code>dask-worker</code></td></tr>
+  <tr><td>Sửa code <code>src/co2</code> mà không có tác dụng</td><td>Code nằm <strong>trong image</strong> (Airflow và Dask worker dùng chung)</td><td><code>docker compose build airflow-init</code> rồi <code>docker compose up -d</code>. Với <code>api</code>/<code>web</code>: <code>docker compose up -d --build api web</code></td></tr>
+  <tr><td>Console Windows lỗi <code>UnicodeEncodeError</code> khi in tiếng Việt</td><td>Mã hóa console mặc định</td><td>Đặt <code>PYTHONIOENCODING=utf-8</code> (hoặc <code>PYTHONUTF8=1</code>)</td></tr>
+  <tr><td>Lệnh <code>docker compose</code> không thấy <code>.env</code> / biến rỗng</td><td>Chạy ở thư mục khác gốc repo, hoặc còn dùng <code>-f deploy/...</code> từ cấu hình cũ</td><td>Luôn chạy ở gốc repo; không còn <code>deploy/docker-compose.yml</code> hay <code>deploy/.env</code></td></tr>
+</table>
+
+<!-- ============================================================ 11 -->
+<h2 id="tham-khao"><span class="num">11.</span>Tài liệu liên quan</h2>
+<ul>
+  <li><a href="architecture.md">architecture.md</a>: kiến trúc, mục 5 (triển khai, sao lưu) và mục 6 (quy ước đường dẫn bucket).</li>
+  <li><a href="huong_dan_van_hanh_pipeline.md">huong_dan_van_hanh_pipeline.md</a>: vận hành chi tiết hai DAG, hành vi theo tình huống, kịch bản kiểm thử.</li>
+  <li><a href="../README.md">README.md</a>: cài đặt, lệnh chạy, sao lưu và khôi phục.</li>
+  <li><a href="../desktop/README.md">desktop/README.md</a>: Launcher và đóng gói <code>CO2Launcher.exe</code>.</li>
+  <li><a href="session.md">session.md</a>: nhật ký các quyết định (gộp <code>.env</code>, Desktop App, nạp cục bộ, nhiều nguồn).</li>
+</ul>
+
+<footer>
+  Nguồn của hướng dẫn này: <code>README.md</code>, <code>docs/architecture.md</code>, <code>docs/huong_dan_van_hanh_pipeline.md</code>, <code>desktop/core/init_flow.py</code>, <code>desktop/core/local_ingest.py</code>, <code>src/co2/backup/__main__.py</code>, <code>src/co2/ingestion/__main__.py</code>, <code>docker-compose.yml</code>, <code>.env.example</code>.
+  Khi các lệnh CLI hoặc bố cục thư mục đổi, cập nhật lại tài liệu này.
+</footer>
+</main>
+</div>
+
+<script>
+  document.querySelectorAll('pre').forEach(function (pre) {
+    var btn = document.createElement('button');
+    btn.className = 'copy';
+    btn.type = 'button';
+    btn.textContent = 'Sao chép';
+    btn.addEventListener('click', function () {
+      var text = pre.querySelector('code').innerText;
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'Đã chép';
+        btn.classList.add('done');
+        setTimeout(function () { btn.textContent = 'Sao chép'; btn.classList.remove('done'); }, 1400);
+      });
+    });
+    pre.appendChild(btn);
+  });
+</script>
+</body>
+</html>

@@ -293,6 +293,7 @@ def test_dask_task_failure_is_isolated(env, thread_client, monkeypatch):
     assert sorted(r.status for r in env.runs()) == ["ERROR", "OK", "OK"]
 
 
+@pytest.mark.slow
 def test_dask_processes_cluster_end_to_end(env):
     from co2.processing.cluster import close_client, make_client
 

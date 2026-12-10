@@ -208,6 +208,7 @@ def test_run_impute_interp_writes_outputs_and_respects_max_gap():
     assert set(back["stationCode"]) == {"A", "B"}
 
 
+@pytest.mark.slow
 def test_run_impute_meta_ensemble_beats_global_mean():
     name = _write_tedp(seed=5)
     ctx = _ctx()
@@ -235,6 +236,7 @@ def test_run_impute_rejects_unknown_method_and_empty_data():
         imp.run_impute(_ctx(), {"source": f"file:{name}", "stations": ["ZZZ"], "method": "Interp"})
 
 
+@pytest.mark.slow
 def test_run_benchmark_tables_and_cache():
     name = _write_tedp(seed=1)
     ctx = _ctx("imputation_benchmark")
@@ -282,6 +284,7 @@ def test_run_benchmark_skips_unavailable_methods(monkeypatch):
     assert res["methods"] == ["Interp"] and set(res["skipped_methods"]) == {"XGBoost", "SAITS"}
 
 
+@pytest.mark.slow
 # ---------------------------------------------------------------- học sâu (tuỳ chọn)
 @pytest.mark.parametrize("method", ["SAITS", "BRITS"])
 def test_run_impute_dl_trains_saves_and_reuses_model(method):

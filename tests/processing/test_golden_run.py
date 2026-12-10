@@ -26,7 +26,7 @@ from co2.processing.pipeline import run
 from co2.storage import list_raw_files, register_raw_file, zarr_io
 from co2.storage.parquet_io import read_geoparquet, read_geoparquet_dir
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.golden]
 
 ROOT = Path(__file__).resolve().parents[2]
 OLD = ROOT / "legacy" / "m4-xu-ly-song-song" / "data" / "processed"

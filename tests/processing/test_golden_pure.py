@@ -24,9 +24,13 @@ OLD = ROOT / "legacy" / "m4-xu-ly-song-song" / "data" / "processed"
 ZARR = OLD / "grid" / "xco2_daily_0p1deg.zarr"
 LOG = OLD / "processing_log.json"
 
-pytestmark = pytest.mark.skipif(
-    not (RAW.exists() and ZARR.exists() and LOG.exists()), reason="không còn dữ liệu prototype cũ"
-)
+pytestmark = [
+    pytest.mark.golden,
+    pytest.mark.skipif(
+        not (RAW.exists() and ZARR.exists() and LOG.exists()),
+        reason="không còn dữ liệu prototype cũ",
+    ),
+]
 
 _NAME = re.compile(r"oco2_LtCO2_(\d\d)(\d\d)(\d\d)_")
 # 2026-01-20 có một sounding float32(18.4)=18.39999962 sát biên ô: chỉ khớp khi tính chỉ số ô

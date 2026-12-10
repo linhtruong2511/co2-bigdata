@@ -8,9 +8,10 @@ FROM python:3.12-slim-bookworm
 # diện làm việc. Phải CÙNG major với server (postgis/postgis:15): dump từ client mới hơn có thể không khôi
 # phục được vào server cũ hơn. Debian 12 (bookworm) có sẵn bản 15 nên ghim base `-bookworm`; bản Debian
 # mới hơn của `python:3.12-slim` chỉ có client mới hơn. Đổi major của Postgres thì đổi cả hai chỗ.
-# libgomp1: LightGBM/XGBoost (phân hệ Xử lý dữ liệu) cần runtime OpenMP, image slim không có sẵn.
+# libgomp1: LightGBM/XGBoost (phân hệ Xử lý dữ liệu) cần runtime OpenMP; libexpat1: rasterio >= 1.5 không còn
+# đóng gói kèm. Image slim không có sẵn cả hai (thiếu thì API chết ngay lúc import: `libexpat.so.1: cannot open`).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends postgresql-client-15 libgomp1 \
+    && apt-get install -y --no-install-recommends postgresql-client-15 libgomp1 libexpat1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Chạy bằng người dùng thường; HOME cố định để extension DuckDB cài lúc build nằm đúng chỗ lúc chạy.

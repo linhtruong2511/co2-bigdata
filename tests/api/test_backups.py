@@ -257,6 +257,7 @@ async def test_files_post_honours_configured_bucket_list(bclient, spawned, monke
 
 
 # ---------------------------------------------------------------- tiến trình con thật
+@pytest.mark.slow
 async def test_real_child_that_fails_fast_is_reported_as_500_with_log(bclient, bk, monkeypatch):
     """Không mock: khởi chạy `python -m co2.backup db create` thật, Postgres trỏ vào cổng chết nên tiến
     trình con thoát lỗi ngay; API phải báo 500 (không treo, không báo 'đã khởi chạy') và có nhật ký."""
