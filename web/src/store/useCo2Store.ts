@@ -18,6 +18,7 @@ import type {
 } from '../types/co2.ts';
 import { co2Service } from '../services/co2Api.ts';
 import { STUDY_PROVINCE } from '../config/domain.ts';
+import { clampPeriod } from '../utils/period.ts';
 
 export interface ICo2Store {
   // Satellite & Global State
@@ -257,12 +258,22 @@ export const useCo2Store = create<ICo2Store>((set, get) => ({
   },
 
   setFilters: async (partial: Partial<ICo2FilterState>) => {
-    set((state) => ({
-      filters: {
-        ...state.filters,
-        ...partial,
-      },
-    }));
+    set((state) => {
+      const next = { ...state.filters, ...partial };
+      // Đổi nguồn hoặc năm: kỳ quan sát cũ có thể không có dữ liệu ở nguồn mới → đưa về kỳ hợp lệ
+      // (một lần cập nhật nên chỉ một lượt fetch, không gọi API với kỳ lỗi thời).
+      if (partial.satellites !== undefined || partial.year !== undefined) {
+        const { year, month } = clampPeriod(
+          state.metadata?.timeline,
+          next.satellites,
+          next.year,
+          next.month,
+        );
+        next.year = year;
+        next.month = month;
+      }
+      return { filters: next };
+    });
     await get().refreshAll();
   },
 

@@ -425,8 +425,8 @@ export const MapViewer: React.FC<MapViewerProps> = ({
       )}
 
 
-      {/* Action Controls Box (Góc dưới bên phải, ngay phía trên Chú giải) */}
-      <div className="absolute bottom-10 left-5 z-20 bg-white/95 backdrop-blur-sm border border-slate-200 shadow-sm rounded-xl p-1 flex flex-col gap-1">
+      {/* Thanh công cụ bản đồ: xếp ngang ở góc dưới trái để không chiếm chiều cao của bảng bộ lọc (ExplorerView) */}
+      <div className="absolute bottom-10 left-5 z-20 bg-white/95 backdrop-blur-sm border border-slate-200 shadow-sm rounded-xl p-1 flex flex-row items-center gap-1">
         {/* Zoom In */}
         <button
           type="button"
@@ -449,7 +449,7 @@ export const MapViewer: React.FC<MapViewerProps> = ({
           <Minus className="h-4 w-4" />
         </button>
 
-        <div className="h-px bg-slate-200 mx-1" />
+        <div className="w-px h-5 bg-slate-200 mx-0.5" />
 
         {/* 3D Tilt Toggle */}
         <button
@@ -491,7 +491,7 @@ export const MapViewer: React.FC<MapViewerProps> = ({
           <Scan className="h-4 w-4" />
         </button>
 
-        <div className="h-px bg-slate-200 mx-1" />
+        <div className="w-px h-5 bg-slate-200 mx-0.5" />
 
         {/* Filter by Viewport Bbox Toggle */}
         <button

@@ -252,20 +252,9 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
     setFilters({ satellites: next });
   };
 
-  // Thay đổi năm & tự động kiểm tra tính hợp lệ của tháng
+  // Thay đổi năm: store tự đưa tháng/quý về kỳ có dữ liệu (xem clampPeriod)
   const handleYearChange = (year: number) => {
-    const activeSats = filters.satellites && filters.satellites.length > 0 ? filters.satellites : ['OCO2'];
-    const validMonths = new Set<string>();
-    metadata?.timeline
-      ?.filter((t) => activeSats.includes(t.satellite) && t.year === year)
-      .forEach((t) => t.months.forEach((m) => validMonths.add(m.toString().padStart(2, '0'))));
-
-    let nextMonth = filters.month;
-    if (nextMonth !== 'all' && validMonths.size > 0 && !validMonths.has(nextMonth)) {
-      const sorted = Array.from(validMonths).sort();
-      nextMonth = sorted[0];
-    }
-    setFilters({ year, month: nextMonth });
+    setFilters({ year });
   };
 
   // Thay đổi tháng
@@ -348,7 +337,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
 
   return (
     <aside
-      className={`w-80 bg-white/95 backdrop-blur-sm border border-slate-200 shadow-md rounded-2xl p-4 text-slate-800 flex flex-col gap-4 select-none transition-all duration-200 ${className}`}
+      className={`w-80 max-h-[calc(100%-7.5rem)] bg-white/95 backdrop-blur-sm border border-slate-200 shadow-md rounded-2xl p-4 text-slate-800 flex flex-col gap-4 select-none transition-all duration-200 ${className}`}
       aria-label="Bảng bộ lọc dữ liệu vệ tinh CO2"
     >
       {/* Panel Header */}
@@ -388,7 +377,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
       {/* ============================================================ */}
       {/* TIER 1: BASIC FILTERS                                        */}
       {/* ============================================================ */}
-      <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-3.5 shrink-0">
         {/* 1. Vệ tinh (Satellite pills [x] OCO-2, [x] GOSAT-2) */}
         <div>
           <label className="text-[11px] font-semibold text-slate-700 mb-1.5 flex items-center gap-1.5">
@@ -771,7 +760,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
       {/* ============================================================ */}
       {/* TIER 2: ADVANCED FILTERS ("Bộ lọc chuyên sâu")              */}
       {/* ============================================================ */}
-      <div className="border-t border-slate-100 pt-3 flex flex-col gap-3">
+      <div className="border-t border-slate-100 pt-3 flex flex-col gap-3 min-h-0">
         {/* Expand/Collapse Button for Advanced Tier */}
         <button
           type="button"
@@ -797,7 +786,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
 
         {/* Expandable Advanced Content */}
         {isAdvancedOpen && (
-          <div className="flex flex-col gap-3.5 pt-1 animate-in fade-in-50 duration-200">
+          <div className="flex flex-col gap-3.5 pt-1 min-h-0 overflow-y-auto overflow-x-hidden animate-in fade-in-50 duration-200">
             {/* 2. XCO2 Range Filter (390 - 440 ppm) */}
             <div>
               <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700 mb-1.5">
