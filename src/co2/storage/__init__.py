@@ -12,7 +12,13 @@ from co2.storage.catalog import (
 )
 from co2.storage.config import ConfigError, Settings
 from co2.storage.db import check_postgres, get_engine, make_engine
-from co2.storage.raw_io import ChecksumMismatch, download_file, file_sha256, upload_file
+from co2.storage.raw_io import (
+    ChecksumMismatch,
+    RawObjectMissing,
+    download_file,
+    file_sha256,
+    upload_file,
+)
 from co2.storage.runs import filter_needing_processing, needs_processing, record_processing_run
 from co2.storage.s3 import BUCKETS, check_s3, get_filesystem, make_filesystem
 from co2.storage.station_catalog import mark_has_measurements, upsert_stations
@@ -22,6 +28,7 @@ __all__ = [
     "ChecksumMismatch",
     "ConfigError",
     "RawFileRecord",
+    "RawObjectMissing",
     "Registered",
     "Settings",
     "check_postgres",

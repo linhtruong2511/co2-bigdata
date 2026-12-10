@@ -168,11 +168,16 @@ def test_corrupt_object_isolated_then_retried_on_next_run(env, tmp_path):
     assert int(env.grid(D2)["n_obs"].sum()) == 4 and len(env.soundings()) == 12
 
 
-def test_missing_object_is_an_error_not_a_crash(env):
+def test_missing_object_is_a_warning_not_an_error(env):
     (t,) = discover(D1, D1, version=env.version, engine=env.engine)
     get_filesystem().rm(t.object_key)
     s = env.run()
-    assert (s.ok, s.n_errors) == (2, 1) and "FileNotFoundError" in s.errors[0][1]
+    assert (s.ok, s.n_errors, s.n_missing) == (2, 0, 1) and s.missing == [t.file_name]
+    assert "CẢNH BÁO" in s.format()
+    assert len(env.runs()) == 2  # không ghi processing_runs cho tệp đã mất (không có dòng ERROR)
+
+    s = env.run()  # mỗi lần chạy sau vẫn chỉ cảnh báo, không lỗi
+    assert (s.skipped, s.ok, s.n_errors, s.n_missing) == (2, 0, 0, 1)
 
 
 def test_day_without_sounding_in_aoi_is_ok_and_clears_old_data(env):
@@ -242,7 +247,7 @@ def test_worker_function_returns_error_dict_and_writes_nothing(env):
     assert ok["status"] == "OK" and ok["grids"]["n_obs"].sum() == 4 and len(ok["soundings"]) == 4
 
     bad = process_raw_file(t.__class__(**{**t.__dict__, "object_key": "raw/nope.nc4"}), P)
-    assert bad["status"] == "ERROR" and "FileNotFoundError" in bad["error"] and "trace" in bad
+    assert bad["status"] == "MISSING" and "không còn trên S3" in bad["error"]
     assert not get_filesystem().exists(env.lay.prefix)  # worker không ghi gì ra S3
 
 

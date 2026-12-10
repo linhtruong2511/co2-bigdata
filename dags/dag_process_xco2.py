@@ -13,7 +13,7 @@ DAG mỏng: logic nằm ở `co2.orchestration` -> `co2.processing.run()` / `run
   một nguồn, hoặc `era5`.
 - `aggregate_monthly` gộp lại lưới tháng cho **các tháng (của từng nguồn) có ngày vừa xử lý**
   (lưới tháng không tự cập nhật theo lưới ngày).
-- `check_errors` làm run **failed** (nhìn thấy trên UI) nếu có tệp lỗi, nhưng phần đã xử lý
+- `check_errors` làm run **failed** (nhìn thấy trên UI) nếu có tệp lỗi (RAW đã mất khỏi S3 chỉ cảnh báo trong log, không tính là lỗi), nhưng phần đã xử lý
   được vẫn gộp tháng và phát Asset.
 - Không có gì để xử lý: run thành công, không phát Asset.
 - `max_active_runs=1` + pool `dask_jobs`: chưa có khóa chống hai `run()` ghi đồng thời.
@@ -24,6 +24,7 @@ lại cả tệp đã xong (dùng sau khi đổi code, vì `params_hash` không 
 
 from __future__ import annotations
 
+import logging
 import os
 from datetime import UTC, datetime, timedelta
 
@@ -32,6 +33,8 @@ from airflow.sdk.exceptions import AirflowFailException, AirflowSkipException
 from co2_assets import PROCESSED_GRID, RAW_AUX, RAW_XCO2
 
 from co2 import domain, orchestration
+
+log = logging.getLogger(__name__)
 
 # Pool `dask_jobs` (1 slot): chỉ một tác vụ gửi việc sang Dask một lúc.
 DASK_POOL = "dask_jobs"
@@ -97,6 +100,15 @@ with DAG(
 
     @task(retries=0)
     def check_errors(summary: dict) -> None:
+        # RAW đã mất khỏi S3: chỉ cảnh báo trong log task, không làm run failed
+        missing = summary.get("missing", [])
+        if missing:
+            log.warning(
+                "%d tệp RAW có trong danh mục nhưng không còn trên S3 (bỏ qua): %s%s",
+                len(missing),
+                ", ".join(missing[:5]),
+                " …" if len(missing) > 5 else "",
+            )
         if summary["errors"]:
             first = "; ".join(f"{n}: {why}" for n, why in summary["errors"][:3])
             raise AirflowFailException(

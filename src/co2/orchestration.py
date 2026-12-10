@@ -137,7 +137,8 @@ def process_step(
 
     ``dask_address`` (``tcp://host:8786``): nối vào Dask service; ``client`` truyền sẵn (test); cả
     hai trống thì chạy tuần tự trong tiến trình. Lỗi của từng tệp **không** ném ra: nằm trong
-    ``errors`` để DAG quyết định (xem ``dags/dag_process_xco2.py``).
+    ``errors`` để DAG quyết định (xem ``dags/dag_process_xco2.py``); tệp RAW đã mất khỏi S3 nằm ở
+    ``missing`` (cảnh báo, không phải lỗi).
     """
     from co2.processing.auxiliary import run_aux
     from co2.processing.pipeline import run
@@ -190,6 +191,8 @@ def process_step(
         "ok_days": sorted({d for days in ok_by_source.values() for d in days}),
         "ok_days_by_source": ok_by_source,
         "errors": [[n, why] for sm in summaries.values() for n, why in sm.errors],
+        # RAW có trong danh mục nhưng đã mất khỏi S3: chỉ cảnh báo, không tính là lỗi
+        "missing": [n for sm in summaries.values() for n in sm.missing],
     }
 
 

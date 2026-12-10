@@ -10,6 +10,10 @@ Luồng của ``run()``:
 4. Driver nhận từng kết quả: ghi lưới ngày (Zarr) và sounding (Parquet, mỗi ngày một tệp), rồi ghi
    ``processing_runs`` (``OK`` chỉ sau khi ghi xong cả hai).
 
+Tệp RAW có trong danh mục nhưng đã bị xóa khỏi S3 (``RawObjectMissing``) **không phải lỗi**: chỉ cảnh
+báo (``RunSummary.missing``), không ghi ``processing_runs`` và không làm run failed; mỗi lần chạy sau
+vẫn cảnh báo lại cho đến khi tệp được tải lại hoặc dòng ``raw_files`` được dọn.
+
 Cách ly lỗi: tệp lỗi (hỏng, thiếu biến, checksum lệch, worker chết, lỗi ghi) được ghi ``ERROR`` rồi
 chạy tiếp; lần chạy sau tự thử lại đúng các tệp đó. Chống ghi đè đồng thời: chỉ driver ghi. Mỗi ngày
 là một tệp Parquet và một chunk Zarr riêng nên hai lần ``run()`` khác ngày không đụng nhau; cùng
@@ -39,6 +43,7 @@ from co2.processing.writer import (
     write_grid_day,
     write_soundings_day,
 )
+from co2.storage.raw_io import RawObjectMissing
 from co2.storage.runs import filter_needing_processing, record_processing_run
 
 log = logging.getLogger(__name__)
@@ -59,6 +64,7 @@ class RunSummary:
     ok: int = 0
     ok_days: list[date] = field(default_factory=list)  # ngày của các tệp OK (để gộp lưới tháng)
     errors: list[tuple[str, str]] = field(default_factory=list)  # (tên tệp, lỗi)
+    missing: list[str] = field(default_factory=list)  # tên tệp RAW đã mất khỏi S3 (chỉ cảnh báo)
     wall_s: float = 0.0
     download_s: float = 0.0  # tải RAW từ S3 (worker)
     read_s: float = 0.0  # đọc HDF5 + cắt AOI (worker)
@@ -70,15 +76,20 @@ class RunSummary:
     def n_errors(self) -> int:
         return len(self.errors)
 
+    @property
+    def n_missing(self) -> int:
+        return len(self.missing)
+
     def format(self) -> str:
         head = (
             f"[m4] {self.start} → {self.end}: {self.n_files} tệp, bỏ qua {self.skipped}, "
-            f"OK {self.ok}, lỗi {self.n_errors}, {self.wall_s:.1f}s "
+            f"OK {self.ok}, lỗi {self.n_errors}, thiếu RAW {self.n_missing}, {self.wall_s:.1f}s "
             f"(tải {self.download_s:.1f}s, đọc {self.read_s:.1f}s, tính {self.compute_s:.1f}s, "
             f"ghi {self.write_s:.1f}s)"
         )
         lines = [head]
         lines += [f"  LỖI {name}: {err}" for name, err in self.errors]
+        lines += [f"  CẢNH BÁO RAW không còn trên S3: {name}" for name in self.missing]
         return "\n".join(lines)
 
 
@@ -91,7 +102,7 @@ def process_raw_file(
 ) -> dict:
     """Xử lý một tệp RAW (chạy trên worker). **Không ghi gì**, không ném lỗi: lỗi nằm trong kết quả.
 
-    Trả ``dict`` (gửi về driver được): ``status`` (``OK``/``ERROR``), thời gian từng bước, và nếu OK:
+    Trả ``dict`` (gửi về driver được): ``status`` (``OK``/``ERROR``/``MISSING`` = RAW đã mất khỏi S3), thời gian từng bước, và nếu OK:
     ``n_total, n_aoi, n_qc, n_cells``, ``grids`` (lưới ngày), ``soundings`` (DataFrame sau QC).
     """
     t0 = time.perf_counter()
@@ -112,6 +123,8 @@ def process_raw_file(
             read_s=raw.read_s,
             compute_s=round(time.perf_counter() - t1, 4),
         )
+    except RawObjectMissing as e:  # danh mục còn nhưng object đã mất: cảnh báo, không phải lỗi
+        res.update(status="MISSING", error=f"RAW không còn trên S3: {e}")
     except Exception as e:  # noqa: BLE001 - cách ly lỗi: không chặn các tệp khác
         res.update(
             status="ERROR",
@@ -256,6 +269,11 @@ def _handle(
             res["n_cells"],
             res["elapsed_s"],
         )
+    elif status == "MISSING":
+        # Không ghi processing_runs (không có trạng thái "thiếu"; ghi ERROR sẽ làm run failed mãi)
+        summary.missing.append(task.file_name)
+        log.warning("RAW không còn trên S3, bỏ qua %s %s: %s", task.day, task.file_name, error)
+        return
     else:
         summary.errors.append((task.file_name, error))
         log.error("ERR %s %s: %s", task.day, task.file_name, error)

@@ -97,20 +97,24 @@ def upload_file(
     return Transferred(size, checksum)
 
 
+class RawObjectMissing(FileNotFoundError):
+    """Object RAW có trong danh mục nhưng không còn trên S3 (bị xóa/mất sau khi đăng ký)."""
+
+
 def download_file(
     path: str, local_path: str | Path, *, expected_checksum: str | None = None, fs=None
 ) -> Transferred:
     """Tải ``path`` về ``local_path`` (tạo thư mục cha nếu cần), tính SHA-256 khi tải.
 
     Có ``expected_checksum`` mà không khớp → ``ChecksumMismatch``, không để lại tệp nào.
-    Object không tồn tại → ``FileNotFoundError``.
+    Object không tồn tại → ``RawObjectMissing`` (là một ``FileNotFoundError``).
     """
     fs = fs or get_filesystem()
     dest = Path(local_path)
     dest.parent.mkdir(parents=True, exist_ok=True)
     fs.invalidate_cache(path)
     if not fs.exists(path):
-        raise FileNotFoundError(path)
+        raise RawObjectMissing(path)
 
     h = hashlib.sha256()
     size = 0

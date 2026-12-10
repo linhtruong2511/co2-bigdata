@@ -38,7 +38,7 @@ from co2.processing.params import AuxParams
 from co2.processing.pipeline import RunSummary
 from co2.processing.writer import DEFAULT_LAYOUT, Layout
 from co2.storage import zarr_io
-from co2.storage.raw_io import download_file
+from co2.storage.raw_io import RawObjectMissing, download_file
 from co2.storage.runs import filter_needing_processing, record_processing_run
 
 log = logging.getLogger(__name__)
@@ -58,10 +58,16 @@ class AuxSummary(RunSummary):
     def format(self) -> str:
         head = (
             f"[m4.6 aux] {self.start} → {self.end}: {self.n_files} tệp ERA5, bỏ qua {self.skipped}, "
-            f"OK {self.ok}, lỗi {self.n_errors}, {self.wall_s:.1f}s "
+            f"OK {self.ok}, lỗi {self.n_errors}, thiếu RAW {self.n_missing}, {self.wall_s:.1f}s "
             f"(tải {self.download_s:.1f}s, đọc+nội suy {self.compute_s:.1f}s, ghi {self.write_s:.1f}s)"
         )
-        return "\n".join([head, *(f"  LỖI {n}: {err}" for n, err in self.errors)])
+        return "\n".join(
+            [
+                head,
+                *(f"  LỖI {n}: {err}" for n, err in self.errors),
+                *(f"  CẢNH BÁO RAW không còn trên S3: {n}" for n in self.missing),
+            ]
+        )
 
 
 # ---------------------------------------------------------------- hàm thuần
@@ -182,6 +188,8 @@ def process_aux_file(
             download_s=round(t1 - t0, 4),
             compute_s=round(time.perf_counter() - t1, 4),
         )
+    except RawObjectMissing as e:  # danh mục còn nhưng object đã mất: cảnh báo, không phải lỗi
+        res.update(status="MISSING", error=f"RAW không còn trên S3: {e}")
     except Exception as e:  # noqa: BLE001 - cách ly lỗi: không chặn các ngày khác
         res.update(
             status="ERROR", error=f"{type(e).__name__}: {e}", trace=traceback.format_exc(limit=4)
@@ -285,6 +293,10 @@ def _handle(task, res, params, summary, record_runs, layout, engine) -> None:
         summary.ok += 1
         summary.ok_days.append(task.day)
         log.info("OK  %s (%.2fs)", task.day, res["elapsed_s"])
+    elif status == "MISSING":  # xem pipeline._handle: không ghi processing_runs, chỉ cảnh báo
+        summary.missing.append(task.file_name)
+        log.warning("RAW không còn trên S3, bỏ qua %s %s: %s", task.day, task.file_name, error)
+        return
     else:
         summary.errors.append((task.file_name, error))
         log.error("ERR %s %s: %s", task.day, task.file_name, error)
